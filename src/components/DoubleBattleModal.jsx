@@ -1,3 +1,4 @@
+import BattleFeed from './BattleFeed.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { getEffectivenessMulti } from '../data/pokemonTypes.js'
@@ -153,7 +154,7 @@ function BattleCard({ mon, label, active, onClick, stages }) {
     <div className="panel" style={{ padding: 9, opacity: 0.45, minHeight: 112, display: 'grid', placeItems: 'center' }}>Trống</div>
   )
   return (
-    <button
+    <button className="tv-pair" data-active={Boolean(active)}
       type="button"
       onClick={onClick}
       style={{
@@ -873,8 +874,8 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
   const selectedMon = activeMons[selectedSlot]
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.7)', zIndex: 110, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div className="panel" style={{ width: 'min(900px, 100%)', maxHeight: '94vh', overflowY: 'auto', background: 'var(--bg-panel-raised)' }}>
+    <div className="tv-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.7)', zIndex: 110, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div className="panel tv-battle tv-double" style={{ width: 'min(900px, 100%)', maxHeight: '94vh', overflowY: 'auto', background: 'var(--bg-panel-raised)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10 }}>
           <div>
             <h2 className="page-title" style={{ margin: 0 }}>Đấu đôi 2v2 <span style={{ color: 'var(--amber)', fontSize: 11 }}>BETA</span></h2>
@@ -885,7 +886,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
 
         {battleEnv && battleEnv.key !== 'none' && <div style={{ fontSize: 10.5, color: 'var(--text-mid)', border: '1px dashed var(--line)', borderRadius: 8, padding: '5px 9px', marginBottom: 9 }}>{battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · còn ${weatherTurns} lượt` : ''}</div>}
 
-        <div style={{ padding: 10, borderRadius: 12, border: '1px solid var(--line)', background: 'linear-gradient(180deg,#182532 0 49%,#24372b 49% 100%)' }}>
+        <div className="tv-pairs" style={{ padding: 10, borderRadius: 12, border: '1px solid var(--line)', background: 'linear-gradient(180deg,#182532 0 49%,#24372b 49% 100%)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 14 }}>
             {enemies.map((mon, index) => <BattleCard key={monKey(mon, index)} mon={mon} label="PHE ĐỊCH" stages={stages[monKey(mon)]} active={targeting && mon.hp > 0} onClick={targeting && mon.hp > 0 ? () => chooseTarget(index) : undefined} />)}
           </div>
@@ -894,9 +895,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
           </div>
         </div>
 
-        <div style={{ maxHeight: 128, overflowY: 'auto', margin: '10px 0', padding: '8px 10px', borderRadius: 8, background: 'var(--bg-deep)', fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-mid)' }}>
-          {log.map((line, index) => <div key={index}>› {line}</div>)}
-        </div>
+        <BattleFeed lines={log} />
 
         {finished ? (
           <button className="btn btn--primary" style={{ width: '100%' }} onClick={finishAndContinue}>Tiếp tục câu chuyện</button>
@@ -914,7 +913,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
           </div>
         ) : (
           <div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 8 }}>
+            <div className="tv-orders" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 8 }}>
               {[0, 1].map((slot) => (
                 <button key={slot} className="btn" onClick={() => { setSelectedSlot(slot); setTargeting(null) }} disabled={!activeMons[slot] || activeMons[slot].hp <= 0} style={{ borderColor: selectedSlot === slot ? 'var(--mint)' : undefined }}>
                   Ô {slot + 1}: {activeMons[slot]?.name ?? 'trống'} · <span style={{ color: actions[slot] ? 'var(--mint)' : 'var(--text-dim)' }}>{actionText(actions[slot], team, enemies, getMoveDisplayName)}</span>
@@ -951,9 +950,9 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
             ) : (
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
                 <div style={{ fontSize: 11.5, marginBottom: 7 }}>Chọn hành động cho <strong>{selectedMon?.name}</strong></div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 7, maxHeight: '36vh', overflowY: 'auto', paddingRight: 3 }}>
+                <div className="tv-moves" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 7, maxHeight: '36vh', overflowY: 'auto', paddingRight: 3 }}>
                   {sortMovesForDisplay(selectedMon?.moves).map((move) => (
-                    <button key={move.name} className="btn" disabled={busy || selectedMon.hp <= 0 || Number(move.currentPp ?? move.pp ?? 35) <= 0 || !heldItemMoveAllowed(selectedMon, move).allowed} title={heldItemMoveAllowed(selectedMon, move).reason} onClick={() => chooseMove(selectedSlot, move)} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                    <button data-type={move.type} key={move.name} className="btn" disabled={busy || selectedMon.hp <= 0 || Number(move.currentPp ?? move.pp ?? 35) <= 0 || !heldItemMoveAllowed(selectedMon, move).allowed} title={heldItemMoveAllowed(selectedMon, move).reason} onClick={() => chooseMove(selectedSlot, move)} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                       <span>{move.starred ? '★ ' : ''}{getMoveDisplayName(move)} · PP {move.currentPp ?? move.pp ?? 35}/{move.pp ?? 35}</span><TypeBadge type={move.type} />
                     </button>
                   ))}

@@ -49,7 +49,7 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
 
   return (
     <>
-    <aside
+    <aside className="tv-rail tv-right"
       style={{
         // Đợt 53: mobile → panel tràn ngang, cao tự nhiên, KHÔNG sticky/100vh
         // (điện thoại không đủ chỗ cho 2 cột dọc hai bên).
@@ -70,7 +70,7 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
       }}
     >
       {/* MINI MAP — góc trên bên phải, bấm để mở bản đồ thật */}
-      <button
+      <button className="tv-map"
         onClick={() => setMapOpen(true)}
         title="Bấm để mở bản đồ đầy đủ"
         style={{

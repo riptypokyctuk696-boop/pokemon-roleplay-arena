@@ -1,3 +1,4 @@
+import BattleFeed from './BattleFeed.jsx'
 import React, { useState, useRef, useMemo, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion } from '../services/aiClient.js'
@@ -159,7 +160,7 @@ function StageChips({ stages }) {
 function StatusCard({ mon, align, stages }) {
   return (
     <div
-      className="panel"
+      className="panel tv-score"
       style={{
         padding: '8px 12px',
         minWidth: 150,
@@ -219,7 +220,7 @@ function StatusCard({ mon, align, stages }) {
 // sprite trên-phải), mình ở góc dưới-trái (sprite dưới-trái, bảng info dưới-phải).
 function Battlefield({ playerMon, enemyMon, pStages, eStages }) {
   return (
-    <div
+    <div className="tv-field"
       style={{
         position: 'relative',
         height: 210,
@@ -230,26 +231,14 @@ function Battlefield({ playerMon, enemyMon, pStages, eStages }) {
         overflow: 'hidden',
       }}
     >
-      <div style={{ position: 'absolute', top: 10, left: 10 }}>
-        <StatusCard mon={enemyMon} align="left" stages={eStages} />
-      </div>
-      <div style={{ position: 'absolute', top: 14, right: 18 }}>
+      <StatusCard mon={enemyMon} align="left" stages={eStages} />
+      <div className="tv-fighter tv-away" data-max={Boolean(enemyMon.dyna)}>
         <MonAvatar mon={enemyMon} side="enemy" />
       </div>
-      <div
-        style={{
-          position: 'absolute', bottom: 14, left: 18,
-          transform: playerMon.dyna ? 'scale(1.55)' : 'none',
-          transformOrigin: 'bottom left',
-          transition: 'transform 0.5s ease',
-          filter: playerMon.dyna ? 'drop-shadow(0 0 10px rgba(255,60,60,0.75))' : 'none',
-        }}
-      >
+      <div className="tv-fighter tv-home" data-max={Boolean(playerMon.dyna)}>
         <MonAvatar mon={playerMon} side="player" />
       </div>
-      <div style={{ position: 'absolute', bottom: 10, right: 10 }}>
-        <StatusCard mon={playerMon} align="right" stages={pStages} />
-      </div>
+      <StatusCard mon={playerMon} align="right" stages={pStages} />
     </div>
   )
 }
@@ -340,7 +329,7 @@ function GimmickFan({ open, onToggle, options, used, busy }) {
 // Nút vuông kiểu menu chiến đấu Pokémon cổ điển (FIGHT / BAG / POKÉMON / RUN).
 function MenuButton({ label, sub, color, onClick, disabled }) {
   return (
-    <button
+    <button className="tv-command" data-action={label}
       onClick={onClick}
       disabled={disabled}
       style={{
@@ -1693,7 +1682,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
   }
 
   return (
-    <div
+    <div className="tv-overlay"
       style={{
         position: 'fixed',
         inset: 0,
@@ -1706,7 +1695,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       }}
     >
       <div
-        className="panel"
+        className="panel tv-battle tv-single"
         style={{
           width: 'min(480px, 100%)',
           maxHeight: '92vh',
@@ -1748,24 +1737,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
         )}
         <Battlefield playerMon={playerMon} enemyMon={enemyMon} pStages={pStages} eStages={eStages} />
 
-        <div
-          style={{
-            maxHeight: 130,
-            fontFamily: 'var(--font-mono)',
-            fontSize: 12,
-            color: 'var(--text-mid)',
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-            marginBottom: 12,
-            paddingRight: 4,
-          }}
-        >
-          {log.map((line, i) => (
-            <div key={i}>› {line}</div>
-          ))}
-        </div>
+        <BattleFeed lines={log} />
 
         {finished ? (
           <button className="btn btn--primary" onClick={handleContinue}>
@@ -1893,13 +1865,13 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
                 </div>
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8, maxHeight: '38vh', overflowY: 'auto', paddingRight: 3 }}>
+            <div className="tv-moves" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8, maxHeight: '38vh', overflowY: 'auto', paddingRight: 3 }}>
               {sortMovesForDisplay(playerMon.moves).map((move) => {
                 const zTarget = zArmed && (devUnlockGimmicks ? move.power > 0 : zCrystalMatchesMove(playerMon, move))
                 const ppLeft = Number(move.currentPp ?? move.pp ?? 35)
                 const zDisabled = ppLeft <= 0 || (zArmed && !zTarget) || !heldItemMoveAllowed(playerMon, move).allowed
                 return (
-                  <button
+                  <button data-type={move.type}
                     key={move.name}
                     className="btn"
                     disabled={busy || battleOver || zDisabled}
@@ -2072,7 +2044,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
             )}
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <div className="tv-controls" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {/* Đợt 69: con đang ra trận gục mà còn dự bị → CHỈ cho đổi Pokémon. */}
             <MenuButton label="FIGHT" sub="Chọn chiêu thức" color="var(--coral)" onClick={() => setMenu('fight')} disabled={busy || battleOver || mustSwitch} />
             <MenuButton label="BAG" sub="Vật phẩm" color="var(--amber)" onClick={() => setMenu('bag')} disabled={busy || battleOver || mustSwitch} />

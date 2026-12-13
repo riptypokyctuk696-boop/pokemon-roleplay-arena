@@ -15,7 +15,7 @@ export default function HealthBar({ hp, maxHp, bars = 1 }) {
   })
 
   return (
-    <div>
+    <div className="tv-hp">
       <div style={{ display: 'flex', gap: bars > 1 ? 3 : 0 }}>
         {segments.map((pct, i) => {
           const color = pct > 50 ? 'var(--mint)' : pct > 20 ? 'var(--amber)' : 'var(--coral)'

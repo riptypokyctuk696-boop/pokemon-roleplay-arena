@@ -22,7 +22,7 @@ import { translateUiText } from '../i18n/uiLanguage.js'
 
 function SectionTitle({ children }) {
   return (
-    <div
+    <div className="tv-section"
       style={{
         fontSize: 10.5,
         letterSpacing: '0.12em',
@@ -74,7 +74,7 @@ export default function PlayerHUD({ mobile = false }) {
 
   return (
     <>
-    <aside
+    <aside className="tv-rail tv-left"
       style={{
         // Đợt 53: mobile → panel tràn ngang, cao tự nhiên, KHÔNG sticky/100vh
         // (điện thoại không đủ chỗ cho 2 cột dọc hai bên).
@@ -91,52 +91,70 @@ export default function PlayerHUD({ mobile = false }) {
         overflowY: 'auto',
       }}
     >
-      {/* Avatar — bấm để đổi ảnh (đợt 54) */}
-      <div
-        onClick={() => setAvatarOpen(true)}
-        title="Bấm để đổi ảnh đại diện"
-        style={{
-          width: '100%',
-          aspectRatio: '1',
-          border: '1px solid var(--line)',
-          borderRadius: 10,
-          background: 'var(--bg-deep)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
-          cursor: 'pointer',
-        }}
-      >
-        {playerProfile.avatarUrl ? (
-          <img
-            src={playerProfile.avatarUrl}
-            alt="avatar"
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none'
-            }}
-          />
-        ) : (
-          <span style={{ fontSize: 40, color: 'var(--text-dim)' }}>{(playerName || '?')[0]?.toUpperCase()}</span>
-        )}
-      </div>
-
-      {/* Tên / tuổi / tiền */}
-      <SectionTitle>Thông tin cá nhân</SectionTitle>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--text-dim)' }}>Tên</span>
-          <strong>{playerName || '—'}</strong>
+      <section className="tv-id">
+        <SectionTitle>Thông tin cá nhân</SectionTitle>
+        <div className="tv-profile">
+          <button type="button" className="tv-avatar" onClick={() => setAvatarOpen(true)} title="Bấm để đổi ảnh đại diện">
+            <span>{(playerName || '?')[0]?.toUpperCase()}</span>
+            {playerProfile.avatarUrl && <img key={playerProfile.avatarUrl} src={playerProfile.avatarUrl} alt="avatar" onError={e => { e.currentTarget.hidden = true }} />}
+          </button>
+          <div><strong>{playerName || '—'}</strong>
+            <div>Tuổi · {playerProfile.age}</div>
+            <b>₽{Number(playerProfile.money).toLocaleString('vi-VN')}</b>
+          </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--text-dim)' }}>Tuổi</span>
-          <strong>{playerProfile.age}</strong>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span style={{ color: 'var(--text-dim)' }}>Tiền</span>
-          <strong style={{ color: 'var(--amber)' }}>₽{Number(playerProfile.money).toLocaleString('vi-VN')}</strong>
-        </div>
+      </section>
+      {/* Đội hình 6 ô */}
+      <SectionTitle>Đội hình</SectionTitle>
+      <div className="tv-squad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+        {Array.from({ length: 6 }).map((_, i) => {
+          const mon = party[i]
+          return (
+            <button disabled={!mon}
+              key={i}
+              onClick={() => mon && setInfoMon(mon)}
+              title={mon ? `${pokemonDisplayName(mon)} ${genderSymbol(mon.gender)} ${genderLabel(mon.gender)} · Lv${mon.level} — ${mon.hp}/${mon.maxHp} HP${(mon.hp ?? 0) <= 0 ? ' (đã gục — cần Trung tâm Pokémon)' : ''}${mon.status ? ` [${mon.status}]` : ''} — bấm xem chi tiết` : 'Ô trống'}
+              style={{
+                aspectRatio: '1',
+                border: mon ? '1px solid var(--line)' : '1px dashed var(--line)',
+                borderRadius: 8,
+                background: 'var(--bg-deep)',
+                cursor: mon ? 'pointer' : 'default',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 2,
+                overflow: 'hidden',
+              }}
+            >
+              {mon ? (
+                <>
+                  <MonAvatar mon={mon} side="enemy" size={44} />
+                  <span style={{ maxWidth: '92%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 8.5, fontFamily: 'var(--font-mono)', color: 'var(--text-hi)' }}>
+                    {pokemonDisplayName(mon)}
+                  </span>
+                  <span style={{ fontSize: 8, fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
+                    {mon.shiny ? '✨ · ' : ''}{genderSymbol(mon.gender)} · Lv{mon.level}
+                  </span>
+                  {/* Đợt 71: máu KHÔNG còn tự hồi sau trận nữa, nên đội hình
+                      phải nhìn thấy được con nào đang thương tích — không thì
+                      người chơi chẳng biết khi nào cần vào Trung tâm. */}
+                  {(() => {
+                    const r = Math.max(0, Math.min(1, (mon.hp ?? 0) / Math.max(1, mon.maxHp ?? 1)))
+                    return (
+                      <div style={{ width: '82%', height: 3, borderRadius: 999, background: 'var(--bg-panel)', overflow: 'hidden', marginTop: 2 }}>
+                        <div style={{ width: `${r * 100}%`, height: '100%', background: r <= 0 ? '#6b6b6b' : r < 0.25 ? '#d94f4f' : r < 0.5 ? '#e8b84a' : 'var(--mint)' }} />
+                      </div>
+                    )
+                  })()}
+                </>
+              ) : (
+                <span style={{ color: 'var(--text-dim)', fontSize: 14 }}>—</span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       {/* Sinh lực theo bộ phận */}
@@ -211,58 +229,6 @@ export default function PlayerHUD({ mobile = false }) {
         </div>
       ))}
 
-      {/* Đội hình 6 ô */}
-      <SectionTitle>Đội hình</SectionTitle>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-        {Array.from({ length: 6 }).map((_, i) => {
-          const mon = party[i]
-          return (
-            <button
-              key={i}
-              onClick={() => mon && setInfoMon(mon)}
-              title={mon ? `${pokemonDisplayName(mon)} ${genderSymbol(mon.gender)} ${genderLabel(mon.gender)} · Lv${mon.level} — ${mon.hp}/${mon.maxHp} HP${(mon.hp ?? 0) <= 0 ? ' (đã gục — cần Trung tâm Pokémon)' : ''}${mon.status ? ` [${mon.status}]` : ''} — bấm xem chi tiết` : 'Ô trống'}
-              style={{
-                aspectRatio: '1',
-                border: mon ? '1px solid var(--line)' : '1px dashed var(--line)',
-                borderRadius: 8,
-                background: 'var(--bg-deep)',
-                cursor: mon ? 'pointer' : 'default',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 2,
-                overflow: 'hidden',
-              }}
-            >
-              {mon ? (
-                <>
-                  <MonAvatar mon={mon} side="enemy" size={44} />
-                  <span style={{ maxWidth: '92%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 8.5, fontFamily: 'var(--font-mono)', color: 'var(--text-hi)' }}>
-                    {pokemonDisplayName(mon)}
-                  </span>
-                  <span style={{ fontSize: 8, fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
-                    {mon.shiny ? '✨ · ' : ''}{genderSymbol(mon.gender)} · Lv{mon.level}
-                  </span>
-                  {/* Đợt 71: máu KHÔNG còn tự hồi sau trận nữa, nên đội hình
-                      phải nhìn thấy được con nào đang thương tích — không thì
-                      người chơi chẳng biết khi nào cần vào Trung tâm. */}
-                  {(() => {
-                    const r = Math.max(0, Math.min(1, (mon.hp ?? 0) / Math.max(1, mon.maxHp ?? 1)))
-                    return (
-                      <div style={{ width: '82%', height: 3, borderRadius: 999, background: 'var(--bg-panel)', overflow: 'hidden', marginTop: 2 }}>
-                        <div style={{ width: `${r * 100}%`, height: '100%', background: r <= 0 ? '#6b6b6b' : r < 0.25 ? '#d94f4f' : r < 0.5 ? '#e8b84a' : 'var(--mint)' }} />
-                      </div>
-                    )
-                  })()}
-                </>
-              ) : (
-                <span style={{ color: 'var(--text-dim)', fontSize: 14 }}>—</span>
-              )}
-            </button>
-          )
-        })}
-      </div>
 
       {/* Túi đồ TƯƠNG TÁC (đợt 26): phân mục đầy đủ, bấm item để dùng */}
       <SectionTitle>Túi đồ</SectionTitle>

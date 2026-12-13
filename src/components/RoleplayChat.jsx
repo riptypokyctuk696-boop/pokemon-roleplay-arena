@@ -4480,7 +4480,7 @@ export default function RoleplayChat() {
 
   return (
     <div>
-      <div className="panel">
+      <div className="panel tv-episode">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h2 className="page-title">TRAINER ARENA</h2>
@@ -4500,9 +4500,9 @@ export default function RoleplayChat() {
         </div>
       </div>
 
-      <div className="panel" style={{ marginTop: 16 }}>
+      <div className="panel tv-story" style={{ marginTop: 16 }}>
         <div style={{ position: 'relative' }}>
-        <div
+        <div className="tv-scroll"
           ref={scrollRef}
           onScroll={handleChatScroll}
           onWheel={(e) => { if (e.deltaY < 0) detachChatAutoScroll() }}
@@ -4561,7 +4561,7 @@ export default function RoleplayChat() {
               <React.Fragment key={i}>
               {editingIndex === i ? (
                 <div style={{ margin: '8px 0' }}>
-                  <textarea
+                  <textarea className="tv-input"
                     value={editDraft}
                     onChange={(e) => setEditDraft(e.target.value)}
                     style={{ width: '100%', minHeight: 120, fontSize: 13 }}

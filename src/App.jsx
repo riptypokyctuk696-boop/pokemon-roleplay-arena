@@ -92,7 +92,7 @@ export default function App() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-deep)' }}>
+    <div className="tv-game" style={{ minHeight: '100vh', background: 'var(--bg-deep)' }}>
       <header
         style={{
           display: 'flex',
@@ -110,7 +110,7 @@ export default function App() {
       >
         <div className="sidebar__brand" style={{ padding: 0 }}>
           TRAINER ARENA
-          <span>roleplay × battle engine</span>
+            <span>ADVENTURE LEAGUE</span>
         </div>
         <div className="btn-row" style={{ gap: isMobile ? 6 : 12, flexWrap: 'wrap' }}>
           <LanguageSwitcher compact={isMobile} />

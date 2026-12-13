@@ -6,6 +6,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import UiLanguageRuntime from './components/UiLanguageRuntime.jsx'
 import { GameProvider } from './context/GameContext.jsx'
 import './index.css'
+import './broadcast.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

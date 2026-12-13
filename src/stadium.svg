@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1483ec"/><stop offset="1" stop-color="#befaff"/></linearGradient>
+ <linearGradient id="turf" x2=".25" y2="1"><stop stop-color="#acf27d"/><stop offset="1" stop-color="#20ae8b"/></linearGradient>
+ <pattern id="fans" width="39" height="21" patternUnits="userSpaceOnUse">
+ <path fill="#214579" d="M0 0h39v21H0z"/><path stroke="#63c6ed" stroke-width="5" stroke-dasharray="4 8 7 3" d="M0 4h39M0 16h39"/>
+ <path stroke="#ffd456" stroke-width="4" stroke-dasharray="4 20" d="M6 8h33M0 19h39"/><path stroke="#fc7294" stroke-width="5" stroke-dasharray="6 12" d="M15 11h24"/>
+ </pattern>
+ <pattern id="led" width="22" height="18" patternUnits="userSpaceOnUse"><rect x="2" y="2" width="18" height="14" rx="4" fill="white"/></pattern>
+ <g id="tower"><path stroke="#3572a5" stroke-width="10" d="M0 0v95"/><rect x="-48" y="-21" width="96" height="42" rx="6" fill="#3674a4"/><rect x="-44" y="-18" width="88" height="36" fill="url(#led)"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1000v215H0z"/>
+<path fill="#fff" d="M0 0h135l148 54-92-17 215 51H0zm1000 0H820L601 69l141-28-221 55h479zM302 54q34-25 54-9 22-44 59-8 16-6 29 9l66 8z"/>
+<use href="#tower" transform="translate(218 57) rotate(-10)"/><use href="#tower" transform="translate(782 57) rotate(10)"/>
+<path fill="#30518b" d="M0 14Q500 173 1000 14v204H0z"/>
+<path fill="url(#fans)" stroke="#c2efff" stroke-width="5" d="M-5 25Q500 187 1005 25v182H-5z"/>
+<path stroke="white" fill="none" stroke-width="4" d="M0 88Q500 220 1000 88"/>
+<path stroke="#235898" fill="#68d5ef" stroke-width="7" d="M0 139Q500 226 1000 139v80H0z"/>
+<path fill="url(#turf)" d="M0 173Q500 230 1000 173v227H0z"/>
+<path fill="#fff" opacity=".16" d="M0 228h1000v24H0zm0 70h1000v49H0z"/>
+<g stroke="#fff" stroke-width="4" fill="none" opacity=".86">
+<path d="M0 204L1000 380M0 369L1000 208"/><ellipse cx="500" cy="290" rx="138" ry="38"/>
+<ellipse cx="500" cy="290" rx="28" ry="9"/></g>
+<path fill="white" opacity=".18" d="M640 0h95L380 400H154zM763 0h24L501 400h-79z"/>
+</svg>

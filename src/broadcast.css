@@ -1,0 +1,209 @@
+/* Broadcast theme. Loaded after index.css. */
+.tv-game,.tv-overlay,.pokemon-summary{
+  --bg-deep:#091932;--bg-panel:#11284a;--bg-panel-raised:#19385e;--line:#395b81;
+  --mint:#55efc5;--mint-dim:#25baab;--coral:#ff7574;--amber:#ffda53;--violet:#c9aeff;
+  --text-hi:#f7fcff;--text-mid:#d5e7fa;--text-dim:#abc6e4;
+  --font-display:'Arial Black','Microsoft YaHei',system-ui,sans-serif;
+  --trim:#74e8ff;--ink:#081d3a;--blue:#1264ce;
+  scrollbar-color:#4886b5 #0c2141;scrollbar-width:thin;
+}
+.tv-game{
+  background:radial-gradient(circle,#ffffff29 1px,transparent 1.4px) 0 0/8px 8px,
+    linear-gradient(123deg,transparent 23%,#ffffff24 23% 26%,transparent 26% 75%,#ffffff18 75% 76%,transparent 76%),
+    linear-gradient(#1682dd,#67d9ef 54%,#378ccf) fixed!important;
+}
+.tv-game>header{
+  background:linear-gradient(112deg,#ec374b 0 25%,white 25% 25.5%,#ffcc37 25.5% 26.6%,#102748 26.6%)!important;
+  border-bottom:3px solid white!important;box-shadow:0 4px 0 #06204455;
+}
+.tv-game .sidebar__brand,.tv-game .page-title,.tv-battle .page-title{
+  color:white;font:italic 1000 20px/1.15 var(--font-display);letter-spacing:-.04em;text-shadow:1px 2px #072045;
+}
+.tv-game .sidebar__brand span{color:white;font:800 9px/1.4 system-ui;letter-spacing:.19em}
+.tv-game [data-layout-mode]{justify-content:center;gap:clamp(8px,1vw,18px)!important;padding:16px clamp(8px,1.2vw,22px)!important}
+.tv-game [data-layout-mode]>main{padding:0!important;margin:0!important}
+.tv-game .tv-rail,.tv-episode,.tv-story{
+  border:2px solid #d6f5ff!important;border-radius:19px!important;box-shadow:0 4px 0 var(--ink),0 10px 22px #07356c40;
+  background:linear-gradient(150deg,#1e4470,#102544 220px)!important;
+}
+.tv-game .tv-rail{top:80px!important;height:calc(100dvh - 96px)!important;padding:12px!important;overscroll-behavior:contain}
+.tv-game .tv-left{width:clamp(222px,20vw,288px)!important}
+.tv-game .tv-right{width:clamp(188px,16vw,240px)!important;gap:9px!important}
+.tv-right>*{flex-shrink:0}
+.tv-section{font:900 12px/1.35 var(--font-display)!important;letter-spacing:.04em!important;border-bottom:2px solid #426495!important}
+.tv-id,.tv-game .tv-map,.tv-game .tv-episode{
+  background:repeating-linear-gradient(121deg,transparent 0 12px,#ffffff09 12px 16px),linear-gradient(110deg,#134899,#1276d7)!important;
+  border:2px solid #85dfff!important;border-radius:15px!important;padding:12px!important;
+}
+.tv-id .tv-section{padding:0 0 6px!important;border-color:#ffffff50!important}
+.tv-profile{display:grid;grid-template-columns:39% minmax(0,1fr);align-items:center;gap:10px;font-size:12px;overflow-wrap:anywhere}
+.tv-profile strong,.tv-profile b{display:block;font-weight:900;font-size:16px;margin:4px 0}
+.tv-profile b{color:var(--amber);font-size:14px}
+.tv-avatar{position:relative;aspect-ratio:1;overflow:hidden;border:3px solid white;border-radius:50%;background:linear-gradient(130deg,#ffde46 50%,#ffae26 50%);font:bold 28px system-ui;color:var(--ink);box-shadow:0 3px var(--ink)}
+.tv-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tv-squad{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.tv-squad button{min-width:0;min-height:91px;aspect-ratio:auto!important;border-radius:12px!important;gap:2px;color:white}
+.tv-squad button:enabled{background:radial-gradient(circle at 50% 28%,#467bac,#16365e 55%)!important;border-color:#648db6!important}
+.tv-squad button>span{font-size:10px!important}
+.tv-squad button>div:last-child{height:5px!important}
+.tv-squad button:enabled:hover,.tv-avatar:hover{border-color:var(--amber)!important}
+.tv-game .tv-map{box-shadow:0 3px #071a36;text-align:left}
+.tv-map>div{color:white!important;font-size:12px!important}
+.tv-map>div:first-child{color:#ffe56e!important}
+.tv-right>.btn,.tv-game>header .btn,.tv-game>header+div>.btn,.tv-battle .btn,.tv-story .btn{
+  border-radius:10px;font-weight:750;min-height:36px;white-space:normal;overflow-wrap:anywhere;
+}
+.tv-right>.btn{background:linear-gradient(110deg,#204876 0 93%,#2d628d 93%);text-align:left;padding:10px;color:white}
+.tv-right>.btn:hover,.tv-battle .btn:enabled:hover,.tv-story .btn:enabled:hover{outline:2px solid var(--amber);outline-offset:-2px}
+.tv-episode>div{gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+.tv-episode .page-subtitle{color:#fff}
+.tv-episode .btn{background:#0e2c57;color:#fff;border-color:#82bbea}
+.tv-game .tv-story{padding:clamp(10px,1.35vw,24px);background:#0d2240!important}
+.tv-scroll{scrollbar-gutter:stable;overflow-wrap:anywhere}
+.tv-story textarea{border-radius:14px;border:2px solid #507cab;padding:12px;background:#081932;max-width:100%}
+.tv-story textarea:focus{border-color:var(--trim)}
+.tv-game .btn--primary,.tv-battle .btn--primary{color:var(--ink);background:var(--amber);border-color:#fff1a2;font-weight:900}
+:is(.tv-game,.tv-overlay,.pokemon-summary) :focus-visible{outline:3px solid #ffcf34;outline-offset:2px}
+.tv-overlay,.pokemon-summary{background:rgba(4,17,42,.81)!important;backdrop-filter:blur(5px)}
+.tv-overlay{padding:clamp(6px,2vw,24px)!important}
+.tv-overlay .tv-battle{
+  width:min(850px,100%)!important;max-height:95dvh!important;min-width:0;display:block!important;overflow-x:hidden;
+  border:3px solid white;border-radius:22px;padding:clamp(9px,1.5vw,18px);
+  background:linear-gradient(124deg,#194a87,#0e2144 49%)!important;box-shadow:0 0 0 4px #092244,0 22px 64px #0007;
+  overflow-wrap:anywhere;overscroll-behavior:contain;
+}
+.tv-battle>div:first-child{gap:8px;flex-wrap:wrap}
+.tv-battle .page-title{display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tv-battle .page-title:before{content:'';width:23px;height:19px;transform:skew(-24deg);background:linear-gradient(90deg,#ff4356 45%,transparent 45% 55%,#ffdb4c 55% 80%,transparent 80% 90%,white 90%)}
+.tv-field,.tv-pairs{
+  background:#4fbce9 url('./stadium.svg') center/100% 100% no-repeat!important;border:2px solid #9eefef!important;
+  border-radius:16px!important;display:grid;gap:10px;padding:clamp(8px,1.6vw,18px);height:auto!important;
+}
+.tv-field{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;min-height:clamp(278px,39vh,410px)}
+.tv-score,.tv-pair{
+  --side:var(--coral);position:relative;min-width:0!important;max-width:100%;
+  background:linear-gradient(115deg,#081f43f7,#183e66f5)!important;
+  border:2px solid white!important;border-left:7px solid var(--side)!important;
+  box-shadow:0 4px #0a225ab0;border-radius:6px 20px!important;color:white!important;
+}
+.tv-score{width:min(100%,330px);align-self:start}
+.tv-score:last-child{--side:var(--trim);justify-self:end;align-self:end;border-radius:20px 6px!important}
+.tv-score>div:nth-child(-n+2),.tv-pair>div:nth-child(2)>div{flex-wrap:wrap}
+.tv-score strong,.tv-pair strong{font-weight:900;font-size:16px!important}
+.tv-score span[title],.tv-pair>div:nth-child(2)>div{font-size:11px!important}
+.tv-fighter{position:relative;display:grid;place-items:center;min-width:0;align-self:end}
+.tv-fighter:before{content:'';position:absolute;bottom:0;width:58%;height:16%;border-radius:50%;background:#07345350;box-shadow:0 0 0 3px #fff9}
+.tv-fighter>*{position:relative;filter:drop-shadow(0 4px 1px #0725424a);width:var(--size)!important;height:var(--size)!important;max-width:100%}
+.tv-away{--size:clamp(96px,16vh,150px)}
+.tv-home{--size:clamp(112px,19vh,180px)}
+.tv-fighter[data-max=true]{--size:clamp(126px,24vh,226px);filter:drop-shadow(0 0 8px #ff3961)}
+.tv-hp>div:first-child>div{height:12px!important;box-shadow:0 0 0 1px #607fa1}
+.tv-hp>div:first-child>div>div{box-shadow:inset 0 3px #ffffff61,inset 0 -2px #0002}
+.tv-hp>div:last-child{color:white!important;font-weight:800;font-size:12px!important}
+.tv-hp>div:last-child:before{content:'HP';float:left;color:var(--amber);font-style:italic}
+.tv-pairs>div:last-child .tv-pair{--side:var(--trim)}
+.tv-pair[data-active=true]{outline:3px solid var(--amber);outline-offset:1px;background:#104d72!important}
+.tv-feed{max-height:clamp(76px,13vh,140px);overflow:auto;margin:12px 0;background:#061831;border-left:5px solid var(--amber);padding:9px 14px;border-radius:4px 12px 12px 4px;font:500 13px/1.65 var(--font-body);color:var(--text-dim)}
+.tv-feed>div:last-child{font-size:14px;font-weight:750;color:white}
+.tv-feed>div:before{content:'▸';margin-right:8px;color:var(--amber)}
+.tv-command{
+  --key:#b5dcff;position:relative;width:100%;min-height:58px;overflow:hidden;
+  background:linear-gradient(114deg,var(--key) 0 78%,#fff8 78% 80%,transparent 80%),var(--key)!important;
+  border:2px solid white!important;border-radius:8px 20px!important;box-shadow:0 3px 0 #050f23;
+  transition:translate .14s;overflow-wrap:anywhere;
+}
+.tv-command:after{content:'»';position:absolute;right:6%;font:italic 1000 38px system-ui;color:#09214c55}
+.tv-command[data-action=FIGHT]{--key:#ff7169}
+.tv-command[data-action=BAG]{--key:#ffda4d}
+.tv-command[data-action="POKÉMON"]{--key:#51efbf}
+.tv-command[data-action=RUN]{--key:#c5acff}
+.tv-command span{color:#071b36!important;font-weight:750;font-size:12px!important;max-width:86%}
+.tv-command span:first-child{font:italic 1000 18px/1 var(--font-display)!important}
+.tv-command:disabled{filter:grayscale(.8)}
+.tv-command:enabled:hover{translate:0 -2px;box-shadow:0 4px 0 #041637,0 0 0 2px #ffda4d}
+.tv-controls,.tv-moves{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;padding:3px}
+.tv-moves>.btn{min-height:54px;flex-wrap:wrap;white-space:normal;min-width:0;border-left:5px solid var(--type,#72caf7)!important}
+.tv-moves [data-type=fire i]{--type:#ff7256}
+.tv-moves [data-type=grass i]{--type:#82e568}
+.tv-moves [data-type=electric i]{--type:#ffdc42}
+.tv-moves [data-type=water i]{--type:#4ca6ff}
+.tv-moves [data-type=psychic i],.tv-moves [data-type=fairy i]{--type:#ff9bd2}
+.tv-moves [data-type=ghost i],.tv-moves [data-type=poison i]{--type:#ce97ff}
+.tv-moves [data-type=ground i],.tv-moves [data-type=rock i]{--type:#eabc75}
+.tv-moves [data-type=ice i]{--type:#a4ffff}
+.tv-moves [data-type=fighting i]{--type:#ea6363}
+.tv-moves [data-type=bug i]{--type:#c8e84f}
+.tv-moves [data-type=dark i]{--type:#a48e89}
+.tv-moves [data-type=steel i],.tv-moves [data-type=normal i]{--type:#d1d8e5}
+.tv-moves [data-type=dragon i]{--type:#958aff}
+.pokemon-summary .pokemon-summary__window{border:3px solid white;box-shadow:0 0 0 5px #0b2043,0 18px 60px #0006;max-width:100%;overflow-wrap:anywhere}
+.pokemon-summary .summary-party{background:linear-gradient(150deg,#1b4679,#0a2244);padding:12px;min-width:0}
+.pokemon-summary .summary-party__title{color:var(--amber);font-weight:900}
+.pokemon-summary .summary-party__entry{border-radius:8px 18px;background:#deefff;color:#102546}
+.pokemon-summary .summary-party__entry.is-selected{border-color:#ffbf26;background:#fff1ba;box-shadow:inset 5px 0 #ffbf26}
+.pokemon-summary .pokemon-summary__content{background:radial-gradient(#a6c9e255 1px,transparent 1.2px) 0 0/9px 9px,#eaf6ff}
+.pokemon-summary .pokemon-summary__header{background:linear-gradient(118deg,#104ba0 58%,#1266c8 58% 70%,#2075cb 70% 72%,#1266c8 72%);color:white;gap:10px}
+.pokemon-summary__header>div,.summary-hero__bars,.summary-info-card,.summary-move__main{min-width:0}
+.pokemon-summary .pokemon-summary__eyebrow{color:#ffe06d;font-weight:900}
+.pokemon-summary .pokemon-summary__tabs button{color:#254870;background:#d6e9fa;font-weight:800}
+.pokemon-summary .pokemon-summary__tabs button.is-active{background:#ffdc59;color:#132b47;box-shadow:inset 0 -4px #f99b32}
+.pokemon-summary .summary-hero__sprite{background:radial-gradient(circle,#fff 0 30%,#ffffff85 30% 40%,transparent 40% 45%,white 45% 46%,transparent 46%),repeating-conic-gradient(from 10deg,#73def2 0 12deg,#6ccced 12deg 24deg);border-color:#3378b0}
+.pokemon-summary .summary-hero__sprite img{filter:drop-shadow(0 7px 2px #1340704d)}
+.pokemon-summary :is(.summary-info-card,.summary-stat-panel,.summary-build,.summary-move){background:white;border-color:#b1cce4;box-shadow:0 3px #17385710}
+.pokemon-summary .summary-info-card>span,.pokemon-summary .summary-info-card small,.pokemon-summary .summary-move p{color:#425e79;font-size:11px}
+.pokemon-summary .summary-stat>div i{background:linear-gradient(90deg,#0b8da9,#21dcb9)}
+.pokemon-summary .summary-move__number{background:#174f95;color:white}
+.pokemon-summary .summary-info-card input{min-width:0;max-width:100%}
+@media(max-width:1050px){
+  .tv-game>header{background:linear-gradient(112deg,#d02e4c 200px,#ffcc37 200px 210px,#102748 210px)!important}
+  .tv-game .sidebar__brand{font-size:17px}
+}
+@media(max-width:820px){
+  .tv-game>header{position:relative!important;background:linear-gradient(110deg,#16386d,#125cbd)!important;border-left:7px solid #ffce42}
+  .tv-game [data-layout-mode]{padding:12px!important}
+  .tv-game .tv-rail{position:static!important;width:100%!important;height:auto!important;max-height:68dvh}
+  .tv-profile{grid-template-columns:84px 1fr}
+  .tv-game [data-layout-mode]>main{width:100%!important}
+  .tv-game>div:has(+ [data-layout-mode])>.btn{background:#0c284e;min-height:44px;color:white}
+  .tv-map{min-height:84px}
+  .tv-command{min-height:55px;padding:10px!important}
+  .tv-command:after{font-size:25px;right:4%}
+  .tv-battle .btn{min-height:40px}
+}
+@media(max-width:620px){
+  .tv-field,.tv-pairs{padding:6px;gap:7px}
+  .tv-score,.tv-pair{padding:7px!important;border-width:1px!important;border-left-width:4px!important;border-radius:5px 12px!important}
+  .tv-score strong,.tv-pair strong{font-size:13px!important}
+  .tv-score>div:first-child,.tv-pair>div:nth-child(2)>div{gap:3px!important}
+  .tv-score span[title],.tv-pair>div:nth-child(2)>div{font-size:10px!important}
+  .tv-field{grid-template-columns:repeat(5,minmax(0,1fr));min-height:0}
+  .tv-score{grid-column:span 3}
+  .tv-fighter{grid-column:span 2;--size:min(30vw,124px)}
+  .tv-fighter[data-max=true]{--size:34vw}
+  .tv-pair{grid-template-columns:minmax(0,1fr)!important;gap:0!important;align-content:start}
+  .tv-pair>div:first-child>*{width:56px!important;height:56px!important}
+  .tv-hp>div:last-child{font-size:10px!important}
+  .tv-feed{font-size:12px}
+  .tv-command span:first-child{font-size:15px!important}
+  .tv-command span{font-size:11px!important}
+  .tv-story .btn-row{flex-wrap:wrap}
+  .tv-orders button{white-space:normal;min-width:0}
+  .pokemon-summary .pokemon-summary__header{padding:12px;flex-wrap:wrap}
+  .pokemon-summary .pokemon-summary__tabs button{min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:390px){
+  .tv-command:after{display:none}
+  .tv-command span{max-width:100%}
+  .tv-moves{grid-template-columns:1fr!important}
+  .tv-battle .page-title{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  :is(.tv-game,.tv-overlay,.pokemon-summary) *{transition:none!important;animation:none!important}
+}
+.tv-pair>div:first-child>*{max-width:100%;object-fit:contain}
+@media(min-width:621px){
+  .tv-pair>div:first-child>*{width:72px!important;height:72px!important}
+}
+.tv-game .tv-rail{color:var(--text-hi)}
+.tv-game .tv-right>.btn{min-height:40px}
+.tv-game .tv-story textarea{font-family:inherit}
