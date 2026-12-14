@@ -38,6 +38,7 @@ function ownMonIsActive(text, ownNames = []) {
  */
 export function battleBelongsToPlayer({ storyText = '', userText = '', ownNames = [] } = {}) {
   const combined = `${String(userText ?? '')}\n${String(storyText ?? '')}`
+  if (/(?:我|你|玩家|主角).{0,12}(?:旁观|观战|围观|看着同伴|看着朋友)|(?:朋友|同伴|两名训练家).{0,20}(?:互相对战|彼此对战)|(?:I|you) (?:watch|spectate).{0,30}(?:battle|fight)/iu.test(combined)) return false
   const ownActive = ownMonIsActive(combined, ownNames)
   if (ownActive) return true
   // Watching a friend battle is not the player's battle, including 中文

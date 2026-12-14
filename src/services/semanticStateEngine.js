@@ -785,6 +785,18 @@ function focusKinds(focus) {
   return map[focus?.id] ?? null
 }
 
+export function semanticLedger(state, focus) {
+  const domains = {
+    economy: 'money moneyEntries shops loots equipment items itemPatches pokecenter',
+    pokemon: 'pokemons pokemonRemovals levels evolutions friendships pokemonPatches hunger collectionAwards equipment',
+    world: 'rel body moves moveDirectives dateAdvance datePart training npcs reputations wanted',
+    progress: 'facts badges quests legendaryAccess customEvents dynamicUpdates',
+  }
+  const keys = domains[focus?.id]?.split(' ')
+  return Object.fromEntries(Object.entries(state ?? {}).filter(([key, value]) =>
+    (!keys || keys.includes(key)) && value != null && (!Array.isArray(value) || value.length)))
+}
+
 export async function extractSemanticStateEvents(config, {
   storyText,
   userText = '',
@@ -803,7 +815,7 @@ export async function extractSemanticStateEvents(config, {
     : '\nĐây là EXTRACTOR pass: ưu tiên bao phủ đầy đủ mọi thay đổi đã hoàn tất.'
   const messages = [
     { role: 'system', content: `${SEMANTIC_SYSTEM}${auditNote}${focusNote}` },
-    { role: 'user', content: `CHẾ ĐỘ GAME: ${mode}\n\nSTATE HIỆN TẠI:\n${JSON.stringify(stateSnapshot ?? {}, null, 2)}\n\nLEDGER ĐÃ ÁP TRONG LƯỢT:\n${JSON.stringify(appliedState ?? {}, null, 2)}\n\nINPUT NGƯỜI CHƠI (chỉ để phân biệt ý định, KHÔNG dùng làm canon):\n${userText}\n\nCHÍNH VĂN CANON CẦN ĐỌC:\n${storyText}` },
+    { role: 'user', content: `CHẾ ĐỘ GAME: ${mode}\n\nSTATE HIỆN TẠI:\n${JSON.stringify(stateSnapshot ?? {})}\n\nLEDGER ĐÃ ÁP TRONG LƯỢT:\n${JSON.stringify(semanticLedger(appliedState, focus))}\n\nINPUT NGƯỜI CHƠI (chỉ để phân biệt ý định, KHÔNG dùng làm canon):\n${userText}\n\nCHÍNH VĂN CANON CẦN ĐỌC:\n${storyText}` },
   ]
   let raw = await chatCompletion(config, messages, { temperature: 0.12, maxTokens: 6000, debugLabel: `Semantic ${scanMode}${focus?.id ? ` · ${focus.id}` : ''}`, debugRole: scanMode, signal })
   let parsedResponse = parseSemanticStateResponse(raw)

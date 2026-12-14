@@ -1,3 +1,5 @@
+import { detectMentionedSpeciesList } from './pokemonSpecies.js'
+import { battleBelongsToPlayer } from '../utils/battleOwnership.js'
 // ============ DÒ CẢNH TỪ CHÍNH VĂN (đợt 71) ============
 // Hai thứ app cần biết mà trước giờ hoàn toàn không biết:
 //
@@ -330,20 +332,45 @@ const REQUEST_WORDS = [
   'có thể', 'đồng ý', 'chấp nhận', 'gật đầu', 'nhận lời',
 ]
 
-/**
- * Chỉ bật 2v2 trong hai trường hợp beta đã duyệt:
- * 1) Battle Club; 2) người chơi chủ động xin Chủ Gym và cảnh hiện tại xác nhận
- * đấu đôi. `sourceText` nên ghép input người chơi + chính văn AI để app không
- * phụ thuộc model có nhắc lại nguyên câu yêu cầu hay không.
- */
-export function detectDoubleBattle(sourceText, battleCtx = null) {
+export function detectDoubleBattle(sourceText, battleCtx = null, { userText = '', healthy = [], species = [], options = {} } = {}) {
   if (!sourceText) return { isDouble: false, reason: null }
-  const hay = sourceText.slice(-2400).toLowerCase()
-  const hasDouble = lastHit(hay, DOUBLE_BATTLE_WORDS) !== -1
+  const hay = (userText + '\n' + sourceText.slice(-2400)).toLowerCase()
+  const hasDouble = lastHit(hay, DOUBLE_BATTLE_WORDS) !== -1 || DOUBLE_REQUEST.test(userText)
   const atClub = lastHit(hay, BATTLE_CLUB_WORDS) !== -1
   if (atClub && battleCtx?.isTrainer) return { isDouble: true, reason: 'battle-club' }
   const isGym = battleCtx?.tier === 'gym'
-  const hasRequest = lastHit(hay, REQUEST_WORDS) !== -1
+  const hasRequest = lastHit(hay, REQUEST_WORDS) !== -1 || DOUBLE_REQUEST.test(userText)
   if (isGym && hasDouble && hasRequest) return { isDouble: true, reason: 'gym-request' }
+  if (!battleCtx?.isTrainer || (battleCtx.tier === 'rookie' && !/训练家|trainer|huấn luyện viên/iu.test(sourceText))) {
+    const pair = resolveWildPair(userText, sourceText, healthy, species, options)
+    if (pair) return { isDouble: true, reason: 'wild-request', ...pair }
+  }
   return { isDouble: false, reason: null }
+}
+
+const DOUBLE_REQUEST = /2\s*(?:vs?\.?|对|打|x|×)\s*2|双打|双人对战|二对二|两对两|double battle|đấu đôi|đánh đôi|hai đấu hai/iu
+const WILD_PAIR = /野生|野外|\bwild\b|hoang dã/iu
+
+// Keep user intent separate from prose (the latter can be many pages long).
+export function resolveWildPair(userText, storyText, healthy, species, options = {}) {
+  const input = String(userText ?? '').normalize('NFKC')
+  if (!DOUBLE_REQUEST.test(input) || /(?:不要|不想|取消|拒绝|no |not |không ).{0,8}(?:双打|2v2|double battle|đấu đôi)/iu.test(input)) return null
+  const scene = input + '\n' + storyText
+  if (!WILD_PAIR.test(scene) || healthy.length < 2 || !battleBelongsToPlayer({ userText, storyText })) return null
+  if (!/(?:派出|放出|出战|应战|对阵|迎战|上场|双打|send out|sent out|against|ra sân|tung ra|đối đầu)/iu.test(scene)) return null
+  const selected = detectMentionedSpeciesList(input, healthy, options)
+  const allies = selected.length === 2 ? selected : detectMentionedSpeciesList(scene, healthy, options)
+  if (allies.length !== 2) return null
+  const excludeNames = healthy.flatMap(mon => [mon.name, mon.species, mon.nickname])
+  const findPair = text => {
+    for (const clause of text.split(/[。！？!?\n]/u)) {
+      const cue = clause.match(/野生|对阵|对面|迎战|对手|against|\bwild\b|hoang dã|đối đầu/iu)
+      if (!cue) continue
+      const targets = detectMentionedSpeciesList(clause.slice(cue.index), species, { ...options, excludeNames })
+      if (targets.length === 2) return targets
+    }
+    return null
+  }
+  const enemies = findPair(storyText) || findPair(input)
+  return enemies ? { allies, enemies } : null
 }

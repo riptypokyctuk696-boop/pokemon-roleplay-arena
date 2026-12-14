@@ -19,7 +19,7 @@ import {
   applyPerksToMon, trainingExpMultiplier, battleExpMultiplier,
   sharesBattleExpWithParty, syncTraitGrantedItems, canRewritePokemonAbility,
 } from '../data/playerPerks.js'
-import { cleanAiOutput, extractPresetUiVariables, extractStateTags, extractThinking, truncateAfterInteractiveMarker } from '../utils/outputCleanup.js'
+import { normalizeMarker, validateBattleDraft, battleOpening, cleanAiOutput, extractPresetUiVariables, extractStateTags, extractThinking, truncateAfterInteractiveMarker } from '../utils/outputCleanup.js'
 import { actionChoicesMatchLanguage, extractActionChoices } from '../utils/actionChoices.js'
 import { normalizeMonTarget, monIdentityMatches, resolveOwnedMonTarget } from '../utils/ownedMonTarget.js'
 import { storyClaimsEvolution, inferEvolutionDirectives, findEvolutionSpeciesEntry } from '../utils/evolutionProtocol.js'
@@ -35,7 +35,7 @@ import ShopModal from './ShopModal.jsx'
 import PokecenterModal from './PokecenterModal.jsx'
 import { parseStoryStateTags, applyStoryState } from '../utils/storyStateProtocol.js'
 import { validateStateAgainstProse, proseSupportsMove, proseSupportsMysteryBallReveal, proseHasCompletedPokemonAcquisition, proseSupportsPokemonAcquisition, proseSupportsSemanticPokemonAcquisition, reconcileMoneyDirectives, filterMoneyEntriesAgainstCanon, reconcileAppliedMoneyLedger } from '../utils/stateEvidence.js'
-import { buildStateScanPlan, estimateStateChangeLoad } from '../utils/stateScanPlan.js'
+import { pendingStateScans, buildStateScanPlan, estimateStateChangeLoad } from '../utils/stateScanPlan.js'
 import { applyTrainingEvGain, reconcileTrainingManifest } from '../utils/trainingProgress.js'
 import { adjustFriendship } from '../data/pokemonFriendship.js'
 import BattleModal from './BattleModal.jsx'
@@ -162,13 +162,13 @@ async function loadBattleSpeciesDetectOptions(storyLanguage) {
   // Dot143: nếu chính văn là 中文 thì dùng catalog tên loài chính thức trước.
   // Đây là đường deterministic; AI chỉ còn là fallback cuối khi catalog/CDN lỗi
   // hoặc văn bản dùng biệt danh không có trong PokeAPI.
-  if (storyLanguage !== 'zh') return {}
+  if (storyLanguage !== 'zh') return zhSpeciesDetectOptions(getBuiltInZhPokemonSpeciesNames())
   try {
     const catalog = await loadZhPokemonSpeciesNames()
     return zhSpeciesDetectOptions(catalog)
   } catch (error) {
     console.warn('[battle-target] không tải được catalog tên Pokémon 中文:', error?.message ?? error)
-    return {}
+    return zhSpeciesDetectOptions(getBuiltInZhPokemonSpeciesNames())
   }
 }
 
@@ -218,7 +218,7 @@ function battleMarkerHasCanonSetup(storyText, userText, pokedex, ownNames = [], 
   if (activeOpponent) return true
   const trainer = detectTrainerBattle(combined)
   return Boolean(trainer.isTrainer && STRONG_BATTLE_CUE_RE.test(combined))
-    || STRONG_BATTLE_CUE_RE.test(beforeMarker)
+    || STRONG_BATTLE_CUE_RE.test(beforeMarker) || /双方.{0,8}(?:就位|准备完毕|确认应战|对峙)/u.test(beforeMarker)
 }
 
 function makeMessageId(prefix = 'msg') {
@@ -2923,6 +2923,32 @@ export default function RoleplayChat() {
           cleaned = reply
         }
       }
+      // Resolve the handoff before extracting even legacy tags or choices.
+      const stateUserText = [...nextMessages].reverse().find(m => m.role === 'user' && !m.hidden)?.content ?? ''
+      const ownNames = [...(latestPartyRef.current ?? []).map(mon => mon?.name), latestPlayerMonRef.current?.name].filter(Boolean)
+      const battleDetectOptions = await loadBattleSpeciesDetectOptions(storyLanguage)
+      cleaned = normalizeMarker(cleaned, reply)
+      if (!cleaned.includes(BATTLE_MARKER)) {
+        const prose = parseStoryStateTags(cleaned).cleaned
+        const inferred = ensureBattleMarkerFromNarrative(prose, stateUserText, pokedexSpecies, ownNames, battleDetectOptions)
+        if (inferred.includes(BATTLE_MARKER)) cleaned = inferred
+      }
+      if (cleaned.includes(BATTLE_MARKER)) {
+        if (!battleBelongsToPlayer({ storyText: cleaned.split(BATTLE_MARKER)[0], userText: stateUserText, ownNames })) {
+          cleaned = cleaned.split(BATTLE_MARKER)[0].trim()
+        } else {
+          cleaned = await validateBattleDraft(cleaned, async () => {
+            const cfg = configOverride || apiConfig
+            const retry = await withApiLease(cfg, () => chatCompletion(cfg, [
+              ...apiMessages,
+              { role: 'user', content: 'Rewrite only the battle opening in the story language. Name both sides, stop before any move or result and end with [[BATTLE]].' },
+            ], { ...callOptions, assistantPrefill: '', debugLabel: 'Battle opening repair', debugRole: 'main-repair' }))
+            const body = normalizeMarker(cleanAiOutput(retry, regexScripts), retry)
+            return responseViolatesSearchGate(body, inputAdjudication) ? '' : body
+          })
+        }
+        reply = cleaned
+      }
       // Đợt 79: preset có thể dùng <choice>, <selection> hoặc <details>. Bóc
       // từ reply GỐC trước khi outputCleanup vứt scaffold hậu kỳ.
       let replyActionChoices = extractActionChoices(reply, actionChoiceLanguage)
@@ -2957,7 +2983,6 @@ export default function RoleplayChat() {
         legacyParsed = filterSupplementalDuplicates(legacyParsed, preAppliedState, { consumeExactMoney: true })
       }
       const stateEvidenceText = truncateAfterInteractiveMarker(legacyParsed.cleaned)
-      const stateUserText = [...nextMessages].reverse().find((m2) => m2.role === 'user' && !m2.hidden)?.content ?? ''
       legacyParsed = inferEvolutionDirectives(
         legacyParsed,
         stateEvidenceText,
@@ -2978,13 +3003,11 @@ export default function RoleplayChat() {
       // CHAU CHUỐT VĂN PHONG (đợt 50): nếu cấu hình API phụ (slot Combat
       // Anime cũ), model phụ đánh bóng câu chữ theo tông truyện — chạy SAU
       // khi đã bóc tag (tag không bị model phụ nuốt), lỗi thì giữ nguyên văn.
-      // Đợt 66: CẮT phần model tự kể sau [[BATTLE]] — người chơi chưa đánh
-      // thì truyện không được phép có kết quả trận. Cắt SAU khi đã bóc tag
-      // trạng thái để các tag cuối tin ([[MONEY]], [[FACT]]...) vẫn áp đủ.
+      // Keep the validated handoff immutable across optional prose polishing.
       let displayText = stateEvidenceText
-      if (animeApiConfig?.baseUrl && animeApiConfig?.model) {
+      if (!stateEvidenceText.includes(BATTLE_MARKER) && animeApiConfig?.baseUrl && animeApiConfig?.model) {
         try {
-          displayText = truncateAfterInteractiveMarker(
+          const polished = truncateAfterInteractiveMarker(
             await polishProse(
               { ...apiConfig, ...animeApiConfig },
               displayText,
@@ -2993,6 +3016,7 @@ export default function RoleplayChat() {
               storyLanguage,
             ),
           )
+          if (polished && !polished.includes(BATTLE_MARKER)) displayText = polished
         } catch (polErr) {
           console.warn('[polish] bỏ qua chau chuốt:', polErr.message)
         }
@@ -3002,13 +3026,9 @@ export default function RoleplayChat() {
       // đang ra sân/thách đấu. Khi marker không có setup canon độc lập, bỏ marker
       // trước khi hiển thị để không xuất hiện Poké Ball ngẫu nhiên.
       {
-        const ownNames = [...(latestPartyRef.current ?? []).map((mon) => mon?.name), latestPlayerMonRef.current?.name]
-          .filter(Boolean)
         // Dot143: tải alias Pokémon 中文 trước khi gate battle. Nhờ vậy
         // "野生肯泰罗发动攻击" cũng resolve thẳng Tauros thay vì cần marker
         // cực rõ hoặc rơi xuống encounter random.
-        const battleDetectOptions = await loadBattleSpeciesDetectOptions(storyLanguage)
-        displayText = ensureBattleMarkerFromNarrative(displayText, stateUserText, pokedexSpecies, ownNames, battleDetectOptions)
         if (displayText.includes(BATTLE_MARKER)
           && !battleMarkerHasCanonSetup(displayText, stateUserText, pokedexSpecies, ownNames, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, detectOptions: battleDetectOptions })) {
           displayText = displayText.split(BATTLE_MARKER).join('').trim()
@@ -3084,7 +3104,7 @@ export default function RoleplayChat() {
           // Dot135: auditor vẫn ưu tiên slot phụ, nhưng slot phụ chết/CORS thì
           // tự rơi qua endpoint còn sống (cuối cùng là API chính). Một API phụ
           // lỗi không còn biến toàn bộ lượt 中文 thành "không cập nhật biến".
-          const shouldImmediateAudit = true
+          const shouldImmediateAudit = !semantic.malformed
           if (shouldImmediateAudit) {
             try {
               const auditorPool = uniqueApiConfigs([
@@ -3124,9 +3144,7 @@ export default function RoleplayChat() {
             }
           }
 
-          // Lượt dày state: chạy 4 focus shard SONG SONG trước commit. Mỗi
-          // shard cũng có failover; các endpoint đã biết hỏng trong lượt bị
-          // bỏ qua để không lặp 4 lần cùng một lỗi CORS như ảnh tester Trung.
+          // Audit only domains with evidence in the final narrative.
           const focusSpecs = buildStateScanPlan({
             storyText: displayText,
             explicitOperationCount: Math.max(countParsedStateOperations(stateParsed), semantic.proposedCount),
@@ -3175,7 +3193,7 @@ export default function RoleplayChat() {
               const accepted = countParsedStateOperations(focusParsed)
               stateParsed = mergeStateManifests(stateParsed, focusParsed)
               focusedAudit.push({
-                focus: row.spec.focus?.label,
+                id: row.spec.focus.id, focus: row.spec.focus.label,
                 proposed: row.result.proposedCount,
                 accepted,
                 semanticRejected: row.result.rejectedCount,
@@ -3392,14 +3410,11 @@ export default function RoleplayChat() {
       // pass đó tự chuyển sang endpoint còn sống thay vì chỉ ghi lỗi rồi bỏ state.
       const stateCfgs = semanticStateApiPool()
       if (stateCfgs.some((cfg) => cfg?.baseUrl && cfg?.model)) {
-        // Đợt 102: lượt ít biến giữ 1-2 pass rộng như cũ. Lượt có mật độ
-        // state cao tự mở thêm các shard chuyên môn. Mỗi shard KHÔNG có giới
-        // hạn số proposal; mục đích chỉ là giảm tải chú ý/JSON cho model.
-        const scanPlan = buildStateScanPlan({
+        // Retry incomplete work only.
+        const scanPlan = pendingStateScans(buildStateScanPlan({
           storyText: displayText,
-          explicitOperationCount: countParsedStateOperations(stateParsed) + Number(primarySemanticAudit?.rejected ?? 0),
-          broadPasses: stateCfgs.length > 1 ? 2 : 1,
-        })
+          broadPasses: 2,
+        }), primarySemanticAudit)
         stateScanLocksRef.current.add(turnMessageId)
         stateSyncingRef.current = true
         setStateSyncing(true)
@@ -4589,6 +4604,7 @@ export default function RoleplayChat() {
                     window.alert('Bạn chưa có Pokémon nào — hãy để câu chuyện dẫn tới việc nhận Pokémon đầu tiên đã.')
                     return
                   }
+                  if (!m.battleStarted && battleOpening(m.content) !== truncateAfterInteractiveMarker(m.content)) return
                   const roster = (party ?? []).length ? party : [playerMon]
                   const healthy = roster.filter((pm) => pm && (pm.hp ?? 0) > 0)
                   if (healthy.length === 0) {
@@ -4599,7 +4615,7 @@ export default function RoleplayChat() {
                   // Đợt 75: ghép cả INPUT ngay trước đó với chính văn. Nhờ vậy
                   // yêu cầu "xin Chủ Gym đấu đôi" vẫn được nhận ra ngay cả khi
                   // model chỉ trả lời ngắn "được" trước marker [[BATTLE]].
-                  const previousUserText = messages[i - 1]?.role === 'user' ? messages[i - 1].content : ''
+                  const previousUserText = messages.slice(0, i).reverse().find(msg => msg.role === 'user' && !msg.hidden)?.content ?? ''
                   const battleSource = `${previousUserText}
 ${m.content}`
                   const battleOwnNames = [...(party ?? []).flatMap((pm) => [pm?.name, pm?.nickname]), playerMon?.name, playerMon?.nickname].filter(Boolean)
@@ -4607,8 +4623,14 @@ ${m.content}`
                     window.alert('Đây là trận của NPC/người đồng hành mà nhân vật chính đang đứng xem, nên game không dùng đội hình của bạn để mở battle.')
                     return
                   }
-                  const battleCtx = detectTrainerBattle(battleSource)
-                  const doubleCtx = detectDoubleBattle(battleSource, battleCtx)
+                  const detectedTrainer = detectTrainerBattle(battleSource)
+                  const battleDetectOptions = m.battleStarted ? {} : await loadBattleSpeciesDetectOptions(storyLanguage)
+                  const doubleCtx = m.battleStarted
+                    ? { isDouble: m.battleMode === 'double' }
+                    : detectDoubleBattle(m.content, detectedTrainer, {
+                      userText: previousUserText, healthy, species: pokedexSpecies, options: battleDetectOptions,
+                    })
+                  const battleCtx = doubleCtx.reason === 'wild-request' ? detectTrainerBattle('') : detectedTrainer
                   if (doubleCtx.isDouble && healthy.length < 2) {
                     window.alert('Đấu đôi 2v2 cần ít nhất 2 Pokémon còn khả năng chiến đấu trong đội.')
                     return
@@ -4618,7 +4640,6 @@ ${m.content}`
 
                   if (!m.battleStarted) {
                     const ownNames = battleOwnNames
-                    const battleDetectOptions = await loadBattleSpeciesDetectOptions(storyLanguage)
                     const detectOptions = { ...battleDetectOptions, excludeNames: ownNames }
                     const mentionedList = detectMentionedSpeciesList(battleSource, pokedexSpecies, detectOptions)
                     const activeMentionedList = detectBattleOpponentSpeciesList(m.content, pokedexSpecies, detectOptions)
@@ -4627,7 +4648,7 @@ ${m.content}`
                     // Đợt 111: ưu tiên Pokémon có cue “xuất trận/ra sân/đối thủ”;
                     // Pokémon đứng xem/khán đài không được biến thành combatant chỉ
                     // vì tên của nó xuất hiện muộn hơn trong chính văn.
-                    const battleOpponent = detectBattleOpponentSpecies(m.content, pokedexSpecies, detectOptions)
+                    const battleOpponent = doubleCtx.enemies?.[0] || detectBattleOpponentSpecies(m.content, pokedexSpecies, detectOptions)
                       || detectBattleOpponentSpecies(battleSource, pokedexSpecies, detectOptions)
                     let mentioned = battleOpponent || detectMentionedSpecies(m.content, pokedexSpecies, detectOptions)
                     if (!mentioned) {
@@ -4705,9 +4726,9 @@ ${m.content}`
                     if (doubleCtx.isDouble) {
                       // Lấy hai loài được nhắc MUỘN NHẤT. Thiếu một loài thì
                       // sinh thêm đối thủ khác, nhưng không dùng Pokémon phe mình.
-                      const picked = persistentRoster.length
+                      const picked = doubleCtx.enemies ?? (persistentRoster.length
                         ? [0, 1].map((offset) => persistentRoster[(persistentStart + offset) % persistentRoster.length]?.entry).filter(Boolean)
-                        : (activeMentionedList.length ? activeMentionedList.slice(0, 2) : mentionedList.slice(-2))
+                        : (activeMentionedList.length ? activeMentionedList.slice(0, 2) : mentionedList.slice(-2)))
                       const lockedEntry = picked.find((entry) => !legendaryAccess(entry, worldProgress, storyTone, adminMode).allowed)
                       if (lockedEntry) {
                         const locked = legendaryAccess(lockedEntry, worldProgress, storyTone, adminMode)
@@ -4733,6 +4754,7 @@ ${m.content}`
                       if (npcProfile) recordNpcBattle(npcProfile.id, duo)
                       setMessages((msgs) => msgs.map((mm, idx) => idx === i ? {
                         ...mm, battleStarted: true, battleMode: 'double', doubleReason: doubleCtx.reason,
+                        requestedLeads: doubleCtx.allies?.map(mon => mon.uid || mon.name),
                         trainerTier: battleCtx.tier, trainerTeamSlot: leagueSlotBase,
                         trainerTeamCount: doubleCtx.isDouble ? 2 : 1,
                         enemySnapshot: duo[0], enemySnapshots: duo,
@@ -5187,6 +5209,7 @@ ${m.content}`
         <DoubleBattleModal
           initialEnemies={messages[activeBattleMsgIndex]?.enemySnapshots
             ?? [messages[activeBattleMsgIndex]?.enemySnapshot ?? enemyMon].filter(Boolean)}
+          requestedLeads={messages[activeBattleMsgIndex]?.requestedLeads}
           initialBattleState={messages[activeBattleMsgIndex]?.doubleBattleRuntime ?? null}
           environment={envFromWeather(getWeather(storyDate, playerLocation).label)}
           onSnapshot={(snapshots) => {

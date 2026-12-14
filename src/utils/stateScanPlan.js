@@ -39,7 +39,7 @@ const CUE_GROUPS = [
   /\b(?:nhi[eệ]m\s*v[uụ]|huy\s*hi[eệ]u|danh\s*ti[eế]ng|truy\s*n[aã]|l[eệ]nh\s*b[aắ]t|tri[eệ]u\s*h[oồ]i)\b/iu,
   /\b(?:g[aặ]p|xu[aấ]t\s*hi[eệ]n|gi[aá]o\s*s[uư]|y\s*t[aá]|nh[aâ]n\s*vi[eê]n|c[aả]nh\s*s[aá]t|trainer|gym\s*leader)\b/iu,
   // 简体中文 cues — lượt nhiều biến tiếng Trung vẫn bật đủ focus shards.
-  /(?:支付|付款|扣款|余额|账户|总计|合计|账单|转账|退款|奖励|奖金)/u,
+  /(?:支付|付款|买了|出售|卖掉|扣除.{0,8}(?:钱|币|元)|消耗.{0,8}(?:球|药)|花了.{0,6}(?:元|币)|扣款|余额|账户|总计|合计|账单|转账|退款|奖励|奖金)/u,
   /(?:收到|获得|得到|购买|捡到|放进背包|使用|消耗|失去|归还).{0,18}(?:物品|道具|球|药|钥匙|票|证)/u,
   /(?:塞进|装进|放入|背包里有|包里有|随身带着|拿着|带着|收到|获得|失去|丢掉|消耗).{0,24}(?:一些|若干|几样|几件|一堆|杂物|东西|物件|不明物品|未知物品)|(?:一些|若干|几样|几件|一堆|杂物|东西|物件|不明物品|未知物品).{0,24}(?:塞进|装进|放入|收到|获得|拿着|带着|失去|丢掉|消耗)/u,
   /(?:捕获成功|成功捕捉|收服|加入(?:了)?(?:你|玩家|我)?(?:的)?队伍|成为(?:了)?(?:你|玩家|我)?(?:的)?(?:第一只|首只|初始)?宝可梦|成为(?:了)?(?:你|玩家|我)?(?:的)?(?:伙伴|同伴|搭档)|领取|领到|收下|升级|等级提升|进化|亲密度|羁绊)/u,
@@ -64,8 +64,8 @@ const CUE_GROUPS = [
 // đơn mà không phải chạy cả bốn shard cho mọi lượt.
 const FOCUS_CUE_MAP = {
   economy: [
-    /(?:支付|付款|扣款|余额|账户|总计|合计|账单|转账|退款|奖励|奖金|收到|获得|购买|捡到|背包|物品|道具)/u,
-    /\b(?:thanh\s*to[aá]n|tr[aả]\s*ti[eề]n|mua|nh[aậ]n|v[aậ]t\s*ph[aẩ]m|t[uú]i\s*[dđ][oồ]|money|paid|bought|received|item|inventory)\b/iu,
+    /支付|付款|买了|出售|卖掉|花了.{0,6}(?:元|币)|扣款|余额|账单|转账|退款|购买|买下|卖出|花费|捡到|领取奖励|收下(?:了)?(?:道具|物品|礼物)|(?:获得|收到|得到|领取|消耗|使用|递给|交给|赠送|放入|放进|装入|取出|扣除|装备).{0,16}(?:钱|币|元|奖金|道具|物品|背包|精灵球|超级球|高级球|大师球|药|树果|进化石|份|瓶|枚|块|券)|进入.{0,6}(?:店|商场|宝可梦中心)|[₽¥]\s*\d/u,
+    /(?:thanh toán|trả tiền|chuyển khoản|trang bị|vật phẩm đã|đã nhận được.{0,6}(?:viên|hộp|chiếc)|nhặt được|bước vào.{0,12}(?:cửa hàng|trung tâm)|\b(?:mua|bán|paid|bought|purchased|spent|sold|equipped|refunded|picked up)\b|(?:received|gained|obtained|used|nhận|dùng|cất vào).{0,26}(?:money|coins?|dollars?|cash|gold|reward|pokédollars?|items?|inventory|pok[eé] ?balls?|great balls?|ultra balls?|potions?|berr(?:y|ies)|tiền|đồng|vật phẩm|thuốc|túi đồ|quả cầu|chai|₽|\$)|entered (?:the |a )?(?:shop|store|pok.mart|pok.mon center))/iu,
   ],
   pokemon: [
     /(?:捕获成功|成功捕捉|收服|加入(?:了)?(?:你|玩家|我)?(?:的)?队伍|成为(?:了)?(?:你|玩家|我)?(?:的)?(?:第一只|首只|初始)?宝可梦|成为(?:了)?(?:你|玩家|我)?(?:的)?(?:伙伴|同伴|搭档)|领取|领到|收下|升级|等级提升|进化|亲密度|羁绊)/u,
@@ -83,7 +83,11 @@ const FOCUS_CUE_MAP = {
 
 export function matchingStateFocusGroups(storyText) {
   const text = String(storyText ?? '')
-  return STATE_FOCUS_GROUPS.filter((group) => (FOCUS_CUE_MAP[group.id] ?? []).some((pattern) => pattern.test(text)))
+  const tags = new Set([...text.matchAll(STATE_TAG_RE)].map(m => m[0].slice(2).trim().toUpperCase()))
+  const actual = text.split(/[。！？!?\n.;；]/u).filter(line =>
+    !/如果|要是|假如|万一|\b(?:if|unless|nếu)\b/iu.test(line)).join('\n')
+  return STATE_FOCUS_GROUPS.filter(group => group.types.some(type => tags.has(type))
+    || FOCUS_CUE_MAP[group.id].some(pattern => pattern.test(group.id === 'economy' ? actual : text)))
 }
 
 const STATE_TAG_RE = /\[\[\s*(?:MONEY|REL|BODY|POKEMON|EVOLVE|EVOLUTION|LEVEL|LV|FRIEND|FRIENDSHIP|ITEM|EQUIP|UNEQUIP|SHOP|LOOT|POKECENTER|HUNGER|DATE|TRAIN|MOVE|NPC|FACT|BADGE|QUEST|REP|WANTED|LEGENDARY_ACCESS|RIBBON|MARK)\b/giu
@@ -121,20 +125,25 @@ export function shouldUseFocusedStateRecovery(storyText, explicitOperationCount 
   return estimateStateChangeLoad(storyText, explicitOperationCount) >= 3
 }
 
-/**
- * Pass rộng giữ hành vi cũ. Lượt phức tạp thêm 4 shard có focus tách biệt.
- * Không có "max variables" — mỗi shard vẫn được phép trả bao nhiêu proposal
- * tùy chính văn. API configs được RoleplayChat luân phiên độc lập với plan.
- */
-export function buildStateScanPlan({ storyText = '', explicitOperationCount = 0, broadPasses = 2 } = {}) {
+// Broad passes catch implicit changes. Density alone cannot identify a domain.
+export function buildStateScanPlan({ storyText = '', broadPasses = 2 } = {}) {
   const safeBroad = Math.max(1, Math.min(2, Math.trunc(Number(broadPasses) || 1)))
   const plan = [{ role: 'extractor', focus: null, label: 'Toàn bộ state' }]
   if (safeBroad > 1) plan.push({ role: 'auditor', focus: null, label: 'Audit toàn bộ' })
-  const focusedGroups = shouldUseFocusedStateRecovery(storyText, explicitOperationCount)
-    ? STATE_FOCUS_GROUPS
-    : matchingStateFocusGroups(storyText)
+  const focusedGroups = matchingStateFocusGroups(storyText)
   for (const group of focusedGroups) {
     plan.push({ role: 'auditor', focus: group, label: group.label })
   }
   return plan
+}
+
+// Reuse successful passes from this exact turn only. Failed or ambiguous
+// results still get independent post-commit verification.
+export function pendingStateScans(plan, audit) {
+  if (!audit || audit.error || audit.malformed || audit.rejected || audit.salvaged) return plan
+  return plan.filter(({ role, focus }) => {
+    if (role === 'extractor') return false
+    const done = focus ? audit.focused?.find(x => x.id === focus.id) : audit.auditor
+    return !done || done.error || done.malformed || done.semanticRejected || done.salvaged
+  })
 }

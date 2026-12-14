@@ -203,7 +203,7 @@ function initialDoubleBattleLog(uiLanguage, names) {
   return `Đấu đôi 2v2 bắt đầu: ${joined || 'hai đối thủ'} xuất trận!`
 }
 
-export default function DoubleBattleModal({ initialEnemies, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
+export default function DoubleBattleModal({ initialEnemies, requestedLeads, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
   const { playerMon, setPlayerMon, party, setParty, inventory, setInventory, movesDb, pokedexSpecies, markPokedexSeen, playerLocation, storyDate, uiLanguage, getMoveDisplayName } = useGame()
   const fallbackTeam = buildInitialTeam(party, playerMon)
   const restoredTeam = initialBattleState?.team?.length
@@ -220,6 +220,10 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
   const [activeIds, setActiveIds] = useState(() => {
     if (initialBattleState?.activeIds?.length) return [...initialBattleState.activeIds]
     const initial = restoredTeam
+    const requested = requestedLeads?.map(key => initial.find(mon => mon.hp > 0 && (mon.uid === key || mon.name === key)))
+    if (requested?.length === 2 && requested.every(Boolean) && requested[0] !== requested[1]) {
+      return requested.map(mon => monKey(mon))
+    }
     const lead = initial.find((mon) => playerMon && isSameMon(mon, playerMon)) ?? initial.find((mon) => mon.hp > 0)
     const second = initial.find((mon) => mon.hp > 0 && !isSameMon(mon, lead))
     return [monKey(lead, 'lead'), monKey(second, 'second')]
