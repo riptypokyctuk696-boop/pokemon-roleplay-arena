@@ -210,74 +210,78 @@ function emptyParsed() {
   }
 }
 
-function balancedObjectSlices(text) {
-  const out = []
-  let depth = 0
-  let start = -1
-  let quote = false
-  let escape = false
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]
-    if (quote) {
-      if (escape) escape = false
-      else if (ch === '\\') escape = true
-      else if (ch === '"') quote = false
-      continue
-    }
-    if (ch === '"') { quote = true; continue }
-    if (ch === '{') {
-      if (depth === 0) start = i
-      depth += 1
-    } else if (ch === '}') {
-      depth -= 1
-      if (depth === 0 && start >= 0) {
-        out.push(text.slice(start, i + 1))
-        start = -1
-      }
-    }
+// Only consume a complete response. Never mine embedded objects from prose,
+// examples, echoed prompts or incomplete lists.
+function invalidResponse(status) {
+  return { status, events: [], malformed: true, salvaged: false, explicitNoChange: false }
+}
+
+function isEventRecord(event) {
+  const kind = event?.kind ?? event?.type
+  if (typeof kind !== 'string' || !kind.trim() || Array.isArray(event)) return false
+  const canonical = normalizeKind(kind)
+  if (typeof canonical !== 'string') return false
+  if (['item_change','item_patch','npc_upsert','relationship_change','body_change'].includes(canonical)
+    && ![event.target, event.name, event.item, event.label, event.uid, event.evidence, event.note,
+      event.details?.name, event.details?.rawLabel, event.details?.item, event.reason, event.character,
+      event.npc, event.part, event.value, event.details?.rawDescription].some(v => typeof v === 'string' && v.trim())) return false
+  if (Object.hasOwn(KIND_ALIASES, canonical)) return true
+  // Custom event kinds need a concrete state target and payload, not just
+  // a provider response like {"type":"text","content":"..."}.
+  return !!(event.target || event.key) && (event.value != null || !!event.details) && !!event.evidence
+}
+
+function readPayload(text) {
+  try {
+    const value = JSON.parse(text)
+    if (Array.isArray(value)) return value
+    if (Array.isArray(value?.events)) return value.events
+    if (value && Object.hasOwn(value, 'events')) return null
+    if (value?.kind || value?.type) return [value]
+    return null
+  } catch {
+    // The requested JSONL format has multiple independent top-level objects.
+    const lines = text.split(/\r?\n/).filter(line => line.trim())
+    if (lines.length < 2) return null
+    try { return lines.map(line => JSON.parse(line)) } catch { return null }
   }
-  return out
 }
 
 export function parseSemanticStateResponse(raw) {
-  const text = String(raw ?? '')
-  const block = text.match(/<STATE_EVENTS>\s*([\s\S]*?)(?:<\/STATE_EVENTS>|$)/i)?.[1]
-    ?? text.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1]
-    ?? text
-  let payload = null
-  let malformed = false
-  let salvaged = false
-  try {
-    payload = JSON.parse(block.trim())
-  } catch {
-    malformed = true
-  }
-  let events = Array.isArray(payload) ? payload : payload?.events
-  if (!Array.isArray(events)) {
-    events = []
-    const eventArea = block.includes('"events"') ? block.slice(block.indexOf('"events"')) : block
-    for (const slice of balancedObjectSlices(eventArea)) {
-      try {
-        const obj = JSON.parse(slice)
-        if (obj && typeof obj === 'object' && obj.kind) events.push(obj)
-        else if (Array.isArray(obj?.events)) events.push(...obj.events)
-      } catch { /* salvage best effort */ }
+  let block = String(raw ?? '').trim()
+  const tagged = block.match(/^<STATE_EVENTS>\s*([\s\S]*?)\s*<\/STATE_EVENTS>$/i)
+  if (tagged) block = tagged[1].trim()
+  const fenced = block.match(/^\x60{3}(?:jsonl?)?\s*([\s\S]*?)\s*\x60{3}$/i)
+  if (fenced) block = fenced[1].trim()
+  if (!block.startsWith('{') && !block.startsWith('[')) return invalidResponse('noncompliant')
+
+  let events = readPayload(block)
+  let repaired = false
+  if (!events && /"(?:events|kind|type)"\s*:/.test(block)) {
+    // Strip trailing separators outside strings. Never synthesize a value,
+    // complete a truncated event or send raw model output to another model.
+    const fixed = block.replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, token => token === ',' ? '' : token)
+    if (fixed !== block) {
+      events = readPayload(fixed)
+      repaired = !!events
     }
-    salvaged = events.length > 0
   }
-  const normalized = events
-    .filter((event) => event && typeof event === 'object')
-    .map((event, index) => ({
-      ...event,
-      id: String(event.id ?? `semantic-${index}`),
-      kind: normalizeKind(event.kind ?? event.type),
-      status: String(event.status ?? 'completed').toLowerCase(),
-      confidence: clamp(event.confidence ?? 0.82, 0, 1),
-      evidence: String(event.evidence ?? event.reason ?? '').trim(),
-      details: event.details && typeof event.details === 'object' ? event.details : {},
-    }))
-    .filter((event) => event.kind && !['planned', 'intent', 'pending', 'future', 'failed', 'cancelled', 'canceled'].includes(event.status))
-  return { events: normalized, malformed, salvaged, explicitNoChange: !malformed && normalized.length === 0 }
+  if (!events || !events.every(isEventRecord)) return invalidResponse('malformed')
+
+  const normalized = events.map((event, index) => ({
+    ...event,
+    id: String(event.id ?? 'semantic-' + index),
+    kind: normalizeKind(event.kind ?? event.type),
+    status: String(event.status ?? 'completed').toLowerCase(),
+    confidence: clamp(event.confidence ?? 0.82, 0, 1),
+    evidence: String(event.evidence ?? event.reason ?? '').trim(),
+    details: event.details && typeof event.details === 'object' ? event.details : {},
+  })).filter(event => !['planned', 'intent', 'pending', 'future', 'failed', 'cancelled', 'canceled'].includes(event.status))
+  return {
+    status: events.length === 0 ? 'empty' : normalized.length ? 'events' : 'filtered',
+    events: normalized, explicitNoChange: events.length === 0,
+    repaired, originalMalformed: repaired, malformed: false, salvaged: false,
+  }
 }
 
 function customFact(event) {
@@ -785,7 +789,65 @@ function focusKinds(focus) {
   return map[focus?.id] ?? null
 }
 
-export async function extractSemanticStateEvents(config, {
+export function semanticLedger(state, focus) {
+  const domains = {
+    economy: 'money moneyEntries shops loots equipment items itemPatches pokecenter',
+    pokemon: 'pokemons pokemonRemovals levels evolutions friendships pokemonPatches hunger collectionAwards equipment',
+    world: 'rel body moves moveDirectives dateAdvance datePart training npcs reputations wanted',
+    progress: 'facts badges quests legendaryAccess customEvents dynamicUpdates',
+  }
+  const keys = domains[focus?.id]?.split(' ')
+  return Object.fromEntries(Object.entries(state ?? {}).filter(([key, value]) =>
+    (!keys || keys.includes(key)) && value != null && (!Array.isArray(value) || value.length)))
+}
+
+export function semanticCandidates(pool) {
+  return pool.length === 1 ? [pool[0], pool[0]] : pool.slice(0, 2)
+}
+
+// One session per story turn (including recovery) or manual rescan.
+// Callers with an API pool select the next endpoint; standalone callers
+// retry once on the same model. Never nest the two retry loops.
+export function createSemanticSession() {
+  const attempts = new Map()
+  let remaining = 8
+  const until = Date.now() + 60000
+  return async (config, options) => {
+    const key = options.focus?.id || options.scanMode || 'extractor'
+    const attempt = (attempts.get(key) ?? 0) + 1
+    const timeout = Math.min(20000, until - Date.now())
+    if (attempt > 2 || remaining <= 0 || timeout <= 0) {
+      throw Object.assign(new Error('Semantic request budget exhausted: ' + key), { code: 'budget' })
+    }
+    remaining--
+    attempts.set(key, attempt)
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    if (options.signal?.aborted) cancel()
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    const timer = setTimeout(cancel, timeout)
+    try {
+      controller.signal.throwIfAborted()
+      return await extractOnce(config, { ...options, signal: controller.signal, attempt })
+    } finally {
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', cancel)
+    }
+  }
+}
+
+export async function extractSemanticStateEvents(config, options = {}) {
+  const run = createSemanticSession()
+  try {
+    return await run(config, options)
+  } catch (error) {
+    if (options.signal?.aborted || !error.semanticStatus) throw error
+    return run(config, options)
+  }
+}
+
+async function extractOnce(config, {
+  attempt,
   storyText,
   userText = '',
   stateSnapshot = null,
@@ -803,33 +865,27 @@ export async function extractSemanticStateEvents(config, {
     : '\nĐây là EXTRACTOR pass: ưu tiên bao phủ đầy đủ mọi thay đổi đã hoàn tất.'
   const messages = [
     { role: 'system', content: `${SEMANTIC_SYSTEM}${auditNote}${focusNote}` },
-    { role: 'user', content: `CHẾ ĐỘ GAME: ${mode}\n\nSTATE HIỆN TẠI:\n${JSON.stringify(stateSnapshot ?? {}, null, 2)}\n\nLEDGER ĐÃ ÁP TRONG LƯỢT:\n${JSON.stringify(appliedState ?? {}, null, 2)}\n\nINPUT NGƯỜI CHƠI (chỉ để phân biệt ý định, KHÔNG dùng làm canon):\n${userText}\n\nCHÍNH VĂN CANON CẦN ĐỌC:\n${storyText}` },
+    { role: 'user', content: `CHẾ ĐỘ GAME: ${mode}\n\nSTATE HIỆN TẠI:\n${JSON.stringify(stateSnapshot ?? {})}\n\nLEDGER ĐÃ ÁP TRONG LƯỢT:\n${JSON.stringify(semanticLedger(appliedState, focus))}\n\nINPUT NGƯỜI CHƠI (chỉ để phân biệt ý định, KHÔNG dùng làm canon):\n${userText}\n\nCHÍNH VĂN CANON CẦN ĐỌC:\n${storyText}` },
   ]
-  let raw = await chatCompletion(config, messages, { temperature: 0.12, maxTokens: 6000, debugLabel: `Semantic ${scanMode}${focus?.id ? ` · ${focus.id}` : ''}`, debugRole: scanMode, signal })
-  let parsedResponse = parseSemanticStateResponse(raw)
-  let repairAttempted = false
-  // Provider đôi khi bọc JSON sai, cắt schema hoặc trả lời bằng văn xuôi.
-  // Chỉ khi KHÔNG cứu được event nào mới gọi một lượt sửa FORMAT rất ngắn;
-  // event đã salvage được thì giữ nguyên để tránh tăng latency vô ích.
-  if (parsedResponse.malformed && parsedResponse.events.length === 0 && String(raw ?? '').trim()) {
-    repairAttempted = true
-    try {
-      const repairedRaw = await chatCompletion(config, [
-        { role: 'system', content: 'Bạn là bộ sửa định dạng. Hãy chuyển nội dung dưới đây thành <STATE_EVENTS> với MỖI event là một JSON object độc lập trên một dòng. Giữ nguyên ý nghĩa, không thêm sự kiện mới. Nếu nội dung nói không có thay đổi thì trả {"events":[]} trong khối. Không giải thích.' },
-        { role: 'user', content: String(raw) },
-      ], { temperature: 0, maxTokens: 3500, debugLabel: 'Semantic · format repair', debugRole: 'repair', signal })
-      const repaired = parseSemanticStateResponse(repairedRaw)
-      if (repaired.events.length || !repaired.malformed) {
-        raw = `${raw}
-
-[FORMAT_REPAIR]
-${repairedRaw}`
-        parsedResponse = { ...repaired, repaired: true, originalMalformed: true }
-      }
-    } catch { /* pass khác/auditor vẫn có thể cứu; không làm hỏng lượt */ }
+  if (attempt > 1) {
+    messages[0].content += '\nRETRY: Extract state from the original story only. Return ONLY <STATE_EVENTS>{"events":[...]}</STATE_EVENTS>. No prose or repetition. 无变化时返回空数组，禁止续写或复述正文。'
   }
-  const accessoryEnrichedEvents = enrichCraftedPokemonAccessories(parsedResponse.events, storyText)
-  const enrichedEvents = enrichNarrativePokemonAppearance(accessoryEnrichedEvents, storyText, stateSnapshot)
+  let parsedResponse
+  const raw = await chatCompletion(config, messages, {
+    temperature: attempt > 1 ? 0 : 0.12, maxTokens: 6000, signal,
+    debugLabel: 'Semantic ' + scanMode + (focus?.id ? ' · ' + focus.id : '') + ' #' + attempt,
+    debugRole: scanMode,
+    semanticAttempt: attempt,
+    inspectSemantic: response => {
+      const echoed = response.trim() === String(storyText ?? '').trim()
+      parsedResponse = echoed ? invalidResponse('noncompliant') : parseSemanticStateResponse(response)
+      return { semanticStatus: parsedResponse.status, localRepair: !!parsedResponse.repaired, attempt }
+    },
+  })
+  const enrichedEvents = parsedResponse.events.length
+    ? enrichNarrativePokemonAppearance(enrichCraftedPokemonAccessories(parsedResponse.events, storyText), storyText, stateSnapshot)
+    : []
+  const repairAttempted = !!parsedResponse.repaired
   const converted = semanticEventsToParsed(enrichedEvents)
   return {
     raw,

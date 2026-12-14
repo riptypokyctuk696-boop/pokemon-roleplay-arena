@@ -1,5 +1,6 @@
+import { doubleTurnActions, availableBall, enemyActive, resolveDoubleThrow, spendBall } from '../data/battleCapture.js'
 import BattleFeed from './BattleFeed.jsx'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { getEffectivenessMulti } from '../data/pokemonTypes.js'
 import { applyEnvToDamage, getBattleEnv } from '../data/battleEnvironments.js'
@@ -190,6 +191,7 @@ function BattleCard({ mon, label, active, onClick, stages }) {
 
 function actionText(action, team, enemies, getMoveDisplayName = (move) => move?.name ?? '') {
   if (!action) return 'Chưa chọn'
+  if (action.type === 'ball') return action.item.name + ' → ' + enemies[action.targetIndex].name
   if (action.type === 'switch') return `Đổi → ${team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?'}`
   if (action.type === 'item') return `${action.item.name} → ${action.targetUid ? (team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?') : `ô ${action.targetSlot + 1}`}`
   const target = action.move.target === 'self' ? 'bản thân' : isSpreadMove(action.move) ? 'cả phe địch' : enemies[action.targetIndex]?.name ?? '?'
@@ -203,15 +205,15 @@ function initialDoubleBattleLog(uiLanguage, names) {
   return `Đấu đôi 2v2 bắt đầu: ${joined || 'hai đối thủ'} xuất trận!`
 }
 
-export default function DoubleBattleModal({ initialEnemies, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
-  const { playerMon, setPlayerMon, party, setParty, inventory, setInventory, movesDb, pokedexSpecies, markPokedexSeen, playerLocation, storyDate, uiLanguage, getMoveDisplayName } = useGame()
+export default function DoubleBattleModal({ isWild = false, initialEnemies, requestedLeads, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
+  const { playerMon, setPlayerMon, party, setParty, inventory, setInventory, movesDb, pokedexSpecies, markPokedexSeen, markPokedexCaught, setPcBox, playerTraits, trainerId, playerLocation, storyDate, uiLanguage, getMoveDisplayName } = useGame()
   const fallbackTeam = buildInitialTeam(party, playerMon)
   const restoredTeam = initialBattleState?.team?.length
     ? initialBattleState.team.map(cloneMon)
     : fallbackTeam
-  const restoredEnemies = initialBattleState?.enemies?.length
-    ? initialBattleState.enemies.slice(0, 2).map(cloneMon)
-    : (initialEnemies ?? []).slice(0, 2).map(cloneMon)
+  const restoredEnemies = (initialBattleState?.enemies?.length ? initialBattleState.enemies : initialEnemies ?? [])
+    .slice(0, 2).map(mon => ({ ...cloneMon(mon), isTrainerMon: !isWild }))
+  const label = (zh, en, vi) => uiLanguage === 'zh' ? zh : uiLanguage === 'en' ? en : vi
   const restoredEnv = initialBattleState?.battleEnvKey
     ? getBattleEnv(initialBattleState.battleEnvKey)
     : (environment ?? getBattleEnv('none'))
@@ -220,6 +222,10 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
   const [activeIds, setActiveIds] = useState(() => {
     if (initialBattleState?.activeIds?.length) return [...initialBattleState.activeIds]
     const initial = restoredTeam
+    const requested = requestedLeads?.map(key => initial.find(mon => mon.hp > 0 && (mon.uid === key || mon.name === key)))
+    if (requested?.length === 2 && requested.every(Boolean) && requested[0] !== requested[1]) {
+      return requested.map(mon => monKey(mon))
+    }
     const lead = initial.find((mon) => playerMon && isSameMon(mon, playerMon)) ?? initial.find((mon) => mon.hp > 0)
     const second = initial.find((mon) => mon.hp > 0 && !isSameMon(mon, lead))
     return [monKey(lead, 'lead'), monKey(second, 'second')]
@@ -228,7 +234,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
     ? Object.fromEntries(Object.entries(initialBattleState.stages).map(([key, value]) => [key, { ...STAGE_ZERO, ...value }]))
     : zeroStagesFor([...restoredTeam, ...restoredEnemies]))
   const [actions, setActions] = useState({})
-  const [selectedSlot, setSelectedSlot] = useState(0)
+  const [preferredSlot, setSelectedSlot] = useState(0)
   const [targeting, setTargeting] = useState(null)
   const [panel, setPanel] = useState('fight')
   const [busy, setBusy] = useState(false)
@@ -236,11 +242,14 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
   const [outcome, setOutcome] = useState(null)
   const [battleEnv, setBattleEnv] = useState(restoredEnv)
   const [weatherTurns, setWeatherTurns] = useState(initialBattleState?.weatherTurns ?? null)
+  const seenSlots = useRef(new Set(initialBattleState?.seenSlots ?? []))
   useEffect(() => {
-    for (const enemy of enemies ?? []) {
-      markPokedexSeen(enemy, { source: 'double-trainer-battle', location: playerLocation, date: storyDate })
+    for (const [index, enemy] of enemies.entries()) {
+      if (enemy.captured || seenSlots.current.has(index)) continue
+      seenSlots.current.add(index)
+      markPokedexSeen(enemy, { source: isWild ? 'double-wild-battle' : 'double-trainer-battle', location: playerLocation, date: storyDate })
     }
-  }, [enemies, markPokedexSeen, playerLocation, storyDate])
+  }, [isWild, enemies, markPokedexSeen, playerLocation, storyDate])
   const entryAbilitiesAppliedRef = useRef(Boolean(initialBattleState?.entryAbilitiesApplied))
   const [log, setLog] = useState(() => Array.isArray(initialBattleState?.log) && initialBattleState.log.length
     ? [...initialBattleState.log]
@@ -250,12 +259,14 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
       ? initialBattleState.participantUids
       : activeIds.filter(Boolean),
   ))
+  const resolvingRef = useRef(false)
   const continuingRef = useRef(false)
   const snapshotRef = useRef(onSnapshot)
 
   const activeMons = activeIds.map((id) => team.find((mon) => monKey(mon) === id) ?? null)
   const healthyReserve = team.filter((mon) => mon.hp > 0 && !activeIds.includes(monKey(mon)))
   const requiredSlots = activeMons.map((mon, index) => ({ mon, index })).filter(({ mon }) => mon?.hp > 0).map(({ index }) => index)
+  const selectedSlot = requiredSlots.includes(preferredSlot) ? preferredSlot : requiredSlots[0] ?? 0
   const missingReplacementSlots = activeMons.map((mon, index) => ({ mon, index })).filter(({ mon }) => (!mon || mon.hp <= 0) && healthyReserve.length > 0).map(({ index }) => index)
   const ready = requiredSlots.length > 0 && requiredSlots.every((slot) => actions[slot]) && missingReplacementSlots.length === 0
 
@@ -279,6 +290,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
     setEnemies((cur) => {
       let changed = false
       const next = cur.map((mon) => {
+        if (mon.captured) return mon
         const key = id(mon?.species ?? mon?.name)
         const entry = pokedexSpecies.find((species) => id(species.species) === key || id(species.name) === key)
         const repaired = entry ? repairEncounterMonMoves(mon, entry, movesDb, playerMon?.types ?? null) : mon
@@ -330,10 +342,10 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
 
   useEffect(() => {
     if (finished) return
-    if (enemies.length > 0 && enemies.every((mon) => mon.hp <= 0)) {
+    if (enemies.length > 0 && !enemies.some(enemyActive)) {
       setOutcome('win')
       setFinished(true)
-      setLog((cur) => [...cur, 'Cả hai Pokémon đối thủ đã gục — bạn thắng trận đấu đôi!'])
+      setLog((cur) => [...cur, label('敌方已无可战斗的宝可梦，双打获胜！', 'No opponents remain. You won!', 'Bạn thắng trận đấu đôi!')])
     } else if (team.length > 0 && team.every((mon) => mon.hp <= 0)) {
       setOutcome('lose')
       setFinished(true)
@@ -406,6 +418,28 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
     setPanel('fight')
   }
 
+  function canThrow(item, index) {
+    if (!isWild || busy || finished || !(activeMons[selectedSlot]?.hp > 0) || !enemyActive(enemies[index])) return false
+    const other = actions[1 - selectedSlot]
+    if (other?.type !== 'ball') return true
+    return other.targetIndex !== index && (other.item.id !== item.id || item.infinite || item.qty > 1)
+  }
+
+  function chooseBall(item, targetIndex) {
+    if (!canThrow(item, targetIndex)) return
+    setActions(cur => ({ ...cur, [selectedSlot]: { type: 'ball', item, targetIndex } }))
+    setPanel('fight')
+    setTargeting(null)
+    if (!actions[1 - selectedSlot] && activeMons[1 - selectedSlot]?.hp > 0) setSelectedSlot(1 - selectedSlot)
+  }
+
+  function escapeWildBattle() {
+    if (!isWild || finished || busy || resolvingRef.current) return
+    setOutcome('escaped')
+    setFinished(true)
+    setLog(cur => [...cur, label('成功逃跑！', 'Got away safely!', 'Bạn đã chạy thoát!')])
+  }
+
   function chooseItem(slot, item, targetUid = null) {
     if (HEAL_AMOUNT[item.id] === undefined && !STATUS_CURE[item.id] && item.id !== 'revive') return
     setActions((cur) => ({ ...cur, [slot]: { type: 'item', item, targetSlot: slot, targetUid } }))
@@ -417,7 +451,9 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
   }
 
   async function resolveRound() {
-    if (!ready || busy || finished) return
+    if (!ready || busy || finished || resolvingRef.current) return
+    resolvingRef.current = true
+    let roundInventory = inventory
     setBusy(true)
     const nextTeam = team.map(cloneMon)
     const nextEnemies = enemies.map(cloneMon)
@@ -622,7 +658,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
       const action = actions[slot]
       const actor = nextTeam.find((mon) => monKey(mon) === nextIds[slot])
       if (!action || !actor) return null
-      const priority = action.type === 'switch' ? 7 : action.type === 'item' ? 6 : movePriorityWithAbility(action.move, actor) + heldItemPriorityPenalty(actor)
+      const priority = action.type === 'switch' ? 7 : ['item', 'ball'].includes(action.type) ? 6 : movePriorityWithAbility(action.move, actor) + heldItemPriorityPenalty(actor)
       return {
         ...action, side: 'player', actorSlot: slot, actorUid: monKey(actor), priority,
         speed: effectiveSpeed(actor, nextStages[monKey(actor)], weatherKey()) * heldItemSpeedMultiplier(actor),
@@ -632,7 +668,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
     const queue = [...playerActions, ...enemyActions].sort((a, b) => b.priority - a.priority || b.speed - a.speed || Math.random() - 0.5)
     const consumedThisRound = new Map()
 
-    for (const action of queue) {
+    for (const action of doubleTurnActions(queue, nextEnemies)) {
       if (action.side === 'player') {
         let actor = nextTeam.find((mon) => monKey(mon) === nextIds[action.actorSlot])
         if (!actor || actor.hp <= 0) continue
@@ -646,6 +682,26 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
           nextIds[action.actorSlot] = monKey(target)
           participantsRef.current.add(monKey(target))
           applyEntryLocal(target, 'player')
+          continue
+        }
+        if (action.type === 'ball') {
+          const result = resolveDoubleThrow({
+            isWild, enemies: nextEnemies, team: nextTeam, targetIndex: action.targetIndex,
+            inventory: roundInventory, id: action.item.id, playerTraits, trainerId,
+          })
+          if (!result) continue
+          roundInventory = result.inventory
+          setInventory(cur => spendBall(cur, action.item.id))
+          const name = nextEnemies[action.targetIndex].name
+          roundLog.push(action.item.name + ' → ' + name + ' (' + result.chance + '%)')
+          if (!result.caught) {
+            roundLog.push(name + label('挣脱了！', ' broke free!', ' thoát khỏi bóng!'))
+            continue
+          }
+          if (result.destination === 'PC') setPcBox(cur => [...(cur ?? []), result.caught])
+          else nextStages[monKey(result.caught)] = { ...STAGE_ZERO }
+          markPokedexCaught(result.caught, { source: 'double-wild-battle', location: playerLocation, date: storyDate })
+          roundLog.push(label('捕获成功！', 'Caught! ', 'Đã bắt! ') + name + ' → ' + result.destination)
           continue
         }
         if (action.type === 'item') {
@@ -744,7 +800,6 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
         if (actor.hp > 0 && (move.flags?.recharge || move.self?.volatileStatus === 'mustrecharge')) actor.rechargeTurn = true
       } else {
         const actor = nextEnemies[action.actorIndex]
-        if (!actor || actor.hp <= 0) continue
         const movePermission = heldItemMoveAllowed(actor, action.move)
         if (!movePermission.allowed) { roundLog.push(`${actor.name} không thể hành động: ${movePermission.reason}`); continue }
         Object.assign(actor, lockChoiceMove(actor, action.move))
@@ -798,7 +853,8 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
       }
     }
 
-    const activeEndMons = [...activePlayers(), ...nextEnemies]
+    const capturedAllRemaining = nextEnemies.some(mon => mon.captured) && !nextEnemies.some(enemyActive)
+    const activeEndMons = capturedAllRemaining ? [] : [...activePlayers(), ...nextEnemies.filter(mon => !mon.captured)]
     for (const mon of activeEndMons) {
       const statusEnd = endTurnStatusEffect(mon)
       Object.assign(mon, statusEnd.mon)
@@ -842,6 +898,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
     setTargeting(null)
     setLog((cur) => [...cur, ...roundLog])
     await new Promise((resolve) => setTimeout(resolve, 250))
+    resolvingRef.current = false
     setBusy(false)
   }
 
@@ -859,6 +916,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
 
   function buildBattleRuntime() {
     return {
+      seenSlots: [...seenSlots.current],
       enemies: enemies.map(cloneMon),
       team: team.map(cloneMon),
       activeIds: [...activeIds],
@@ -879,16 +937,17 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10 }}>
           <div>
             <h2 className="page-title" style={{ margin: 0 }}>Đấu đôi 2v2 <span style={{ color: 'var(--amber)', fontSize: 11 }}>BETA</span></h2>
-            <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 3 }}>Battle Club / yêu cầu Chủ Gym · cơ chế đặc biệt tạm khoá trong giai đoạn thử nghiệm</div>
+            <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 3 }}>{isWild ? label('野生双打', 'Wild double battle', 'Đấu đôi hoang dã') : 'Battle Club / Gym'}</div>
           </div>
-          {!finished && <button className="btn" onClick={() => onClose?.(buildBattleRuntime())}>✕ Ẩn (trận vẫn tiếp diễn)</button>}
+          {isWild && !finished && <button className="btn" disabled={busy} onClick={escapeWildBattle}>{label('逃跑', 'Run', 'Bỏ chạy')}</button>}
+          {!finished && <button className="btn" disabled={busy} onClick={() => onClose?.(buildBattleRuntime())}>{label('暂离战斗', 'Hide battle', '✕ Ẩn (trận vẫn tiếp diễn)')}</button>}
         </div>
 
         {battleEnv && battleEnv.key !== 'none' && <div style={{ fontSize: 10.5, color: 'var(--text-mid)', border: '1px dashed var(--line)', borderRadius: 8, padding: '5px 9px', marginBottom: 9 }}>{battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · còn ${weatherTurns} lượt` : ''}</div>}
 
         <div className="tv-pairs" style={{ padding: 10, borderRadius: 12, border: '1px solid var(--line)', background: 'linear-gradient(180deg,#182532 0 49%,#24372b 49% 100%)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 14 }}>
-            {enemies.map((mon, index) => <BattleCard key={monKey(mon, index)} mon={mon} label="PHE ĐỊCH" stages={stages[monKey(mon)]} active={targeting && mon.hp > 0} onClick={targeting && mon.hp > 0 ? () => chooseTarget(index) : undefined} />)}
+            {enemies.map((mon, index) => mon.captured ? <div key={index}>✓ {mon.name} → {mon.captured}</div> : <BattleCard key={monKey(mon, index)} mon={mon} label="PHE ĐỊCH" stages={stages[monKey(mon)]} active={targeting && mon.hp > 0} onClick={targeting && mon.hp > 0 ? () => chooseTarget(index) : undefined} />)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
             {[0, 1].map((slot) => <BattleCard key={slot} mon={activeMons[slot]} label={`PHE BẠN · Ô ${slot + 1}`} stages={stages[monKey(activeMons[slot])]} active={selectedSlot === slot} onClick={() => { setSelectedSlot(slot); setTargeting(null) }} />)}
@@ -898,7 +957,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
         <BattleFeed lines={log} />
 
         {finished ? (
-          <button className="btn btn--primary" style={{ width: '100%' }} onClick={finishAndContinue}>Tiếp tục câu chuyện</button>
+          <button className="btn btn--primary" style={{ width: '100%' }} onClick={finishAndContinue}>{label('继续剧情', 'Continue story', 'Tiếp tục câu chuyện')}</button>
         ) : missingReplacementSlots.length > 0 ? (
           <div className="panel" style={{ padding: 10 }}>
             <div style={{ color: 'var(--coral)', fontWeight: 750, marginBottom: 8 }}>Cần đưa Pokémon thay thế vào sân</div>
@@ -925,7 +984,7 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
                 <div style={{ fontSize: 11.5, marginBottom: 7 }}>Chọn mục tiêu cho <strong title={getMoveDisplayName(targeting.move) !== targeting.move.name ? targeting.move.name : undefined}>{getMoveDisplayName(targeting.move)}</strong></div>
                 <div style={{ display: 'flex', gap: 7 }}>
-                  {enemies.map((mon, index) => <button key={monKey(mon, index)} className="btn" disabled={mon.hp <= 0} onClick={() => chooseTarget(index)} style={{ flex: 1 }}>{mon.name} · {mon.hp}/{mon.maxHp}</button>)}
+                  {enemies.map((mon, index) => !mon.captured && <button key={monKey(mon, index)} className="btn" disabled={mon.hp <= 0} onClick={() => chooseTarget(index)} style={{ flex: 1 }}>{mon.name} · {mon.hp}/{mon.maxHp}</button>)}
                   <button className="btn" onClick={() => setTargeting(null)}>Huỷ</button>
                 </div>
               </div>
@@ -941,6 +1000,16 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
                 <div style={{ fontSize: 11.5, marginBottom: 7 }}>Vật phẩm cho {selectedMon?.name} — tốn lượt của ô {selectedSlot + 1}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {isWild && (inventory ?? []).filter(item => availableBall(inventory, item.id) === item).map(item => (
+                    <div key={item.id} style={{ width: '100%' }}>
+                      {item.name} ×{item.infinite ? '∞' : item.qty}
+                      {enemies.map((mon, index) => !mon.captured && (
+                        <button key={index} className="btn" disabled={!canThrow(item, index)} onClick={() => chooseBall(item, index)}>
+                          {label('投向', 'Throw at', 'Ném vào')} {mon.name} · {mon.hp}/{mon.maxHp}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
                   {(inventory ?? []).filter((item) => HEAL_AMOUNT[item.id] !== undefined || STATUS_CURE[item.id] || item.id === 'revive').map((item) => item.id === 'revive'
                     ? team.filter((mon) => mon.hp <= 0).map((mon) => <button key={`${item.id}-${monKey(mon)}`} className="btn" onClick={() => chooseItem(selectedSlot, item, monKey(mon))}>{item.name} → {mon.name} ×{item.infinite ? '∞' : item.qty}</button>)
                     : <button key={item.id} className="btn" onClick={() => chooseItem(selectedSlot, item)}>{item.name} ×{item.infinite ? '∞' : item.qty}</button>)}
@@ -964,14 +1033,14 @@ export default function DoubleBattleModal({ initialEnemies, environment = null, 
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginTop: 8 }}>
                   <button className="btn" onClick={() => setPanel('switch')}>POKÉMON · đổi ô {selectedSlot + 1}</button>
-                  <button className="btn" onClick={() => setPanel('bag')}>BAG · dùng vật phẩm</button>
+                  <button className="btn" onClick={() => setPanel('bag')}>{label('背包', 'Bag', 'BAG · dùng vật phẩm')}</button>
                 </div>
               </div>
             )}
 
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" style={{ flex: 1 }} onClick={() => { setActions({}); setTargeting(null) }} disabled={busy}>Xoá lựa chọn</button>
-              <button className="btn btn--primary" style={{ flex: 2 }} onClick={resolveRound} disabled={!ready || busy}>{busy ? 'Đang xử lý lượt...' : 'BẮT ĐẦU LƯỢT 2v2'}</button>
+              <button className="btn btn--primary" style={{ flex: 2 }} onClick={resolveRound} disabled={!ready || busy}>{busy ? 'Đang xử lý lượt...' : label('开始回合', 'Start turn', 'BẮT ĐẦU LƯỢT 2v2')}</button>
             </div>
           </div>
         )}

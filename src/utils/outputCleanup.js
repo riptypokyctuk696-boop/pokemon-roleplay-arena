@@ -345,3 +345,43 @@ export function truncateAfterInteractiveMarker(text) {
   // Giữ phần dẫn nhập + chính marker, bỏ toàn bộ phần model tự kể sau đó.
   return text.slice(0, i + BATTLE_MARK.length).trimEnd()
 }
+
+// Inspect clauses before the FIRST marker. Never return speculative outcome
+// text to state parsing, the archive or the memory index.
+const CONDITIONAL = /如果|要是|若是?|假如|万一|一旦|只要|倘若|(?:输|赢)了的话|\b(?:if|unless|suppose|should you|nếu|giả sử)\b/iu
+const READY = /应战|迎战|接受.{0,8}挑战|双方.{0,8}(?:就位|确认|准备|同意|站定)|派出|放出|出战|对峙|战斗姿态|准备战斗|野生.{1,30}(?:出现|现身|拦住)|wild .{1,30}appeared|sent out|send out|accept(?:s|ed)? .{0,12}challenge|squared off|tung ra|ra sân|nhận lời|chấp nhận|sẵn sàng/iu
+const FINISHED = /获胜|胜出|胜利|赢了|赢得|赢下|取胜|落败|败北|胜者|赢家|战败|输掉|输了|打败|击败|认输|投降|失去(?:了)?战斗能力|倒下|倒地|(?:战斗|对战|比赛).{0,6}(?:结束|落幕|分出胜负)|(?:对手|对方).{0,8}(?:离开|逃走|退场)|\b(?:won|lost|defeated|victory|fainted|surrendered|gave up|battle (?:was )?(?:over|ended))\b|chiến thắng|đã thắng|đã thua|nhận thua|đầu hàng|gục ngã|mất khả năng chiến đấu|trận đấu kết thúc/iu
+const ACTION = /使出|用出|释放了|用.{0,8}(?:攻击|打中|轰中)|使用(?!了?(?:道具|物品|药水|伤药|精灵球))|施展|发动.{0,6}(?:攻击|招式)|发起攻击|喷出|击中|命中|反击|闪避|扑向|冲向|十万伏特|电光一闪|喷射火焰|暗影球|\b(?:used|uses|attacks?|attacked|dodged|hit|struck|countered)\b|sử dụng|dùng chiêu|tung chiêu|tấn công|đánh trúng/iu
+
+export function battleOpening(text) {
+  const [body] = text.split(BATTLE_MARK)
+  let safeEnd = 0
+  for (const match of body.matchAll(/[^。！？!?，,；;\n.]+[。！？!?，,；;\n.]*/gu)) {
+    const clause = match[0]
+    if (CONDITIONAL.test(clause)) continue
+    if (FINISHED.test(clause) || ACTION.test(clause)) {
+      if (!safeEnd) return null
+      return body.slice(0, safeEnd).trimEnd().replace(/[，,]$/, '') + '\n\n' + BATTLE_MARK
+    }
+    if (READY.test(clause)) safeEnd = match.index + clause.length
+  }
+  return truncateAfterInteractiveMarker(text)
+}
+
+export async function validateBattleDraft(text, regenerate) {
+  if (!text.includes(BATTLE_MARK)) return text
+  const opening = battleOpening(text)
+  if (opening && opening.split(BATTLE_MARK)[0].trim()) return opening
+  const revised = await regenerate()
+  const safe = revised?.includes(BATTLE_MARK) && battleOpening(revised)
+  if (!safe || !READY.test(safe.split(BATTLE_MARK)[0])) {
+    throw new Error('无法确认战斗开场，请重试。Invalid battle opening.')
+  }
+  return safe
+}
+
+export function normalizeMarker(body, raw) {
+  const normalized = body.replace(/\[\[\s*battle\s*\]\]/gi, BATTLE_MARK)
+  return !normalized.includes(BATTLE_MARK) && extractStateTags(raw).some(t => /^\[\[\s*battle\s*\]\]$/i.test(t))
+    ? normalized + '\n' + BATTLE_MARK : normalized
+}

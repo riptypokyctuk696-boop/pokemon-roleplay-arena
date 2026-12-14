@@ -8,8 +8,8 @@ import { ALL_TYPES, getEffectivenessMulti, TYPE_COLORS, TYPE_ICONS, TYPE_LABELS 
 import { getLegendLore, GENERIC_LEGEND_PERSUASION } from '../data/legendLore.js'
 import { pokemonDisplayName, buildWildMon, describeNatureBehavior, isSameMon, normalizeAcquiredMon, recomputeMonStats, sortMovesForDisplay, syncMonInParty } from '../data/pokemonSpecies.js'
 import { genderLabel, genderSymbol } from '../data/pokemonGender.js'
-import { getBossTier } from '../data/bossTiers.js'
-import { applyPerksToMon, catchRateBonus } from '../data/playerPerks.js'
+import { isBall, spendBall, throwBall } from '../data/battleCapture.js'
+import { applyPerksToMon } from '../data/playerPerks.js'
 import { musicManager } from '../utils/musicManager.js'
 import { resolveBattleTrackKeys, resolveLowHpTrackKeys, LOW_HP_RATIO } from '../data/musicTracks.js'
 import { applyEnvToDamage, getBattleEnv } from '../data/battleEnvironments.js'
@@ -1454,36 +1454,24 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
     iceheal: ['frz'], fullheal: ['psn', 'tox', 'par', 'slp', 'brn', 'frz'],
     fullrestore: ['psn', 'tox', 'par', 'slp', 'brn', 'frz'],
   }
-  const BALL_BONUS = { pokeball: 1, greatball: 1.5, ultraball: 2, masterball: Infinity }
-
   /** Dùng 1 vật phẩm trong trận. */
   function handleUseItem(item) {
     if (busy || battleOver || finished) return
     const id = item.id
     // --- Poké Ball: bắt Pokémon ---
-    if (BALL_BONUS[id] !== undefined) {
+    if (isBall(id)) {
       if (!isWild) {
         pushLog('Không thể bắt Pokémon của huấn luyện viên khác!')
         return
       }
+      const attempt = throwBall({ isWild, target: enemyMon, inventory, id, playerTraits, trainerId })
+      if (!attempt) return
+      const { caught, chance } = attempt
       setBusy(true)
       setMenu('main')
-      consumeItem(id)
-      // Tỉ lệ bắt: máu càng thấp càng dễ, có trạng thái thì dễ hơn, bóng xịn
-      // cộng thêm. Công thức đơn giản hoá nhưng giữ đúng "cảm giác" game gốc.
-      const statusMultiplier = enemyMon.status ? (enemyMon.status === 'slp' || enemyMon.status === 'frz' ? 2.5 : 1.5) : 1
-      const tier = getBossTier(enemyMon.name)
-      const speciesCatchRate = Number.isFinite(enemyMon.catchRate) ? enemyMon.catchRate : (tier ? 3 : 120)
-      // Đợt 70: thiên phú "Bàn Tay Thuần Phục" cộng thẳng 15% (vẫn kẹp 3-95%).
-      const perkBonus = catchRateBonus(playerTraits)
-      const catchValue = ((3 * enemyMon.maxHp - 2 * enemyMon.hp) * speciesCatchRate * (BALL_BONUS[id] ?? 1) * statusMultiplier)
-        / Math.max(1, 3 * enemyMon.maxHp)
-      const isMasterBall = id === 'masterball'
-      const chance = isMasterBall ? 100 : Math.max(1, Math.min(95, Math.round(100 * Math.pow(Math.min(1, catchValue / 255), 0.75) + perkBonus)))
-      const roll = Math.random() * 100
+      setInventory(cur => spendBall(cur, id))
       pushLog(`Bạn ném ${item.name}! (khả năng ~${chance}%)`)
-      if (isMasterBall || roll < chance) {
-        const caught = ensurePokemonIdentity(applyPerksToMon(normalizeAcquiredMon(enemyMon), playerTraits), trainerId)
+      if (caught) {
         markPokedexCaught(caught, { source: 'wild-battle', location: playerLocation, date: storyDate })
         if ((party ?? []).length < 6) {
           setParty((cur) => [...(cur ?? []), caught])
@@ -1962,7 +1950,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
             busy={busy}
             onBack={() => setMenu('main')}
             canUse={(it) =>
-              BALL_BONUS[it.id] !== undefined
+              isBall(it.id)
               || HEAL_AMOUNT[it.id] !== undefined
               || Boolean(STATUS_CURE[it.id])
               || it.id === 'revive'}

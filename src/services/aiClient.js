@@ -334,6 +334,7 @@ async function chatCompletionCore(config, messages, options = {}) {
       return prefill ? `${prefill}${t}` : t
     }
     // Stream rỗng: rơi về nhánh xử lý rỗng bên dưới (có cơ chế thử lại).
+    if (options.inspectSemantic) return ''
     if (!options._retried) {
       return chatCompletionCore(config, messages, {
         ...options,
@@ -368,6 +369,7 @@ async function chatCompletionCore(config, messages, options = {}) {
   const hadReasoningOnly = !text && Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning)
 
   if (!text || !text.trim()) {
+    if (options.inspectSemantic) return ''
     const finish = choice?.finish_reason
     // TỰ THỬ LẠI 1 LẦN (đợt 55): rỗng + finish_reason "length" = model đã
     // tiêu hết hạn mức cho phần suy nghĩ nội bộ, chưa kịp viết chữ nào ra.
@@ -415,18 +417,27 @@ export async function chatCompletion(config, messages, options = {}) {
       assistantPrefill: prefill || null,
     },
     meta: {
-      retried: Boolean(options._retried),
+      retried: Boolean(options._retried || options.semanticAttempt > 1),
       debugRole: options.debugRole ?? null,
     },
   })
   try {
     const response = await chatCompletionCore(config, messages, { ...options, _debugCapture: debugCapture })
+    const semantic = options.inspectSemantic?.(response)
+    if (semantic) {
+      debugCapture.semantic = semantic
+      if (['malformed', 'noncompliant'].includes(semantic.semanticStatus)) {
+        throw new Error('Expected a complete state event list')
+      }
+    }
     finishLlmDebugRecord(debugId, {
+      ...(semantic ? { status: semantic.localRepair ? 'repaired · ' + semantic.semanticStatus : semantic.semanticStatus } : {}),
       response,
       rawResponse: debugCapture.rawResponse ?? response,
       meta: {
-        retried: Boolean(options._retried),
+        retried: Boolean(options._retried || semantic?.attempt > 1),
         debugRole: options.debugRole ?? null,
+        ...semantic,
         endpoint: debugCapture.endpoint ?? null,
         httpStatus: debugCapture.httpStatus ?? null,
         responseType: debugCapture.responseType ?? null,
@@ -437,10 +448,18 @@ export async function chatCompletion(config, messages, options = {}) {
     })
     return response
   } catch (error) {
+    if (options.inspectSemantic) {
+      const semanticStatus = debugCapture.semantic?.semanticStatus
+        ?? (options.signal?.aborted ? 'timeout' : debugCapture.httpStatus >= 200 && debugCapture.httpStatus < 300 ? 'malformed' : 'http_error')
+      debugCapture.semantic = { ...debugCapture.semantic, semanticStatus, attempt: options.semanticAttempt }
+      error = Object.assign(new Error('Semantic ' + semanticStatus + ': ' + error.message), { semanticStatus })
+    }
     failLlmDebugRecord(debugId, error, {
+      ...(debugCapture.semantic ? { label: options.debugLabel + ' · ' + debugCapture.semantic.semanticStatus } : {}),
       rawResponse: debugCapture.rawResponse ?? null,
       meta: {
-        retried: Boolean(options._retried),
+        ...debugCapture.semantic,
+        retried: Boolean(options._retried || options.semanticAttempt > 1),
         debugRole: options.debugRole ?? null,
         endpoint: debugCapture.endpoint ?? null,
         httpStatus: debugCapture.httpStatus ?? null,

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion } from '../services/aiClient.js'
 import { generateActionChoices } from '../services/actionChoiceGenerator.js'
-import { extractSemanticStateEvents } from '../services/semanticStateEngine.js'
+import { createSemanticSession, semanticCandidates } from '../services/semanticStateEngine.js'
 import { buildMainApiMessages } from '../utils/buildMainMessages.js'
 import { resolveStoryLanguage } from '../i18n/storyLanguage.js'
 import { GENRES, buildToneNote } from '../data/storyTones.js'
@@ -189,9 +189,6 @@ function introSemanticApiPool(apiConfig, stateApiConfig, stateApiConfig2, outcom
   })
 }
 
-// Regression đợt 105 từng chỉ kiểm tra literal `extractSemanticStateEvents(apiConfig`
-// để xác nhận opening có Semantic Engine. Dot136 vẫn giữ Semantic Engine nhưng
-// gọi qua pool failover thay vì khóa vào API chính: extractSemanticStateEvents(apiConfig ...
 async function extractIntroSemanticWithFailover(pool, args, storyText) {
   if (!pool.length) throw new Error('Không có API hợp lệ cho Semantic State mở đầu.')
   const expectedLoad = estimateStateChangeLoad(storyText)
@@ -201,14 +198,16 @@ async function extractIntroSemanticWithFailover(pool, args, storyText) {
   // Có cue state thì cho tối đa 2 vòng: extractor rồi auditor. Nếu endpoint
   // trả 200 nhưng events=[] hoặc chỉ bắt biến phụ trong khi canon vừa trao
   // Pokémon, đó vẫn là soft miss và phải tiếp tục endpoint khác/Main API.
+  const extract = createSemanticSession()
   const modes = expectedLoad > 0 ? ['extractor', 'auditor'] : ['extractor']
   for (const scanMode of modes) {
-    for (const cfg of pool) {
+    if (scanMode === 'auditor' && !sawValidEmpty) break
+    for (const cfg of semanticCandidates(pool)) {
       try {
-        const result = await extractSemanticStateEvents(cfg, { ...args, scanMode })
+        const result = await extract(cfg, { ...args, scanMode })
         const hasAny = Number(result?.acceptedCount) > 0
         const hasPokemon = (result?.parsed?.pokemons?.length ?? 0) > 0
-        if (expectedLoad === 0 || (hasAny && (!needsPokemon || hasPokemon))) return { result, config: cfg, errors, scanMode }
+        if ((result.explicitNoChange && !needsPokemon) || expectedLoad === 0 || (hasAny && (!needsPokemon || hasPokemon))) return { result, config: cfg, errors, scanMode }
         sawValidEmpty = true
         errors.push(`${scanMode}:${cfg.model}: ${needsPokemon && !hasPokemon ? 'missing pokemon_acquired' : 'empty'}`)
       } catch (error) {
