@@ -1,3 +1,4 @@
+import { buildDoubleOpponent, isWildDouble } from '../data/battleCapture.js'
 import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion, polishProse } from '../services/aiClient.js'
@@ -4439,12 +4440,14 @@ export default function RoleplayChat() {
 
     const idx = activeBattleMsgIndex
     if (idx !== null) setActiveBattleMsgIndex(null)
+    const captures = battleEnemies.filter(mon => mon.captured).map(mon => mon.name + ' → ' + mon.captured).join(', ')
+    const captureNote = captures ? ' Đã bắt: ' + captures + '. Game đã xử lý bóng và Pokémon, không cộng/trừ lại.' : ''
     const note = {
       id: makeMessageId('system-user'),
       role: 'user',
       hidden: true,
       resultLabel: (() => {
-        const base = OUTCOME_LABEL[outcome] ?? outcome
+        const base = (OUTCOME_LABEL[outcome] ?? outcome) + (captures ? ' · ' + captures : '')
         const info = expNoteRef.current
         if (!info) return doubleMode ? `${base} · Đấu đôi 2v2` : base
         const mul = info.multiplier > 1 ? ` (×${info.multiplier})` : ''
@@ -4456,7 +4459,7 @@ export default function RoleplayChat() {
       })(),
       content: `[Hệ thống: ${doubleMode ? 'trận đấu đôi Pokémon 2v2' : 'trận đấu Pokémon'} vừa kết thúc, kết quả là ${
         OUTCOME_TEXT[outcome] ?? outcome
-      }.]${(() => {
+      }.]${captureNote}${(() => {
         const info = expNoteRef.current
         expNoteRef.current = null
         if (!info) return ''
@@ -4464,7 +4467,7 @@ export default function RoleplayChat() {
           ? ` (đã áp thiên phú ×${info.multiplier} từ mức gốc ${info.baseGain})`
           : ''
         const shared = info.shared ? ' Toàn bộ Pokémon trong đội cũng nhận cùng lượng EXP.' : ''
-        const base = ` Pokémon tham chiến nhận được ${info.gain} điểm kinh nghiệm${multiplier} sau khi hạ ${info.enemyName}.${shared}`
+        const base = ` Pokémon tham chiến nhận được ${info.gain} điểm kinh nghiệm${multiplier} sau trận với ${info.enemyName}.${shared}`
         if (!info.levelUps?.length) return base
         const levels = info.levelUps.map((entry) => `${entry.name} đạt Lv.${entry.newLevel}`).join('; ')
         return `${base} ĐẶC BIỆT: ${levels} — hãy kể khoảnh khắc trưởng thành này tự nhiên trong chính văn.`
@@ -4622,7 +4625,7 @@ ${m.content}`
                       userText: previousUserText, healthy, species: pokedexSpecies, options: battleDetectOptions,
                     })
                   const battleCtx = doubleCtx.reason === 'wild-request' ? detectTrainerBattle('') : detectedTrainer
-                  if (doubleCtx.isDouble && healthy.length < 2) {
+                  if (!m.battleStarted && doubleCtx.isDouble && healthy.length < 2) {
                     window.alert('Đấu đôi 2v2 cần ít nhất 2 Pokémon còn khả năng chiến đấu trong đội.')
                     return
                   }
@@ -4738,13 +4741,14 @@ ${m.content}`
                           && !picked.some((chosen) => chosen.name === entry.name))
                         picked.push(ecologicalPick ?? pool[Math.floor(Math.random() * pool.length)] ?? speciesEntry)
                       }
-                      const duo = picked.slice(0, 2).map((entry, index) => decorateTrainer(buildMonSmart(
-                        entry, levelFor(entry, index === 1 ? 1 : 0), movesDb, playerMon?.types, true,
+                      const isWild = doubleCtx.reason === 'wild-request'
+                      const duo = picked.slice(0, 2).map((entry, index) => decorateTrainer(buildDoubleOpponent(
+                        entry, levelFor(entry, index === 1 ? 1 : 0), movesDb, playerMon?.types, isWild,
                       )))
                       setEnemyMon(duo[0])
                       if (npcProfile) recordNpcBattle(npcProfile.id, duo)
                       setMessages((msgs) => msgs.map((mm, idx) => idx === i ? {
-                        ...mm, battleStarted: true, battleMode: 'double', doubleReason: doubleCtx.reason,
+                        ...mm, battleStarted: true, battleMode: 'double', isWild, doubleReason: doubleCtx.reason,
                         requestedLeads: doubleCtx.allies?.map(mon => mon.uid || mon.name),
                         trainerTier: battleCtx.tier, trainerTeamSlot: leagueSlotBase,
                         trainerTeamCount: doubleCtx.isDouble ? 2 : 1,
@@ -5198,6 +5202,7 @@ ${m.content}`
 
       {battleOpen && messages[activeBattleMsgIndex]?.battleMode === 'double' && (
         <DoubleBattleModal
+          isWild={isWildDouble(messages[activeBattleMsgIndex])}
           initialEnemies={messages[activeBattleMsgIndex]?.enemySnapshots
             ?? [messages[activeBattleMsgIndex]?.enemySnapshot ?? enemyMon].filter(Boolean)}
           requestedLeads={messages[activeBattleMsgIndex]?.requestedLeads}
