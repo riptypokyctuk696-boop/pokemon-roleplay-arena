@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion, polishProse } from '../services/aiClient.js'
-import { extractSemanticStateEvents } from '../services/semanticStateEngine.js'
+import { createSemanticSession, semanticCandidates } from '../services/semanticStateEngine.js'
 import { generateActionChoices } from '../services/actionChoiceGenerator.js'
 import { enrichItemDescription, itemDescriptionNeedsEnrichment, applyEnrichedItemMetadata, prepareItemForDescriptionEnrichment } from '../services/itemDescriptionEnricher.js'
 import { importCharacterCard } from '../utils/characterCardImport.js'
@@ -686,20 +686,6 @@ function countParsedStateOperations(parsed) {
   return count
 }
 
-// Dot149: each state API attempt has a deadline so the send lock cannot
-// hang indefinitely on a non-responsive proxy. An AbortSignal aborts the
-// actual HTTP request (instead of merely racing an orphaned promise).
-async function boundedSemanticExtraction(config, options) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 90000)
-  try {
-    return await extractSemanticStateEvents(config, { ...options, signal: controller.signal })
-  } catch (error) {
-    if (controller.signal.aborted) throw new Error('Semantic State API timed out after 90 seconds')
-    throw error
-  } finally { clearTimeout(timer) }
-}
-
 function scheduleIdleStateTask(task) {
   if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
     return window.requestIdleCallback(() => task(), { timeout: 2500 })
@@ -994,7 +980,8 @@ export default function RoleplayChat() {
     if (!pool.length) throw new Error('Không có API hợp lệ để cập nhật state.')
     const failures = []
     let lastError = null
-    for (const cfg of pool) {
+    const candidates = semanticCandidates(pool)
+    for (const cfg of candidates) {
       try {
         const value = await withApiLease(cfg, () => task(cfg))
         if (acceptValue && !acceptValue(value, cfg)) {
@@ -1005,6 +992,7 @@ export default function RoleplayChat() {
         }
         return { value, config: cfg, failures }
       } catch (error) {
+        if (error.code === 'budget') throw error
         lastError = error
         failures.push({ key: apiConfigKey(cfg), message: String(error?.message ?? error) })
       }
@@ -3070,6 +3058,7 @@ export default function RoleplayChat() {
 
       let primarySemanticAudit = null
       let immediateAuditorAudit = null
+      const boundedSemanticExtraction = createSemanticSession()
       const semanticPrimaryPool = semanticStateApiPool()
       const semanticFailedApiKeys = new Set()
       let resolvedSemanticCfg = semanticPrimaryPool[0] ?? apiConfig
@@ -3206,6 +3195,7 @@ export default function RoleplayChat() {
           }
 
           primarySemanticAudit = {
+            responseStatus: semantic.status,
             proposed: semantic.proposedCount,
             accepted: semantic.acceptedCount,
             rejected: semantic.rejectedCount,
@@ -3411,7 +3401,7 @@ export default function RoleplayChat() {
       const stateCfgs = semanticStateApiPool()
       if (stateCfgs.some((cfg) => cfg?.baseUrl && cfg?.model)) {
         // Retry incomplete work only.
-        const scanPlan = pendingStateScans(buildStateScanPlan({
+        const scanPlan = primarySemanticAudit?.error ? [] : pendingStateScans(buildStateScanPlan({
           storyText: displayText,
           broadPasses: 2,
         }), primarySemanticAudit)
@@ -3425,7 +3415,7 @@ export default function RoleplayChat() {
         await new Promise((resolveStateSync) => {
           scheduleIdleStateTask(async () => {
           let scanLedger = turnAppliedManifest
-          const failedPasses = []
+          const failedPasses = primarySemanticAudit?.error ? [primarySemanticAudit.error] : []
           try {
             for (let scanIndex = 0; scanIndex < scanPlan.length; scanIndex += 1) {
               const passSpec = scanPlan[scanIndex]
@@ -3686,6 +3676,7 @@ export default function RoleplayChat() {
         }
       }
 
+      const boundedSemanticExtraction = createSemanticSession()
       const rerollAuditPasses = []
       let messagePatch = {}
       const rerollPlan = buildStateScanPlan({
