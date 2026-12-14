@@ -1,14 +1,9 @@
-// ============ DANH SÁCH NHÂN VẬT CANON (đợt 33) ============
-// Tên nhân vật GỐC của game/anime/manga → tiêu đề trang Bulbapedia. Data
-// curated thủ công: chỉ lấy tên ĐỦ DÀI và ít nhầm lẫn (bỏ các tên 1-2 ký
-// tự hoặc trùng từ thường như "N", "May", "Iris" dễ match nhầm văn bản).
-// Khớp CASE-SENSITIVE nguyên chuỗi trong ngữ cảnh gần — tên riêng viết hoa
-// nên độ nhiễu thấp.
+import { CANON_PROFILES } from './canonProfiles.js'
 
 export const CANON_CHARACTERS = [
+  ...Object.entries(CANON_PROFILES).flatMap(([title, profile]) =>
+    profile.aliases.map((name) => ({ name, title }))),
   // Anime chính
-  { name: 'Ash Ketchum', title: 'Ash Ketchum' },
-  { name: 'Satoshi', title: 'Ash Ketchum' },
   { name: 'Jessie', title: 'Jessie' },
   { name: 'James', title: 'James' },
   // Giáo sư
@@ -25,7 +20,6 @@ export const CANON_CHARACTERS = [
   // Nhà vô địch / Elite
   { name: 'Lance', title: 'Lance' },
   { name: 'Steven Stone', title: 'Steven Stone' },
-  { name: 'Cynthia', title: 'Cynthia' },
   { name: 'Alder', title: 'Alder' },
   { name: 'Diantha', title: 'Diantha' },
   { name: 'Leon', title: 'Leon' },
@@ -40,13 +34,10 @@ export const CANON_CHARACTERS = [
   { name: 'Ethan', title: 'Ethan (game)' },
   { name: 'Kris', title: 'Kris (game)' },
   { name: 'Brendan', title: 'Brendan (game)' },
-  { name: 'Serena', title: 'Serena (game)' },
   { name: 'Calem', title: 'Calem (game)' },
   { name: 'Hilbert', title: 'Hilbert (game)' },
   { name: 'Hilda', title: 'Hilda (game)' },
   // Gym leader Kanto/Johto
-  { name: 'Brock', title: 'Brock' },
-  { name: 'Misty', title: 'Misty' },
   { name: 'Lt. Surge', title: 'Lt. Surge' },
   { name: 'Erika', title: 'Erika' },
   { name: 'Sabrina', title: 'Sabrina' },
@@ -79,7 +70,6 @@ export const CANON_CHARACTERS = [
   { name: 'Penny', title: 'Penny (game)' },
   { name: 'Arven', title: 'Arven' },
   // Trùm phản diện (tông nghiêm túc)
-  { name: 'Giovanni', title: 'Giovanni' },
   { name: 'Archie', title: 'Archie' },
   { name: 'Maxie', title: 'Maxie' },
   { name: 'Cyrus', title: 'Cyrus' },
@@ -91,7 +81,6 @@ export const CANON_CHARACTERS = [
   { name: 'Archer', title: 'Archer' },
   { name: 'Ariana', title: 'Ariana' },
   // Alola / khác
-  { name: 'Lillie', title: 'Lillie' },
   { name: 'Gladion', title: 'Gladion' },
   { name: 'Hau', title: 'Hau' },
   { name: 'Kiawe', title: 'Kiawe' },

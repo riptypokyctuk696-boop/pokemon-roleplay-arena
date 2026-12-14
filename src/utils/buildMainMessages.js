@@ -34,7 +34,7 @@ function buildLoreWikiNote(wbActive, canonNote) {
   return parts.join('\n\n')
 }
 
-export function buildMainApiMessages({ character, playerName, stylePreset, mainPreset, history, scanText, identityContext = '', worldbook = null, canonNote = '', toneNote = '', lastUserMessage = '', uiLanguage = 'vi', storyLanguage = null }) {
+export function buildMainApiMessages({ character, playerName, stylePreset, mainPreset, history, scanText, identityContext = '', worldbook = null, canonNote, toneNote = '', lastUserMessage = '', uiLanguage = 'vi', storyLanguage = null }) {
   const resolvedStoryLanguage = storyLanguage || resolveStoryLanguage(uiLanguage, mainPreset, stylePreset)
   const languageInstruction = buildStoryLanguageInstruction(resolvedStoryLanguage)
   const actionChoiceLanguage = normalizeUiLanguage(uiLanguage)
@@ -43,10 +43,9 @@ export function buildMainApiMessages({ character, playerName, stylePreset, mainP
   // WORLDBOOK (Dot146) — TOÀN BỘ worldbook đang bật cùng tham gia quét; gộp với
   // lorebook cũ của character (nếu có). Đưa vào worldInfoBefore + system.
   const wbActive = getActiveWorldbookCollection(worldbook, scanText)
-  // ĐỘI HÌNH CANON tĩnh (đợt 48): nhắc tên gym leader/E4/Champion gốc →
-  // chèn đội hình đúng game nguồn (chạy cả offline, bổ trợ lớp Bulbapedia).
-  const canonTrainerNote = buildCanonTrainerNote(scanText)
-  canonNote = [canonNote, canonTrainerNote].filter(Boolean).join('\n\n')
+  // Chat supplies its own version-aware note, including an explicit empty result.
+  // Keep the legacy roster only for callers without a lookup pipeline.
+  if (canonNote === undefined) canonNote = buildCanonTrainerNote(scanText)
   // TÔNG TRUYỆN (đợt 50): độ khó + thể loại người chơi chọn — ghép vào cùng
   // kênh note hệ thống để vào prompt ở CẢ nhánh preset lẫn nhánh mặc định.
   if (toneNote) canonNote = [toneNote, canonNote].filter(Boolean).join('\n\n')

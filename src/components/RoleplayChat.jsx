@@ -9,7 +9,7 @@ import { BATTLE_MARKER } from '../utils/promptBuilder.js'
 import { battleBelongsToPlayer } from '../utils/battleOwnership.js'
 import { directWildEncounterBoundary } from '../utils/wildBattleGate.js'
 import { gateSemanticOwnership } from '../utils/semanticOwnershipGate.js'
-import { buildScanText } from '../utils/lorebook.js'
+import { buildScanText, getActiveLoreEntries } from '../utils/lorebook.js'
 import { buildMainApiMessages } from '../utils/buildMainMessages.js'
 import { resolveStoryLanguage } from '../i18n/storyLanguage.js'
 import { loadZhPokemonSpeciesNames, zhSpeciesDetectOptions } from '../utils/pokemonNameTranslations.js'
@@ -62,6 +62,7 @@ import { getWeather } from '../data/weather.js'
 import { buildEcologyNote, pickEcologicalEncounter } from '../data/pokemonEcology.js'
 import { envFromWeather } from '../data/battleEnvironments.js'
 import { buildFestivalLine } from '../data/festivals.js'
+import { getActiveWorldbookCollection } from '../utils/worldbook.js'
 import { buildCanonNote } from '../services/wikiLookup.js'
 import { buildModeRulesNote, legendaryAccess, normalizeGameMode } from '../data/gameModes.js'
 import { getBossTier } from '../data/bossTiers.js'
@@ -2740,14 +2741,17 @@ export default function RoleplayChat() {
       ].join('\n')
       const notebookNote = buildNotebookNote(findRelevantNotes(notebookScan))
       if (notebookNote) history = [{ role: 'user', content: notebookNote }, ...history]
-      // Tư liệu canon Bulbapedia (đợt 33): truyện nhắc tên nhân vật GỐC →
-      // tra wiki (cache, timeout 5s) và bơm tóm tắt chuẩn — chống bịa sai
-      // nhân vật canon. Lỗi mạng chỉ warn, không chặn truyện.
+      // Resolve continuity from active player settings, scan only recent dialogue for names.
       let canonNote = ''
       try {
         canonNote = await buildCanonNote(
           nextMessages.slice(-2).map((m2) => m2.content).join('\n'),
           nextMessages.length,
+          { world: [
+            ...getActiveWorldbookCollection(worldbook, scanText),
+            ...getActiveLoreEntries(character.lorebook ?? [], scanText),
+            character.scenario, character.description,
+          ].join('\n') },
         ) || ''
       } catch (wikiErr) {
         console.warn('[wiki] bỏ qua tư liệu canon:', wikiErr.message)

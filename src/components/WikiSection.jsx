@@ -1,62 +1,68 @@
 import React, { useEffect, useState } from 'react'
+import { useGame } from '../context/GameContext.jsx'
 import {
-  getWikiSettings, setWikiEnabled, subscribeWiki, getWikiCacheCount, clearWikiCache, fetchWikiSummary,
+  getWikiSettings, setWikiEnabled, setWikiOnline, subscribeWiki, getWikiCacheCount,
+  clearWikiCache, testWikiConnection, localProfileCount,
 } from '../services/wikiLookup.js'
 import PokemonToggle from './PokemonToggle.jsx'
 
-// ============ CÀI ĐẶT TƯ LIỆU CANON (đợt 33) ============
-// Bật/tắt tự tra Bulbapedia khi truyện nhắc nhân vật gốc + xoá cache +
-// nút kiểm tra kết nối (tra thử trang "Misty").
+const labels = {
+  zh: {
+    title: '原作人物资料', local: '离线可用', missing: '无本地档案', enabled: '自动补充人物资料',
+    online: '本地缺失时查询 Bulbapedia', cache: '在线缓存（7 天）', clear: '清空缓存',
+    test: '测试在线连接', idle: '在线连接未测试', busy: '正在连接…', ok: '在线查询成功',
+    empty: '未返回有效摘要', fail: '在线查询失败',
+  },
+  en: {
+    title: 'Canon profiles', local: 'Available offline', missing: 'No local profiles', enabled: 'Use canon profiles',
+    online: 'Query Bulbapedia for missing profiles', cache: 'Online cache (7 days)', clear: 'Clear cache',
+    test: 'Test connection', idle: 'Online connection untested', busy: 'Connecting…', ok: 'Online query succeeded',
+    empty: 'No valid summary', fail: 'Online query failed',
+  },
+  vi: {
+    title: 'Tư liệu canon', local: 'Có thể dùng ngoại tuyến', missing: 'Không có tư liệu cục bộ', enabled: 'Bật tra cứu tự động',
+    online: 'Tra Bulbapedia khi thiếu tư liệu cục bộ', cache: 'Cache trực tuyến (7 ngày)', clear: 'Xoá cache',
+    test: 'Kiểm tra kết nối', idle: 'Chưa thử kết nối', busy: 'Đang kết nối…', ok: 'Tra trực tuyến thành công',
+    empty: 'Không có tóm tắt hợp lệ', fail: 'Tra trực tuyến thất bại',
+  },
+}
 
 export default function WikiSection() {
-  const [cfg, setCfg] = useState(() => getWikiSettings())
-  const [count, setCount] = useState(() => getWikiCacheCount())
-  const [test, setTest] = useState(null)
-  const [testing, setTesting] = useState(false)
+  const { uiLanguage } = useGame()
+  const t = labels[uiLanguage] || labels.vi
+  const [cfg, setCfg] = useState(getWikiSettings)
+  const [count, setCount] = useState(getWikiCacheCount)
+  const [test, setTest] = useState({ status: 'idle' })
 
-  useEffect(() => {
-    const unsub = subscribeWiki(() => setCfg(getWikiSettings()))
-    return unsub
-  }, [])
+  useEffect(() => subscribeWiki(() => {
+    setCfg(getWikiSettings())
+    setCount(getWikiCacheCount())
+  }), [])
 
   async function handleTest() {
-    setTesting(true)
-    setTest(null)
+    setTest({ status: 'busy' })
     try {
-      const text = await fetchWikiSummary('Misty')
-      setCount(getWikiCacheCount())
-      setTest(text ? { ok: true, msg: `OK — lấy được ${text.length} ký tự tóm tắt trang Misty.` } : { ok: false, msg: 'Kết nối được nhưng trang trả về rỗng.' })
+      const text = await testWikiConnection()
+      setTest({ status: text ? 'ok' : 'empty' })
     } catch (err) {
-      setTest({ ok: false, msg: `Lỗi: ${err.message} (mạng/CORS — tính năng sẽ tự bỏ qua khi chơi, không chặn truyện).` })
-    } finally {
-      setTesting(false)
+      setTest({ status: 'fail', error: err.message })
     }
   }
 
   return (
     <div className="field">
-      <label>Tư liệu canon (Bulbapedia)</label>
-      <small>
-        Khi truyện nhắc tên nhân vật GỐC của Pokémon (Misty, Cynthia, Giovanni…), app tự tra
-        Bulbapedia lấy tóm tắt chính xác và đưa vào prompt để AI không bịa sai nhân vật canon.
-        Tư liệu tiếng Anh; AI vẫn kể theo ngôn ngữ truyện hiện tại. Cần mạng; lỗi mạng tự bỏ qua.
-      </small>
-      <PokemonToggle
-        checked={cfg.enabled}
-        onChange={(next) => setWikiEnabled(next)}
-        label="Bật tra cứu tự động"
-        hint={cfg.enabled ? 'Tư liệu canon đang bật.' : 'Đang tắt — app sẽ không tra Bulbapedia.'}
-      />
+      <label>{t.title}</label>
+      <small>{localProfileCount ? t.local + ' · ' + localProfileCount : t.missing}</small>
+      <PokemonToggle checked={cfg.enabled} onChange={setWikiEnabled} label={t.enabled} />
+      <PokemonToggle checked={cfg.online} onChange={setWikiOnline} label={t.online} disabled={!cfg.enabled} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-        <button className="btn" onClick={handleTest} disabled={testing}>
-          {testing ? 'Đang tra thử…' : 'Kiểm tra kết nối'}
-        </button>
-        <small style={{ color: 'var(--text-mid)' }}>Cache: {count} trang (TTL 7 ngày)</small>
-        <button className="btn" style={{ fontSize: 11 }} onClick={() => { clearWikiCache(); setCount(0) }}>
-          Xoá cache
-        </button>
+        <button type="button" className="btn" onClick={handleTest} disabled={test.status === 'busy'}>{t.test}</button>
+        <small role="status">{t[test.status]} {test.error}</small>
       </div>
-      {test && <small style={{ display: 'block', marginTop: 6, color: test.ok ? 'var(--mint)' : '#d94f4f' }}>{test.msg}</small>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+        <small>{t.cache} · {count}</small>
+        <button type="button" className="btn" onClick={clearWikiCache}>{t.clear}</button>
+      </div>
     </div>
   )
 }
