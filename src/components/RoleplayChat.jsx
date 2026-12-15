@@ -4466,11 +4466,11 @@ export default function RoleplayChat() {
     const idx = activeBattleMsgIndex
     if (idx !== null) setActiveBattleMsgIndex(null)
     const capturedMons = [
-      ...battleEnemies.filter(mon => mon.captured).map((mon) => ({ species: mon.species || mon.name, name: mon.name, nickname: mon.nickname ?? '', destination: mon.captured })),
+      ...battleEnemies.filter(mon => mon.captured).map((mon) => ({ uid: mon.uid, species: mon.species || mon.name, name: mon.name, nickname: mon.nickname ?? '', destination: mon.captured })),
       ...(details?.captures ?? []),
     ]
     const uniqueCaptures = capturedMons.filter((mon, index) => capturedMons.findIndex((item) =>
-      String(item.species || item.name) === String(mon.species || mon.name) && String(item.destination) === String(mon.destination)) === index)
+      (item.uid && mon.uid ? item.uid === mon.uid : String(item.species || item.name) === String(mon.species || mon.name)) && String(item.destination) === String(mon.destination)) === index)
     const consumedBattleItems = [...(details?.consumedItems ?? [])]
     const committedBattleLevels = [...(expNoteRef.current?.levelUps ?? [])]
     const captures = uniqueCaptures.map(mon => mon.name + ' → ' + mon.destination).join(', ')
