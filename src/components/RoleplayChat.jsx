@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion, polishProse } from '../services/aiClient.js'
 import { createSemanticSession, semanticCandidates } from '../services/semanticStateEngine.js'
+import { createGameplayReceipt, gameplayManifestFromReceipt, inspectGameplayReceipt, needsNarrativeExtraction } from '../services/gameplayEngine.js'
 import { generateActionChoices } from '../services/actionChoiceGenerator.js'
 import { enrichItemDescription, itemDescriptionNeedsEnrichment, applyEnrichedItemMetadata, prepareItemForDescriptionEnrichment } from '../services/itemDescriptionEnricher.js'
 import { importCharacterCard } from '../utils/characterCardImport.js'
@@ -2967,6 +2968,7 @@ export default function RoleplayChat() {
       // một sự kiện canon chỉ vì thiếu đúng từ khóa hay thiếu catalog.
       let legacyParsed = parseStoryStateTags(`${cleaned}${rawStateTags.length ? `\n${rawStateTags.join('\n')}` : ''}`)
       const preAppliedState = nextMessages.at(-1)?.preAppliedState ?? null
+      const gameplayReceipt = nextMessages.at(-1)?.gameplayReceipt ?? null
       if (preAppliedState) {
         legacyParsed = filterUiPreAppliedState(legacyParsed, preAppliedState)
         legacyParsed = filterSupplementalDuplicates(legacyParsed, preAppliedState, { consumeExactMoney: true })
@@ -3061,9 +3063,11 @@ export default function RoleplayChat() {
       let immediateAuditorAudit = null
       const boundedSemanticExtraction = createSemanticSession()
       const semanticPrimaryPool = semanticStateApiPool()
+      const gameplayInspection = inspectGameplayReceipt(gameplayReceipt)
+      const semanticExtractionNeeded = !gameplayInspection.ok || needsNarrativeExtraction(displayText, gameplayReceipt)
       const semanticFailedApiKeys = new Set()
       let resolvedSemanticCfg = semanticPrimaryPool[0] ?? apiConfig
-      if (semanticPrimaryPool.length) {
+      if (semanticPrimaryPool.length && semanticExtractionNeeded) {
         try {
           const primaryRun = await runWithApiFailover(semanticPrimaryPool, (cfg) => boundedSemanticExtraction(cfg, {
             storyText: displayText,
@@ -3094,7 +3098,7 @@ export default function RoleplayChat() {
           // Dot135: auditor vẫn ưu tiên slot phụ, nhưng slot phụ chết/CORS thì
           // tự rơi qua endpoint còn sống (cuối cùng là API chính). Một API phụ
           // lỗi không còn biến toàn bộ lượt 中文 thành "không cập nhật biến".
-          const shouldImmediateAudit = !semantic.malformed
+          const shouldImmediateAudit = Boolean(semantic.malformed || semantic.rejectedCount > 0 || !semanticResultCoversStoryCues(semantic, displayText, preAppliedState))
           if (shouldImmediateAudit) {
             try {
               const auditorPool = uniqueApiConfigs([
@@ -3141,7 +3145,7 @@ export default function RoleplayChat() {
             broadPasses: 1,
           }).filter((spec) => spec.focus)
           const focusedAudit = []
-          if (focusSpecs.length) {
+          if (focusSpecs.length && shouldImmediateAudit) {
             const baseFocusPool = uniqueApiConfigs([
               stateApiConfig ? { ...apiConfig, ...stateApiConfig } : null,
               stateApiConfig2 ? { ...apiConfig, ...stateApiConfig2 } : null,
@@ -3196,6 +3200,7 @@ export default function RoleplayChat() {
           }
 
           primarySemanticAudit = {
+            needsAudit: shouldImmediateAudit,
             responseStatus: semantic.status,
             proposed: semantic.proposedCount,
             accepted: semantic.acceptedCount,
@@ -3221,6 +3226,9 @@ export default function RoleplayChat() {
           console.warn('[semantic-state] mọi API semantic đều lỗi, dùng fallback legacy đã xác minh:', semanticError.message)
           primarySemanticAudit = { proposed: 0, accepted: 0, rejected: 0, error: semanticError.message, fallbackLegacy: true }
         }
+      }
+      if (!semanticExtractionNeeded) {
+        primarySemanticAudit = { skipped: true, reason: 'authoritative-gameplay-receipt', receiptId: gameplayReceipt?.receiptId }
       }
       if (!semanticPrimarySucceeded) {
         let legacyFallback = filterUiPreAppliedState(finalEvidenceCheck.parsed, preAppliedState)
@@ -3291,6 +3299,8 @@ export default function RoleplayChat() {
           engine: 'semantic-events',
           canon: 'displayText',
           semantic: primarySemanticAudit,
+          gameplayReceipt,
+          gameplayAnomalies: gameplayInspection.anomalies,
           deterministicMoney: {
             detected: moneyReconcile.transactions.length,
             added: moneyReconcile.inferredAdded.length,
@@ -3402,10 +3412,13 @@ export default function RoleplayChat() {
       const stateCfgs = semanticStateApiPool()
       if (stateCfgs.some((cfg) => cfg?.baseUrl && cfg?.model)) {
         // Retry incomplete work only.
-        const scanPlan = primarySemanticAudit?.error ? [] : pendingStateScans(buildStateScanPlan({
-          storyText: displayText,
-          broadPasses: 2,
-        }), primarySemanticAudit)
+        const scanPlan = primarySemanticAudit?.needsAudit
+          ? pendingStateScans(buildStateScanPlan({ storyText: displayText, broadPasses: 1 }), primarySemanticAudit)
+          : []
+        if (!scanPlan.length && !primarySemanticAudit?.error) {
+          // The gameplay engine and successful extractor already committed.
+          // No automatic auditor, no sync barrier, and no duplicate state changes.
+        } else {
         stateScanLocksRef.current.add(turnMessageId)
         stateSyncingRef.current = true
         setStateSyncing(true)
@@ -3578,6 +3591,7 @@ export default function RoleplayChat() {
           }
         })
         })
+        }
       }
       // Tóm tắt cốt truyện (đợt 30): tự cập nhật nền khi đủ tin mới.
       maybeUpdateSummary(apiConfig, [...nextMessages, { role: 'assistant', content: displayText }]).catch(
@@ -4315,6 +4329,16 @@ export default function RoleplayChat() {
         }),
       } : {}),
     }
+    if (bought.length > 0) {
+      note.gameplayReceipt = createGameplayReceipt({
+        turnId: note.id,
+        kind: 'shop',
+        events: [
+          ...(total ? [{ type: 'money_delta', delta: -total }] : []),
+          ...bought.map((item) => ({ type: 'item_delta', itemName: item.name, delta: item.qty })),
+        ],
+      })
+    }
     const baseMessages = messages.map((mm, i) => (i === idx ? { ...mm, shopUsed: true } : mm))
     // Mua sắm đã đổi tiền/túi trước khi AI kể tiếp. Chờ updater persist rồi
     // chụp checkpoint ở đúng trạng thái SAU giao dịch, TRƯỚC các tag mới.
@@ -4440,7 +4464,9 @@ export default function RoleplayChat() {
 
     const idx = activeBattleMsgIndex
     if (idx !== null) setActiveBattleMsgIndex(null)
-    const captures = battleEnemies.filter(mon => mon.captured).map(mon => mon.name + ' → ' + mon.captured).join(', ')
+    const capturedMons = battleEnemies.filter(mon => mon.captured)
+    const committedBattleLevels = [...(expNoteRef.current?.levelUps ?? [])]
+    const captures = capturedMons.map(mon => mon.name + ' → ' + mon.captured).join(', ')
     const captureNote = captures ? ' Đã bắt: ' + captures + '. Game đã xử lý bóng và Pokémon, không cộng/trừ lại.' : ''
     const note = {
       id: makeMessageId('system-user'),
@@ -4473,6 +4499,19 @@ export default function RoleplayChat() {
         return `${base} ĐẶC BIỆT: ${levels} — hãy kể khoảnh khắc trưởng thành này tự nhiên trong chính văn.`
       })()} Hãy tiếp tục kể câu chuyện dựa trên kết quả thật này, không bịa lại diễn biến chi tiết của trận.`,
     }
+    // The battle UI already applied catches, ball use, EXP and levels.
+    // The receipt travels with the hidden result and becomes the authoritative
+    // pre-applied manifest for the narrated continuation.
+    const gameplayReceipt = createGameplayReceipt({
+      turnId: note.id,
+      kind: 'battle',
+      events: [
+        ...capturedMons.map((mon) => ({ type: 'pokemon_captured', species: mon.species || mon.name, nickname: mon.nickname ?? '', destination: mon.captured })),
+        ...committedBattleLevels.map((level) => ({ type: 'pokemon_level_up', target: level.name, level: level.newLevel })),
+      ],
+    })
+    note.gameplayReceipt = gameplayReceipt
+    note.preAppliedState = compactStateManifest(gameplayManifestFromReceipt(gameplayReceipt))
     const markUsed = (arr) => idx !== null
       ? arr.map((message, i) => i === idx ? {
           ...message, battleUsed: true, enemySnapshot: undefined, enemySnapshots: undefined,
