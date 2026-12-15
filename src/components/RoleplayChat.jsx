@@ -4376,6 +4376,12 @@ export default function RoleplayChat() {
           ? '[Hệ thống — viết tiếp CHÍNH VĂN] Người chơi đã đưa Pokémon cho y tá Joy chữa trị; máy hồi phục chạy xong, TOÀN ĐỘI đã khoẻ mạnh hoàn toàn. Hãy kể lại khoảnh khắc nhận Pokémon về (phản ứng của chúng khi khoẻ lại, lời chào của y tá) rồi để nhân vật RỜI KHỎI trung tâm và tiếp diễn câu chuyện.'
           : '[Hệ thống — viết tiếp CHÍNH VĂN] Người chơi vừa dùng máy PC ở Trung tâm Pokémon để sắp xếp lại đội hình. Hãy kể ngắn gọn cảnh đó rồi để nhân vật RỜI KHỎI trung tâm và tiếp diễn câu chuyện.',
     }
+    // Healing and PC transfers have already been applied by their UI.
+    note.gameplayReceipt = createGameplayReceipt({
+      turnId: note.id,
+      kind: 'pokecenter',
+      events: [{ type: what === 'heal' ? 'pokemon_healed' : 'pc_organize', target: 'party' }],
+    })
     // Khoá nút của tin đó lại để không bấm đi bấm lại vô hạn.
     const markUsed = (arr) =>
       idx !== null ? arr.map((mm, i) => (i === idx ? { ...mm, pokecenter: undefined } : mm)) : arr
