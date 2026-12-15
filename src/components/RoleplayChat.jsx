@@ -4479,6 +4479,8 @@ export default function RoleplayChat() {
       (item.uid && mon.uid ? item.uid === mon.uid : String(item.species || item.name) === String(mon.species || mon.name)) && String(item.destination) === String(mon.destination)) === index)
     const consumedBattleItems = [...(details?.consumedItems ?? [])]
     const committedBattleLevels = [...(expNoteRef.current?.levelUps ?? [])]
+    const committedExp = Number(expNoteRef.current?.gain ?? 0)
+    const committedParticipants = [...(details?.participantUids ?? [])]
     const captures = uniqueCaptures.map(mon => mon.name + ' → ' + mon.destination).join(', ')
     const captureNote = captures ? ' Đã bắt: ' + captures + '. Game đã xử lý bóng và Pokémon, không cộng/trừ lại.' : ''
     const note = {
@@ -4521,6 +4523,7 @@ export default function RoleplayChat() {
       events: [
         ...uniqueCaptures.map((mon) => ({ type: 'pokemon_captured', species: mon.species || mon.name, nickname: mon.nickname ?? '', destination: mon.destination })),
         ...consumedBattleItems.map((itemId) => ({ type: 'item_delta', itemName: resolveItemByName(itemId)?.name || itemId, delta: -1 })),
+        ...(committedExp > 0 ? [{ type: 'pokemon_exp_awarded', amount: committedExp, participantUids: committedParticipants }] : []),
         ...committedBattleLevels.map((level) => ({ type: 'pokemon_level_up', target: level.name, level: level.newLevel })),
       ],
     })
