@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion, polishProse } from '../services/aiClient.js'
 import { createSemanticSession, semanticCandidates } from '../services/semanticStateEngine.js'
-import { createGameplayReceipt, gameplayManifestFromReceipt, inspectGameplayReceipt, needsNarrativeExtraction } from '../services/gameplayEngine.js'
+import { createGameplayReceipt, gameplayManifestFromReceipt, inspectGameplayReceipt, needsNarrativeExtraction, selectRelevantDynamicState } from '../services/gameplayEngine.js'
 import { generateActionChoices } from '../services/actionChoiceGenerator.js'
 import { enrichItemDescription, itemDescriptionNeedsEnrichment, applyEnrichedItemMetadata, prepareItemForDescriptionEnrichment } from '../services/itemDescriptionEnricher.js'
 import { importCharacterCard } from '../utils/characterCardImport.js'
@@ -1093,7 +1093,7 @@ export default function RoleplayChat() {
   // quan. Tách snapshot theo focus giúp prompt ngắn và ổn định hơn khi save
   // đã có PC/túi đồ lớn; đây là tối ưu CONTEXT, tuyệt đối không cắt số biến
   // được phép cập nhật trong chính văn.
-  function buildStateScanSnapshot(focus, moneyValue) {
+  function buildStateScanSnapshot(focus, moneyValue, sceneText = '') {
     const focusId = focus?.id ?? null
     const snapshot = {
       player: {
@@ -1141,9 +1141,9 @@ export default function RoleplayChat() {
     }
     if (!focusId || focusId === 'progress') {
       snapshot.worldProgress = worldProgress
-      snapshot.dynamicState = dynamicStateForPrompt(latestDynamicStateRef.current)
+      snapshot.dynamicState = selectRelevantDynamicState(dynamicStateForPrompt(latestDynamicStateRef.current), sceneText, 24)
     } else if (focusId === 'world') {
-      snapshot.dynamicState = dynamicStateForPrompt(latestDynamicStateRef.current)
+      snapshot.dynamicState = selectRelevantDynamicState(dynamicStateForPrompt(latestDynamicStateRef.current), sceneText, 24)
     }
     return Object.keys(snapshot).length ? snapshot : null
   }
@@ -2786,7 +2786,7 @@ export default function RoleplayChat() {
         { role: 'system', content: buildModeRulesNote(storyTone, worldProgress) },
         { role: 'system', content: buildWorldProgressNote(worldProgress, storyTone) },
       ]
-      const dynamicPromptState = dynamicStateForPrompt(dynamicState)
+      const dynamicPromptState = selectRelevantDynamicState(dynamicStateForPrompt(dynamicState), nextMessages.slice(-3).map((message) => message.content).join('\n'), 24)
       if (Object.keys(dynamicPromptState).length) {
         history = [...history, {
           role: 'system',
@@ -3072,7 +3072,7 @@ export default function RoleplayChat() {
           const primaryRun = await runWithApiFailover(semanticPrimaryPool, (cfg) => boundedSemanticExtraction(cfg, {
             storyText: displayText,
             userText: stateUserText,
-            stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0),
+            stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0, displayText),
             appliedState: preAppliedState,
             mode: normalizeGameMode(storyTone),
             scanMode: 'extractor',
@@ -3112,7 +3112,7 @@ export default function RoleplayChat() {
               const auditorRun = await runWithApiFailover(auditorPool, (cfg) => boundedSemanticExtraction(cfg, {
                 storyText: displayText,
                 userText: stateUserText,
-                stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0),
+                stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0, displayText),
                 appliedState: mergeStateManifests(preAppliedState ?? {}, stateParsed),
                 mode: normalizeGameMode(storyTone),
                 scanMode: 'auditor',
@@ -3163,7 +3163,7 @@ export default function RoleplayChat() {
                 const focusRun = await runWithApiFailover(rotated, (cfg) => boundedSemanticExtraction(cfg, {
                   storyText: displayText,
                   userText: stateUserText,
-                  stateSnapshot: buildStateScanSnapshot(spec.focus, Number(playerProfile?.money) || 0),
+                  stateSnapshot: buildStateScanSnapshot(spec.focus, Number(playerProfile?.money) || 0, displayText),
                   appliedState: mergeStateManifests(preAppliedState ?? {}, stateParsed),
                   mode: normalizeGameMode(storyTone),
                   scanMode: 'auditor',
@@ -3449,6 +3449,7 @@ export default function RoleplayChat() {
                   stateSnapshot: buildStateScanSnapshot(
                     passSpec.focus,
                     (Number(playerProfile?.money) || 0) + (Number(scanLedger?.money) || 0),
+                    displayText,
                   ),
                   mode: normalizeGameMode(storyTone),
                   scanMode: passSpec.role,
@@ -3712,7 +3713,7 @@ export default function RoleplayChat() {
             storyText,
             userText,
             appliedState: applied,
-            stateSnapshot: buildStateScanSnapshot(passSpec.focus, Number(playerProfile?.money) || 0),
+            stateSnapshot: buildStateScanSnapshot(passSpec.focus, Number(playerProfile?.money) || 0, storyText),
             mode: normalizeGameMode(storyTone),
             scanMode: passSpec.role,
             focus: passSpec.focus,
