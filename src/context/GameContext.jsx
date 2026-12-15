@@ -870,16 +870,8 @@ export function GameProvider({ children }) {
 
   /** Hồi phục TOÀN ĐỘI về đầy máu + sạch trạng thái (Trung tâm Pokémon). */
   const healAll = useCallback(() => {
-    const heal = (m) => (m ? {
-      ...m,
-      hp: m.maxHp,
-      status: null,
-      sleepTurns: undefined,
-      toxicCounter: undefined,
-      moves: (m.moves ?? []).map((move) => ({ ...move, currentPp: Math.max(1, Number(move.maxPp ?? move.pp) || 35) })),
-    } : m)
-    setPlayerMon((m) => heal(m))
-    setParty((cur) => (cur ?? []).map(heal))
+    setPlayerMon(healPartyMember)
+    setParty((cur) => (cur ?? []).map(healPartyMember))
   }, [setPlayerMon, setParty])
 
   // --- Túi đồ (mua từ shop, dùng dần trong trận/truyện) ---
@@ -1367,3 +1359,12 @@ export function useGame() {
   if (!ctx) throw new Error('useGame phải được dùng bên trong <GameProvider>')
   return ctx
 }
+
+export const healPartyMember = (m) => (m ? {
+  ...m,
+  hp: m.maxHp,
+  status: null,
+  sleepTurns: undefined,
+  toxicCounter: undefined,
+  moves: (m.moves ?? []).map((move) => ({ ...move, currentPp: Math.max(1, Number(move.maxPp ?? move.pp) || 35) })),
+} : m)

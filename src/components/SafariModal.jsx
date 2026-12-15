@@ -1,3 +1,4 @@
+import { captureEvent } from '../services/gameplayLedger.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion } from '../services/aiClient.js'
@@ -22,8 +23,8 @@ import { ensurePokemonIdentity } from '../data/persistentIdentity.js'
 
 const SAFARI_BALLS = 30
 
-export default function SafariModal({ onClose, onSafariEnd }) {
-  const { enemyMon, party, setParty, pcBox, setPcBox, playerMon, setPlayerMon, apiConfig, playerLocation, storyDate, playerTraits, markPokedexSeen, markPokedexCaught, trainerId, uiLanguage, mainPreset, stylePreset } = useGame()
+export default function SafariModal({ onGameplay, onClose, onSafariEnd }) {
+  const { enemyMon, party, pcBox, playerMon, apiConfig, playerLocation, storyDate, playerTraits, markPokedexSeen, markPokedexCaught, trainerId, uiLanguage, mainPreset, stylePreset } = useGame()
   const storyLanguage = resolveStoryLanguage(uiLanguage, mainPreset, stylePreset)
   const [balls, setBalls] = useState(SAFARI_BALLS)
   const [catchScore, setCatchScore] = useState(20) // 0-100, ≥ ngưỡng random thì bắt được
@@ -133,18 +134,18 @@ export default function SafariModal({ onClose, onSafariEnd }) {
     continuingRef.current = true
     if (finished === 'caught') {
       const caught = ensurePokemonIdentity(applyPerksToMon(normalizeAcquiredMon(enemyMon), playerTraits), trainerId)
-      markPokedexCaught(caught, { source: 'safari', location: playerLocation, date: storyDate })
-      if (party.length < 6) {
-        // Đợt 70: áp thiên phú cơ chế cho Pokémon bắt được ở Safari.
-        setParty((cur) => [...(cur ?? []), caught])
-        if (!playerMon) setPlayerMon(caught)
-      } else {
-        // Safari cũ báo bắt thành công nhưng làm mất Pokémon thứ 7. Đồng nhất
-        // với battle thường: đội đầy thì gửi cá thể vào PC Box.
-        setPcBox((cur) => [...(cur ?? []), caught])
+      const destination = party.length < 6 ? 'party' : 'PC'
+      const changes = destination === 'party' ? { party: [...party, caught] } : { pcBox: [...pcBox, caught] }
+      if (!playerMon) changes.playerMon = caught
+      if (!onGameplay({ events: [captureEvent(caught, destination)], changes })) {
+        continuingRef.current = false
+        return
       }
+      markPokedexCaught(caught, { source: 'safari', location: playerLocation, date: storyDate })
+      onSafariEnd('caught', { team: changes.party ?? party, mode: 'safari' })
+      return
     }
-    onSafariEnd(finished === 'caught' ? 'caught' : finished === 'fled' ? 'flee' : 'escaped')
+    onSafariEnd(finished === 'fled' ? 'flee' : 'escaped')
   }
 
   return (

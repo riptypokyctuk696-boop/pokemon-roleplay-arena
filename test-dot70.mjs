@@ -7,7 +7,7 @@ import {
   guardMonRegression, guardPartyRegression, recomputeMonStats,
 } from './src/data/pokemonSpecies.js'
 import {
-  applyPerksToMon, trainingExpMultiplier, catchRateBonus, buildPerksNote, hasPerk,
+  applyPerksToMon, trainingExpMultiplier, catchRateBonus, buildPerksNote, buildCustomMechanicNote, hasPerk,
 } from './src/data/playerPerks.js'
 import { buildCharacterTraitsNote } from './src/data/characterTraits.js'
 import { parseStoryStateTags } from './src/utils/storyStateProtocol.js'
@@ -97,7 +97,11 @@ ok('viewer dựng chuỗi không còn "undefined"',
 // ---------------------------------------------------------------
 section('6. KỸ NĂNG tester xin — Max IV/EV khi sở hữu')
 const plain = buildWildMon(FROAKIE, 20)
-const maxed = applyPerksToMon(plain, ['maxIvEv'])
+// Since Dot74, only explicitly configured custom powers affect mechanics.
+const custom = { superpower: 'custom', customPower: 'Max IV/EV, luyện tập EXP x2, tỉ lệ bắt +15%' }
+const maxed = applyPerksToMon(plain, custom)
+ok('legacy perks stay inactive', applyPerksToMon(plain, ['maxIvEv']) === plain &&
+  trainingExpMultiplier(['fastLearner']) === 1 && catchRateBonus(['tamer']) === 0)
 ok('IV toàn bộ = 31', Object.values(maxed.ivs).every((v) => v === 31))
 const evTotal = Object.values(maxed.evs).reduce((a, b) => a + b, 0)
 ok('tổng EV = 510 (đúng trần game gốc)', evTotal === 510, `(được ${evTotal})`)
@@ -113,7 +117,7 @@ ok('uid giữ nguyên (vẫn là cùng cá thể)', maxed.uid === plain.uid)
 ok('không bật perk → trả về nguyên mon', applyPerksToMon(plain, []) === plain)
 ok('perks undefined không crash', applyPerksToMon(plain, undefined) === plain)
 ok('mon không có baseStats không crash',
-  applyPerksToMon({ name: 'X', level: 5 }, ['maxIvEv']).name === 'X')
+  applyPerksToMon({ name: 'X', level: 5 }, custom).name === 'X')
 
 // Chốt chặn tụt cấp không được cản việc nâng IV/EV.
 ok('guard cho qua bản đã max IV/EV (cùng level)',
@@ -121,22 +125,25 @@ ok('guard cho qua bản đã max IV/EV (cùng level)',
 
 // ---------------------------------------------------------------
 section('7. Hai perk còn lại')
-ok('Rèn Luyện → nhân EXP x2', trainingExpMultiplier(['fastLearner']) === 2)
+ok('Rèn Luyện → nhân EXP x2', trainingExpMultiplier(custom) === 2)
 ok('không có perk → x1', trainingExpMultiplier([]) === 1)
-ok('Thuần Phục → +15% bắt', catchRateBonus(['tamer']) === 15)
+ok('Thuần Phục → +15% bắt', catchRateBonus(custom) === 15)
 ok('không có perk → +0%', catchRateBonus(['maxIvEv']) === 0)
 ok('hasPerk hoạt động với mảng rỗng/undefined',
   hasPerk([], 'tamer') === false && hasPerk(undefined, 'tamer') === false)
 
 // ---------------------------------------------------------------
 section('8. Perk phải đi vào PROMPT (không thì AI kể lệch số liệu)')
-const note = buildPerksNote(['maxIvEv'])
-ok('buildPerksNote ra chữ', typeof note === 'string' && note.includes('Huyết Thống'))
+ok('legacy perk note is disabled', buildPerksNote(['maxIvEv']) === null)
+const note = buildCustomMechanicNote(custom)
+ok('custom mechanic note', typeof note === 'string' && note.includes('Max IV/EV'))
 ok('không perk → null', buildPerksNote([]) === null)
 const full = buildCharacterTraitsNote({ personality: ['warm'], superpower: 'aura', perks: ['maxIvEv', 'tamer'] })
 ok('note tổng có cả tính cách', full.includes('ấm áp'))
 ok('note tổng có cả siêu năng lực', full.includes('aura'))
-ok('note tổng có cả perk cơ chế', full.includes('Huyết Thống') && full.includes('Thuần Phục'))
+ok('legacy abilities do not change the prompt', !full.includes('Huyết Thống') && !full.includes('Thuần Phục'))
+const customNote = buildCharacterTraitsNote(custom)
+ok('note tổng có cả perk cơ chế', customNote.includes('Max IV/EV cho Pokémon') && customNote.includes('Tỉ lệ bắt +15%'))
 ok('gọi không truyền perks (tương thích ngược) không crash',
   buildCharacterTraitsNote({ personality: ['warm'] }).includes('ấm áp'))
 ok('gọi rỗng hoàn toàn → null', buildCharacterTraitsNote({}) === null)

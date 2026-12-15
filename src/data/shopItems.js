@@ -148,7 +148,7 @@ export function displayInventoryCategory(item) {
 // AI trao đồ bằng TÊN tiếng Việt/tiếng Anh trong tag [[ITEM ...]], phải khớp
 // về đúng id trong danh mục. Khớp lỏng: bỏ dấu, bỏ khoảng trắng thừa, không
 // phân biệt hoa thường; kèm bảng tên gọi khác vì model dùng lẫn lộn Anh-Việt.
-const ITEM_ALIASES = {
+export const ITEM_ALIASES = {
   rarecandy: ['rare candy', 'keo hiem', 'keo qui', 'keo hiem co', 'candy hiem'],
   pokeball: ['poke ball', 'bong poke', 'bong pokemon', '精灵球', '精靈球', '宝可梦球', '寶可夢球'],
   greatball: ['great ball', 'bong lon', '超级球', '超級球'],

@@ -60,7 +60,7 @@ export function snapshotGame() {
  * được phép ở lượt cuối nên không cần giữ 2.000 bản sao state. Lưu IndexedDB để
  * party/worldbook lớn không ăn quota localStorage.
  */
-export async function saveTurnCheckpoint(trainerId, baseMessages, userText, userMessageId = '') {
+export async function saveTurnCheckpoint(trainerId, baseMessages, userText, userMessageId = '', gameplayNote = null) {
   const data = snapshotGame()
   delete data['trainer-arena:messages']
   const payload = {
@@ -70,6 +70,7 @@ export async function saveTurnCheckpoint(trainerId, baseMessages, userText, user
     baseMessages: Array.isArray(baseMessages) ? baseMessages : [],
     userText: String(userText ?? ''),
     userMessageId: String(userMessageId ?? ''),
+    ...(gameplayNote?.gameplayReceipt ? { gameplayNote } : {}),
   }
   if (!await writeLargeCache(`${TURN_CHECKPOINT_KEY}:${payload.trainerId}`, payload)) {
     throw new Error('Không tạo được checkpoint an toàn cho lượt mới; hãy giải phóng bộ nhớ trình duyệt rồi thử lại.')
@@ -84,7 +85,7 @@ export async function restoreTurnCheckpoint(trainerId, replacementUserText = nul
   if (Number.isInteger(expectedUserIndex) && (checkpoint.baseMessages?.length ?? 0) !== expectedUserIndex) return null
   applySnapshot(checkpoint.data)
   const userText = replacementUserText === null ? checkpoint.userText : String(replacementUserText)
-  const restoredMessages = [...(checkpoint.baseMessages ?? []), { ...(checkpoint.userMessageId ? { id: checkpoint.userMessageId } : {}), role: 'user', content: userText }]
+  const restoredMessages = [...(checkpoint.baseMessages ?? []), { ...checkpoint.gameplayNote, ...(checkpoint.userMessageId ? { id: checkpoint.userMessageId } : {}), role: 'user', content: userText }]
   try { localStorage.setItem('trainer-arena:messages', JSON.stringify(restoredMessages)) } catch { /* storageOptimizer sẽ xử lý lại sau reload */ }
   return { ...checkpoint, userText, restoredMessages }
 }

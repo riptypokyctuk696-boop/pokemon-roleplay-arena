@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useGame } from '../context/GameContext.jsx'
+import { useGame, healPartyMember } from '../context/GameContext.jsx'
 import { musicManager } from '../utils/musicManager.js'
 import { POKECENTER_TRACK_KEYS } from '../data/musicTracks.js'
 import { pokemonDisplayName, isSameMon } from '../data/pokemonSpecies.js'
@@ -97,8 +97,8 @@ function MonSlot({ mon, from, index, onDragStart, onDrop, selected, onClick, emp
   )
 }
 
-export default function PokecenterModal({ centerName, initialTab = 'menu', onClose, onFinish }) {
-  const { party, setParty, pcBox, setPcBox, playerMon, setPlayerMon, healAll } = useGame()
+export default function PokecenterModal({ onGameplay, centerName, initialTab = 'menu', onClose, onFinish }) {
+  const { party, pcBox, playerMon } = useGame()
   const [tab, setTab] = useState(initialTab) // menu | heal | pc
   const [healing, setHealing] = useState(false)
   const [healed, setHealed] = useState(false)
@@ -113,14 +113,24 @@ export default function PokecenterModal({ centerName, initialTab = 'menu', onClo
 
   const hurt = [...(party ?? [])].filter((m) => (m.hp ?? 0) < (m.maxHp ?? 0) || m.status)
 
+  const timer = useRef(null)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
   function startHeal() {
-    if (healing || healed) return
+    if (healing || healed || timer.current || !party?.length) return
     setTab('heal')
     setHealing(true)
-    setTimeout(() => {
-      healAll()
+    timer.current = setTimeout(() => {
+      timer.current = null
+      const events = party.map(mon => ({
+        type: 'pokemon_healed', uid: mon.uid, target: mon.name,
+        beforeHp: mon.hp, afterHp: mon.maxHp, statusBefore: mon.status ?? null,
+      }))
+      const changes = { party: party.map(healPartyMember), playerMon: healPartyMember(playerMon) }
+      const receipt = onGameplay({ events, changes })
       setHealing(false)
-      setHealed(true)
+      setHealed(Boolean(receipt))
+      if (!receipt) setTab('menu')
     }, BALL_SPIN_MS)
   }
 
@@ -153,12 +163,15 @@ export default function PokecenterModal({ centerName, initialTab = 'menu', onClo
       if (to === 'party') dst.push(mon)
       else dst.splice(Math.min(toIdx, dst.length), 0, mon)
     }
-    setParty(p.filter(Boolean))
-    setPcBox(b.filter(Boolean))
-    // Con đang ra trận bị gửi vào hòm → chọn lại con đầu đội.
-    if (playerMon && !p.filter(Boolean).some((m) => isSameMon(m, playerMon))) {
-      setPlayerMon(p.filter(Boolean)[0] ?? null)
-    }
+    const transfer = (member, origin, destination, before, after) => ({
+      type: 'pc_transfer', uid: member.uid, species: member.species || member.name,
+      nickname: member.nickname ?? '', from: origin, to: destination, fromIndex: before, toIndex: after,
+    })
+    const events = [transfer(mon, from, to, fromIdx, dst.indexOf(mon))]
+    if (target) events.push(transfer(target, to, from, toIdx, src.indexOf(target)))
+    const changes = { party: p.filter(Boolean), pcBox: b.filter(Boolean) }
+    if (playerMon && !p.some(m => m && isSameMon(m, playerMon))) changes.playerMon = changes.party[0] ?? null
+    onGameplay({ events, changes })
   }
 
   function handleDragStart(from, index) { dragRef.current = { from, index }; setPicked(null) }
