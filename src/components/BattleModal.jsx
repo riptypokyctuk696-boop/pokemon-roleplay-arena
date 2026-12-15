@@ -1,3 +1,4 @@
+import { captureEvent, itemUseEvent } from '../services/gameplayLedger.js'
 import BattleFeed from './BattleFeed.jsx'
 import React, { useState, useRef, useMemo, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
@@ -8,7 +9,7 @@ import { ALL_TYPES, getEffectivenessMulti, TYPE_COLORS, TYPE_ICONS, TYPE_LABELS 
 import { getLegendLore, GENERIC_LEGEND_PERSUASION } from '../data/legendLore.js'
 import { pokemonDisplayName, buildWildMon, describeNatureBehavior, isSameMon, normalizeAcquiredMon, recomputeMonStats, sortMovesForDisplay, syncMonInParty } from '../data/pokemonSpecies.js'
 import { genderLabel, genderSymbol } from '../data/pokemonGender.js'
-import { isBall, spendBall, throwBall } from '../data/battleCapture.js'
+import { isBall, throwBall } from '../data/battleCapture.js'
 import { applyPerksToMon } from '../data/playerPerks.js'
 import { musicManager } from '../utils/musicManager.js'
 import { resolveBattleTrackKeys, resolveLowHpTrackKeys, LOW_HP_RATIO } from '../data/musicTracks.js'
@@ -378,7 +379,7 @@ function initialBattleLog(uiLanguage, enemyName, isWild) {
 }
 
 
-export default function BattleModal({ onClose, onBattleEnd, isWild = true, environment = null, devUnlockGimmicks = false, initialBattleState = null, initialEnemyTeam = null }) {
+export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleEnd, isWild = true, environment = null, devUnlockGimmicks = false, initialBattleState = null, initialEnemyTeam = null }) {
   const { playerMon, setPlayerMon, enemyMon, setEnemyMon, resetBattle, apiConfig, animeApiConfig, party, setParty, inventory, setInventory, pokedexSpecies, movesDb, playerTraits, pcBox, setPcBox, markPokedexSeen, markPokedexCaught, playerLocation, storyDate, trainerId, uiLanguage, mainPreset, stylePreset, getMoveDisplayName } = useGame()
   const storyLanguage = resolveStoryLanguage(uiLanguage, mainPreset, stylePreset)
   const restoredEnv = initialBattleState?.battleEnvKey
@@ -388,12 +389,15 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
     ? [...initialBattleState.log]
     : [initialBattleLog(uiLanguage, enemyMon.name, isWild)])
   const [busy, setBusy] = useState(false)
-  const [finished, setFinished] = useState(false)
+  const [finished, setFinished] = useState(Boolean(initialBattleState?.finished))
   // Đợt 87: trainer có đội bền vững được đánh liên tiếp trong CÙNG một
   // trận. `enemyMon` vẫn là cá thể trên sân; reserves giữ các slot chưa ra.
   const [enemyReserves, setEnemyReserves] = useState(() => Array.isArray(initialBattleState?.enemyReserves)
     ? initialBattleState.enemyReserves.map((mon) => ({ ...mon }))
     : (Array.isArray(initialEnemyTeam) ? initialEnemyTeam.slice(1).map((mon) => ({ ...mon })) : []))
+  const consumedItemsRef = useRef([...(initialBattleState?.consumedItems ?? [])])
+  const snapshotDirty = useRef(false)
+  const capturedMonRef = useRef(initialBattleState?.capturedMon ?? null)
   const defeatedEnemiesRef = useRef(Array.isArray(initialBattleState?.defeatedEnemies)
     ? initialBattleState.defeatedEnemies.map((mon) => ({ ...mon }))
     : [])
@@ -403,7 +407,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
   // Lý do kết thúc đặc biệt do THUYẾT PHỤC: 'calm' (đối phương nguôi giận,
   // hoà), 'join' (Pokémon hoang dã bị dụ theo mình), 'flee' (đối phương bỏ
   // chạy). null = kết thúc thường (thắng/thua/tự chạy).
-  const [endReason, setEndReason] = useState(null)
+  const [endReason, setEndReason] = useState(initialBattleState?.endReason ?? null)
   // Ghi "đã thấy" bằng sự kiện gameplay thật, không cần AI nhớ khai tag.
   useEffect(() => {
     if (!enemyMon) return
@@ -1204,15 +1208,9 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
           return
         }
         const lured = ensurePokemonIdentity(applyPerksToMon(normalizeAcquiredMon(enemyMon), playerTraits), trainerId)
+        if (!settleItem(null, lured)) return
         markPokedexCaught(lured, { source: 'befriended-in-battle', location: playerLocation, date: storyDate })
-        if ((party ?? []).length < 6) {
-          setParty((cur) => [...(cur ?? []), lured])
-          pushLog(`${enemyMon.name} quyết định ĐI THEO BẠN! Đã vào đội hình.`)
-        } else {
-          // Đợt 71: đội đầy thì vào HÒM PC thay vì biến mất như trước.
-          setPcBox((cur) => [...(cur ?? []), lured])
-          pushLog(`${enemyMon.name} đi theo bạn! Đội đã đầy 6 nên nó được gửi vào hòm PC.`)
-        }
+        pushLog(enemyMon.name + ' → ' + capturedMonRef.current.destination)
         setEndReason('join')
         setFinished(true)
       } else if (result === 'flee') {
@@ -1438,12 +1436,34 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
 
 
   /** Trừ 1 vật phẩm khỏi túi (đợt 68 — "biến không cập nhật trong trận"). */
-  function consumeItem(itemId) {
-    setInventory((cur) =>
-      (cur ?? [])
-        .map((it) => (it.id === itemId && !it.infinite ? { ...it, qty: (it.qty ?? 1) - 1 } : it))
-        .filter((it) => it.infinite || (it.qty ?? 0) > 0),
-    )
+  function settleItem(item, caught = null) {
+    const events = []
+    const changes = {}
+    if (item) {
+      const stock = inventory.find(row => row.id === item.id)
+      if (!stock || (!stock.infinite && Number(stock.qty ?? 1) < 1)) return false
+      events.push(itemUseEvent(stock))
+      if (!stock.infinite) changes.inventory = inventory.flatMap(row => row !== stock ? [row]
+        : Number(row.qty ?? 1) === 1 ? [] : [{ ...row, qty: row.qty - 1 }])
+    }
+    const destination = (party ?? []).length < 6 ? 'party' : 'PC'
+    if (caught) {
+      events.push(captureEvent(caught, destination))
+      if (destination === 'party') changes.party = [...(party ?? []), caught]
+      else changes.pcBox = [...(pcBox ?? []), caught]
+    }
+    if (onGameplay) {
+      if (!onGameplay({ events, changes })) return false
+    } else {
+      // DevPage sandbox has no story scene.
+      if (changes.inventory) setInventory(changes.inventory)
+      if (changes.party) setParty(changes.party)
+      if (changes.pcBox) setPcBox(changes.pcBox)
+    }
+    snapshotDirty.current = true
+    if (changes.inventory) consumedItemsRef.current.push(item.id)
+    if (caught) capturedMonRef.current = { ...captureEvent(caught, destination), name: caught.name }
+    return true
   }
 
   const HEAL_AMOUNT = {
@@ -1467,19 +1487,17 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       const attempt = throwBall({ isWild, target: enemyMon, inventory, id, playerTraits, trainerId })
       if (!attempt) return
       const { caught, chance } = attempt
+      if (!settleItem(item, caught)) return
       setBusy(true)
       setMenu('main')
-      setInventory(cur => spendBall(cur, id))
       pushLog(`Bạn ném ${item.name}! (khả năng ~${chance}%)`)
       if (caught) {
         markPokedexCaught(caught, { source: 'wild-battle', location: playerLocation, date: storyDate })
         if ((party ?? []).length < 6) {
-          setParty((cur) => [...(cur ?? []), caught])
           pushLog(`Tuyệt vời! ${enemyMon.name} đã được bắt và vào đội hình!`)
         } else {
           // Đợt 71: trước đây con thứ 7 bị VỨT LUÔN (chỉ ghi log "gửi về
           // nhà" cho có). Nay vào hòm PC thật, lấy ra được ở Trung tâm.
-          setPcBox((cur) => [...(cur ?? []), caught])
           pushLog(`Bắt được ${enemyMon.name}! Đội đã đầy 6 nên nó được gửi vào hòm PC (${(pcBox ?? []).length + 1} con trong hòm).`)
         }
         setEndReason('caught')
@@ -1521,9 +1539,9 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       pushLog(reason)
       return
     }
+    if (!settleItem(item)) return
     setBusy(true)
     setMenu('main')
-    consumeItem(id)
     // Tính snapshot SAU KHI dùng đồ trước rồi mới cho địch đánh trả. Trước
     // đây hai setState chữa HP/trạng thái chạy riêng, sau đó enemyFreeHit lại
     // nhận snapshot cũ nên thuốc chữa trạng thái có thể bị ghi đè và bệnh quay lại.
@@ -1549,9 +1567,9 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
 
   function handleReviveTarget(target) {
     if (!pendingReviveItem || busy || finished || battleOver || !target || (target.hp ?? 0) > 0) return
+    if (!settleItem(pendingReviveItem)) return
     setBusy(true)
     const revived = { ...target, hp: Math.max(1, Math.floor((target.maxHp ?? 1) / 2)) }
-    consumeItem(pendingReviveItem.id)
     setParty((cur) => (cur ?? []).map((mon) => (isSameMon(mon, target) ? revived : mon)))
     pushLog(`Bạn dùng ${pendingReviveItem.name} — ${target.name} hồi sinh với ${revived.hp} HP.`)
     setPendingReviveItem(null)
@@ -1614,6 +1632,14 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
     setMenu('main')
   }
 
+  // Save the resolved action, including a failed throw, before the player
+  // leaves the tab. Updating the parent must not trigger another save.
+  useEffect(() => {
+    if (busy || !snapshotDirty.current) return
+    snapshotDirty.current = false
+    onSnapshot?.(buildBattleRuntime())
+  })
+
   function buildBattleRuntime() {
     return {
       log: [...log],
@@ -1633,6 +1659,8 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       enemy: { ...enemyMon },
       enemyReserves: enemyReserves.map((mon) => ({ ...mon })),
       defeatedEnemies: defeatedEnemiesRef.current.map((mon) => ({ ...mon })),
+      consumedItems: [...consumedItemsRef.current],
+      capturedMon: capturedMonRef.current, finished, endReason,
     }
   }
 
@@ -1657,15 +1685,17 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
     const finalEnemy = restoreTransientHeldItem(clearHeldItemVolatile(clearBattleVolatile(enemyMon)))
     const allEnemies = [...defeatedEnemiesRef.current, finalEnemy]
     preGimmickRef.current = null
-    setPlayerMon(persistedMon)
-    // Đồng bộ máu/trạng thái về ĐỘI HÌNH — nếu không, HUD vẫn hiện máu đầy
-    // trong khi con đang ra trận thoi thóp.
-    setParty(finalParty)
-    resetBattle() // giờ chỉ reset đối thủ
+    if (!onGameplay) {
+      setPlayerMon(persistedMon)
+      setParty(finalParty)
+      resetBattle()
+    }
     onBattleEnd(outcome, {
-      mode: 'single', team: finalParty, enemies: allEnemies,
+      mode: 'single', lead: persistedMon, team: finalParty, enemies: allEnemies,
       participantUids: [...participantsRef.current],
       leadUid: participantKey(persistedMon),
+      consumedItems: [...consumedItemsRef.current],
+      ...(capturedMonRef.current ? { captures: [capturedMonRef.current] } : {}),
     })
   }
 

@@ -3,6 +3,8 @@ import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion, polishProse } from '../services/aiClient.js'
 import { createSemanticSession, semanticCandidates } from '../services/semanticStateEngine.js'
+import { auditTargets, filterGameplayEchoes, gameplayManifestFromReceipt, inspectGameplayReceipt, needsNarrativeExtraction, selectRelevantDynamicState } from '../services/gameplayEngine.js'
+import { commitGameplay, gameplayProgress, gameplaySource, purchaseChanges } from '../services/gameplayLedger.js'
 import { generateActionChoices } from '../services/actionChoiceGenerator.js'
 import { enrichItemDescription, itemDescriptionNeedsEnrichment, applyEnrichedItemMetadata, prepareItemForDescriptionEnrichment } from '../services/itemDescriptionEnricher.js'
 import { importCharacterCard } from '../utils/characterCardImport.js'
@@ -36,7 +38,7 @@ import ShopModal from './ShopModal.jsx'
 import PokecenterModal from './PokecenterModal.jsx'
 import { parseStoryStateTags, applyStoryState } from '../utils/storyStateProtocol.js'
 import { validateStateAgainstProse, proseSupportsMove, proseSupportsMysteryBallReveal, proseHasCompletedPokemonAcquisition, proseSupportsPokemonAcquisition, proseSupportsSemanticPokemonAcquisition, reconcileMoneyDirectives, filterMoneyEntriesAgainstCanon, reconcileAppliedMoneyLedger } from '../utils/stateEvidence.js'
-import { pendingStateScans, buildStateScanPlan, estimateStateChangeLoad } from '../utils/stateScanPlan.js'
+import { estimateStateChangeLoad } from '../utils/stateScanPlan.js'
 import { applyTrainingEvGain, reconcileTrainingManifest } from '../utils/trainingProgress.js'
 import { adjustFriendship } from '../data/pokemonFriendship.js'
 import BattleModal from './BattleModal.jsx'
@@ -233,7 +235,7 @@ const OUTCOME_LABEL = {
   calm: 'Hoà giải',
   join: 'Dụ dỗ thành công',
   flee: 'Đối phương bỏ chạy',
-  caught: 'Bắt được (Safari)',
+  caught: 'Bắt được Pokémon',
 }
 const OUTCOME_TEXT = {
   win: 'THẮNG',
@@ -242,7 +244,7 @@ const OUTCOME_TEXT = {
   calm: 'NGƯỜI CHƠI THUYẾT PHỤC ĐƯỢC ĐỐI PHƯƠNG DỪNG LẠI — trận kết thúc trong hoà bình, hai bên không ai bị hạ',
   join: 'NGƯỜI CHƠI DỤ DỖ THÀNH CÔNG — Pokémon hoang dã cảm mến và quyết định ĐI THEO người chơi (đã vào đội hình)',
   flee: 'ĐỐI PHƯƠNG HOẢNG SỢ BỎ CHẠY sau lời nói của người chơi (không phân thắng bại)',
-  caught: 'NGƯỜI CHƠI BẮT ĐƯỢC POKÉMON hoang dã trong khu Safari (đã vào đội hình)',
+  caught: 'NGƯỜI CHƠI BẮT ĐƯỢC POKÉMON hoang dã (đã ghi nhận trong đội hình hoặc PC)',
 }
 
 const LEAGUE_TEAM_SIZE = 6
@@ -607,29 +609,8 @@ function filterSupplementalDuplicates(extra, applied, { consumeExactMoney = fals
 // UI cửa hàng đã ghi giao dịch trước khi AI kể lại. Chặn mọi biến cùng chiều
 // của đúng giao dịch kể cả model chia tổng tiền thành nhiều tag hoặc đổi x2
 // thành hai tag x1; vẫn cho phép một khoản thưởng/hoàn tiền chiều ngược lại.
-function filterUiPreAppliedState(extra, preApplied) {
-  if (!preApplied) return extra
-  const blockedItemNames = new Set((preApplied.items ?? []).map((entry) =>
-    resolveItemByName(entry.name)?.id ?? normalizeMonTarget(entry.name),
-  ))
-  // Không chặn MONEY theo "cùng dấu" nữa. Một lượt kể sau Shop có thể
-  // chứa thêm một khoản chi khác hoàn toàn hợp lệ. Exact duplicate của giao
-  // dịch UI được consume ở filterSupplementalDuplicates/validator bằng số
-  // lượng evidence canon, nên vẫn không thể trừ Shop lần hai.
-  const moneyEntries = extra.moneyEntries?.length ? extra.moneyEntries : (extra.money ? [extra.money] : [])
-  return {
-    ...extra,
-    moneyEntries,
-    money: moneyEntries.reduce((sum, value) => sum + Number(value || 0), 0),
-    items: (extra.items ?? []).filter((entry) => {
-      const key = resolveItemByName(entry.name)?.id ?? normalizeMonTarget(entry.name)
-      return !(Number(entry.qty) > 0 && blockedItemNames.has(key))
-    }),
-  }
-}
-
 const STATE_ARRAY_FIELDS = [
-  'rel', 'body', 'shops', 'loots', 'npcs', 'facts', 'pokemons', 'pokemonRemovals', 'levels', 'evolutions',
+  'gameplay', 'rel', 'body', 'shops', 'loots', 'npcs', 'facts', 'pokemons', 'pokemonRemovals', 'levels', 'evolutions',
   'friendships', 'pokemonPatches', 'equipment', 'hunger', 'trainingEvents', 'moves', 'moveDirectives', 'items', 'itemPatches', 'badges',
   'quests', 'reputations', 'wanted', 'legendaryAccess', 'collectionAwards', 'customEvents', 'dynamicUpdates',
 ]
@@ -797,7 +778,7 @@ export default function RoleplayChat() {
     battleOpen,
     setBattleOpen,
     enemyMon,
-    setEnemyMon,
+    setEnemyMon, resetBattle,
     pokedexSpecies,
     movesDb,
     playerMon,
@@ -1092,7 +1073,7 @@ export default function RoleplayChat() {
   // quan. Tách snapshot theo focus giúp prompt ngắn và ổn định hơn khi save
   // đã có PC/túi đồ lớn; đây là tối ưu CONTEXT, tuyệt đối không cắt số biến
   // được phép cập nhật trong chính văn.
-  function buildStateScanSnapshot(focus, moneyValue) {
+  function buildStateScanSnapshot(focus, moneyValue, sceneText = '') {
     const focusId = focus?.id ?? null
     const snapshot = {
       player: {
@@ -1140,9 +1121,9 @@ export default function RoleplayChat() {
     }
     if (!focusId || focusId === 'progress') {
       snapshot.worldProgress = worldProgress
-      snapshot.dynamicState = dynamicStateForPrompt(latestDynamicStateRef.current)
+      snapshot.dynamicState = selectRelevantDynamicState(dynamicStateForPrompt(latestDynamicStateRef.current), sceneText, 24)
     } else if (focusId === 'world') {
-      snapshot.dynamicState = dynamicStateForPrompt(latestDynamicStateRef.current)
+      snapshot.dynamicState = selectRelevantDynamicState(dynamicStateForPrompt(latestDynamicStateRef.current), sceneText, 24)
     }
     return Object.keys(snapshot).length ? snapshot : null
   }
@@ -1160,11 +1141,11 @@ export default function RoleplayChat() {
     let pending = null
     try {
       pending = JSON.parse(sessionStorage.getItem('trainer-arena:pending-reroll') || 'null')
-      if (pending) sessionStorage.removeItem('trainer-arena:pending-reroll')
+      // StrictMode may cancel the first timer. Consume the flag only when it fires.
     } catch { /* ignore */ }
     if (!pending || pending.trainerId !== trainerId || loading) return
     const restored = latestMessagesRef.current
-    const timer = setTimeout(() => { void callAI(restored, pending.userText ?? '', null, { reroll: true }) }, 80)
+    const timer = setTimeout(() => { sessionStorage.removeItem('trainer-arena:pending-reroll'); void callAI(restored, pending.userText ?? '', null, { reroll: true }) }, 80)
     return () => clearTimeout(timer)
     // Chỉ kiểm tra một lần sau reload; callAI là function declaration ổn định trong lượt mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2785,7 +2766,7 @@ export default function RoleplayChat() {
         { role: 'system', content: buildModeRulesNote(storyTone, worldProgress) },
         { role: 'system', content: buildWorldProgressNote(worldProgress, storyTone) },
       ]
-      const dynamicPromptState = dynamicStateForPrompt(dynamicState)
+      const dynamicPromptState = selectRelevantDynamicState(dynamicStateForPrompt(dynamicState), nextMessages.slice(-3).map((message) => message.content).join('\n'), 24)
       if (Object.keys(dynamicPromptState).length) {
         history = [...history, {
           role: 'system',
@@ -2966,9 +2947,12 @@ export default function RoleplayChat() {
       // không để tag/validator legacy ngồi trước Semantic Engine rồi phủ quyết
       // một sự kiện canon chỉ vì thiếu đúng từ khóa hay thiếu catalog.
       let legacyParsed = parseStoryStateTags(`${cleaned}${rawStateTags.length ? `\n${rawStateTags.join('\n')}` : ''}`)
-      const preAppliedState = nextMessages.at(-1)?.preAppliedState ?? null
+      const gameplayReceipt = nextMessages.at(-1)?.gameplayReceipt ?? null
+      const preAppliedState = gameplayReceipt && inspectGameplayReceipt(gameplayReceipt).ok
+        ? compactStateManifest(gameplayManifestFromReceipt(gameplayReceipt))
+        : nextMessages.at(-1)?.preAppliedState ?? null
       if (preAppliedState) {
-        legacyParsed = filterUiPreAppliedState(legacyParsed, preAppliedState)
+        legacyParsed = filterGameplayEchoes(legacyParsed, preAppliedState)
         legacyParsed = filterSupplementalDuplicates(legacyParsed, preAppliedState, { consumeExactMoney: true })
       }
       const stateEvidenceText = truncateAfterInteractiveMarker(legacyParsed.cleaned)
@@ -3055,178 +3039,80 @@ export default function RoleplayChat() {
       let stateParsed = parseStoryStateTags('')
       const moneyReconcile = reconcileMoneyDirectives(stateParsed, displayText, { alreadyApplied: preAppliedState })
       stateParsed = moneyReconcile.parsed
-      let semanticPrimarySucceeded = false
-
-      let primarySemanticAudit = null
-      let immediateAuditorAudit = null
-      const boundedSemanticExtraction = createSemanticSession()
+      const gameplayInspection = inspectGameplayReceipt(gameplayReceipt)
+      const shouldExtract = needsNarrativeExtraction(displayText, gameplayReceipt)
       const semanticPrimaryPool = semanticStateApiPool()
-      const semanticFailedApiKeys = new Set()
-      let resolvedSemanticCfg = semanticPrimaryPool[0] ?? apiConfig
-      if (semanticPrimaryPool.length) {
-        try {
-          const primaryRun = await runWithApiFailover(semanticPrimaryPool, (cfg) => boundedSemanticExtraction(cfg, {
-            storyText: displayText,
-            userText: stateUserText,
-            stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0),
-            appliedState: preAppliedState,
-            mode: normalizeGameMode(storyTone),
-            scanMode: 'extractor',
-          }), {
-            // Dot136: HTTP 200 + events=[] không còn được coi là thành công nếu
-            // chính văn có cue state rõ. Một model phụ "im lặng" phải nhường
-            // cho endpoint kế tiếp/Main API thay vì làm cả lượt đứng biến.
-            acceptValue: (result) => semanticResultCoversStoryCues(result, displayText, preAppliedState),
-          })
-          const semantic = primaryRun.value
-          resolvedSemanticCfg = primaryRun.config
-          for (const failure of primaryRun.failures) semanticFailedApiKeys.add(failure.key)
-          semanticPrimarySucceeded = true
-          let semanticParsed = filterUiPreAppliedState(semantic.parsed, preAppliedState)
-          semanticParsed = gateSemanticOwnership(semanticParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-          semanticParsed = gatePokecenterInteraction(semanticParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-          // Semantic engine là nguồn chính; deterministic money/UI transaction
-          // chỉ được ưu tiên để tránh trừ/cộng đôi. KHÔNG dùng input gate hay
-          // validator legacy để phủ quyết event đã được đọc từ canon.
-          semanticParsed = filterSupplementalDuplicates(semanticParsed, stateParsed, { consumeExactMoney: true, moneyText: displayText })
-          stateParsed = mergeStateManifests(stateParsed, semanticParsed)
-
-          // Dot135: auditor vẫn ưu tiên slot phụ, nhưng slot phụ chết/CORS thì
-          // tự rơi qua endpoint còn sống (cuối cùng là API chính). Một API phụ
-          // lỗi không còn biến toàn bộ lượt 中文 thành "không cập nhật biến".
-          const shouldImmediateAudit = !semantic.malformed
-          if (shouldImmediateAudit) {
-            try {
-              const auditorPool = uniqueApiConfigs([
-                stateApiConfig2 ? { ...apiConfig, ...stateApiConfig2 } : null,
-                stateApiConfig ? { ...apiConfig, ...stateApiConfig } : null,
-                outcomeApiConfig?.escaped ? { ...apiConfig, ...outcomeApiConfig.escaped } : null,
-                outcomeApiConfig?.lose ? { ...apiConfig, ...outcomeApiConfig.lose } : null,
-                resolvedSemanticCfg,
-                apiConfig,
-              ])
-              const auditorRun = await runWithApiFailover(auditorPool, (cfg) => boundedSemanticExtraction(cfg, {
-                storyText: displayText,
-                userText: stateUserText,
-                stateSnapshot: buildStateScanSnapshot(null, Number(playerProfile?.money) || 0),
-                appliedState: mergeStateManifests(preAppliedState ?? {}, stateParsed),
-                mode: normalizeGameMode(storyTone),
-                scanMode: 'auditor',
-              }), { skipKeys: semanticFailedApiKeys })
-              for (const failure of auditorRun.failures) semanticFailedApiKeys.add(failure.key)
-              const auditor = auditorRun.value
-              let auditorParsed = filterUiPreAppliedState(auditor.parsed, preAppliedState)
-              auditorParsed = gateSemanticOwnership(auditorParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-              auditorParsed = gatePokecenterInteraction(auditorParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-              auditorParsed = filterSupplementalDuplicates(auditorParsed, stateParsed, { consumeExactMoney: true, moneyText: displayText })
-              stateParsed = mergeStateManifests(stateParsed, auditorParsed)
-              immediateAuditorAudit = {
-                proposed: auditor.proposedCount,
-                accepted: countParsedStateOperations(auditorParsed),
-                semanticRejected: auditor.rejectedCount,
-                malformed: Boolean(auditor.malformed),
-                salvaged: Boolean(auditor.salvaged),
-                repaired: Boolean(auditor.repaired),
-                failoverAttempts: auditorRun.failures.length,
-              }
-            } catch (auditorError) {
-              immediateAuditorAudit = { proposed: 0, accepted: 0, error: auditorError.message }
-            }
+      const extract = createSemanticSession()
+      const focused = []
+      const primarySemanticAudit = { focused, receiptId: gameplayReceipt?.receiptId }
+      let semanticPrimarySucceeded = false
+      const runScan = focus => runWithApiFailover(semanticPrimaryPool, cfg => extract(cfg, {
+        storyText: displayText, userText: stateUserText, focus,
+        stateSnapshot: buildStateScanSnapshot(focus, Number(playerProfile?.money) || 0, displayText),
+        appliedState: mergeStateManifests(preAppliedState ?? {}, stateParsed),
+        mode: normalizeGameMode(storyTone), scanMode: focus ? 'auditor' : 'extractor',
+      }), { acceptValue: result => !result.malformed })
+      const acceptScan = parsed => {
+        let extra = filterGameplayEchoes(parsed, preAppliedState)
+        const options = { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' }
+        extra = gateSemanticOwnership(extra, displayText, options)
+        extra = gatePokecenterInteraction(extra, displayText, options)
+        extra = filterSupplementalDuplicates(extra, stateParsed, { consumeExactMoney: true, moneyText: displayText })
+        stateParsed = mergeStateManifests(stateParsed, extra)
+        return countParsedStateOperations(extra)
+      }
+      if (!shouldExtract) {
+        Object.assign(primarySemanticAudit, { skipped: true, reason: 'authoritative-gameplay-receipt' })
+      } else if (semanticPrimaryPool.length) {
+        let result = null
+        // Invalid receipts can only trigger a local department review. They
+        // never authorize a second debit, reversal, or acquisition.
+        if (gameplayInspection.ok) {
+          try {
+            const run = await runScan(null)
+            result = run.value
+            const accepted = acceptScan(result.parsed)
+            semanticPrimarySucceeded = true
+            Object.assign(primarySemanticAudit, {
+              responseStatus: result.status, proposed: result.proposedCount, accepted,
+              rejected: result.rejectedCount, malformed: result.malformed, salvaged: result.salvaged,
+              repaired: !!result.repaired, explicitNoChange: !!result.explicitNoChange,
+              repairAttempted: !!result.repairAttempted, failoverAttempts: run.failures.length,
+              usedMainFallback: apiConfigKey(run.config) === apiConfigKey(apiConfig) && run.failures.length > 0,
+              events: result.acceptedEvents.slice(0, 40).map(event => ({
+                kind: event.kind, target: event.target ?? event.name ?? event.species ?? null,
+                amount: event.amount ?? event.quantity ?? event.value ?? null,
+                confidence: event.confidence, evidence: String(event.evidence ?? '').slice(0, 220),
+              })),
+            })
+          } catch (error) {
+            primarySemanticAudit.error = error.message
           }
-
-          // Audit only domains with evidence in the final narrative.
-          const focusSpecs = buildStateScanPlan({
-            storyText: displayText,
-            explicitOperationCount: Math.max(countParsedStateOperations(stateParsed), semantic.proposedCount),
-            broadPasses: 1,
-          }).filter((spec) => spec.focus)
-          const focusedAudit = []
-          if (focusSpecs.length) {
-            const baseFocusPool = uniqueApiConfigs([
-              stateApiConfig ? { ...apiConfig, ...stateApiConfig } : null,
-              stateApiConfig2 ? { ...apiConfig, ...stateApiConfig2 } : null,
-              outcomeApiConfig?.escaped ? { ...apiConfig, ...outcomeApiConfig.escaped } : null,
-              outcomeApiConfig?.lose ? { ...apiConfig, ...outcomeApiConfig.lose } : null,
-              resolvedSemanticCfg,
-              apiConfig,
-            ])
-            const focusedResults = await Promise.all(focusSpecs.map(async (spec, index) => {
-              const usable = baseFocusPool.filter((cfg) => !semanticFailedApiKeys.has(apiConfigKey(cfg)))
-              const pool = usable.length ? usable : [resolvedSemanticCfg]
-              const at = index % pool.length
-              const rotated = [...pool.slice(at), ...pool.slice(0, at)]
-              try {
-                const focusRun = await runWithApiFailover(rotated, (cfg) => boundedSemanticExtraction(cfg, {
-                  storyText: displayText,
-                  userText: stateUserText,
-                  stateSnapshot: buildStateScanSnapshot(spec.focus, Number(playerProfile?.money) || 0),
-                  appliedState: mergeStateManifests(preAppliedState ?? {}, stateParsed),
-                  mode: normalizeGameMode(storyTone),
-                  scanMode: 'auditor',
-                  focus: spec.focus,
-                }), { skipKeys: semanticFailedApiKeys })
-                for (const failure of focusRun.failures) semanticFailedApiKeys.add(failure.key)
-                return { spec, result: focusRun.value, failoverAttempts: focusRun.failures.length }
-              } catch (error) {
-                return { spec, error }
-              }
-            }))
-            for (const row of focusedResults) {
-              if (row.error) {
-                focusedAudit.push({ focus: row.spec.focus?.label, proposed: 0, accepted: 0, error: row.error.message })
-                continue
-              }
-              let focusParsed = filterUiPreAppliedState(row.result.parsed, preAppliedState)
-              focusParsed = gateSemanticOwnership(focusParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-              focusParsed = gatePokecenterInteraction(focusParsed, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-              focusParsed = filterSupplementalDuplicates(focusParsed, stateParsed, { consumeExactMoney: true, moneyText: displayText })
-              const accepted = countParsedStateOperations(focusParsed)
-              stateParsed = mergeStateManifests(stateParsed, focusParsed)
-              focusedAudit.push({
-                id: row.spec.focus.id, focus: row.spec.focus.label,
-                proposed: row.result.proposedCount,
-                accepted,
-                semanticRejected: row.result.rejectedCount,
-                malformed: Boolean(row.result.malformed),
-                salvaged: Boolean(row.result.salvaged),
-                repaired: Boolean(row.result.repaired),
-                failoverAttempts: row.failoverAttempts ?? 0,
-              })
-            }
-          }
-
-          primarySemanticAudit = {
-            responseStatus: semantic.status,
-            proposed: semantic.proposedCount,
-            accepted: semantic.acceptedCount,
-            rejected: semantic.rejectedCount,
-            malformed: semantic.malformed,
-            salvaged: semantic.salvaged,
-            repaired: Boolean(semantic.repaired),
-            explicitNoChange: Boolean(semantic.explicitNoChange),
-            repairAttempted: Boolean(semantic.repairAttempted),
-            failoverAttempts: primaryRun.failures.length,
-            usedMainFallback: apiConfigKey(resolvedSemanticCfg) === apiConfigKey(apiConfig) && primaryRun.failures.length > 0,
-            auditor: immediateAuditorAudit,
-            focused: focusedAudit,
-            events: semantic.acceptedEvents.slice(0, 40).map((event) => ({
-              kind: event.kind,
-              target: event.target ?? event.name ?? event.species ?? null,
-              amount: event.amount ?? event.quantity ?? event.value ?? null,
-              confidence: event.confidence,
-              evidence: String(event.evidence ?? '').slice(0, 220),
-            })),
-          }
-        } catch (semanticError) {
-          console.warn('[semantic-state] mọi API semantic đều lỗi, dùng fallback legacy đã xác minh:', semanticError.message)
-          primarySemanticAudit = { proposed: 0, accepted: 0, rejected: 0, error: semanticError.message, fallbackLegacy: true }
+        }
+        const targets = auditTargets({
+          storyText: displayText, receipt: gameplayReceipt, anomalies: gameplayInspection.anomalies,
+          result: { ...result, parsed: stateParsed },
+          covered: semanticResultCoversStoryCues(result, displayText, preAppliedState),
+        })
+        primarySemanticAudit.needsAudit = targets.length > 0
+        for (const focus of targets) {
+          const row = { id: focus.id, focus: focus.label }
+          focused.push(row)
+          try {
+            const run = await runScan(focus)
+            const review = run.value
+            row.proposed = review.proposedCount
+            row.semanticRejected = review.rejectedCount
+            row.accepted = gameplayInspection.ok ? acceptScan(review.parsed) : 0
+            row.failoverAttempts = run.failures.length
+          } catch (error) { row.error = error.message }
         }
       }
-      if (!semanticPrimarySucceeded) {
-        let legacyFallback = filterUiPreAppliedState(finalEvidenceCheck.parsed, preAppliedState)
-        legacyFallback = filterSupplementalDuplicates(legacyFallback, stateParsed, { consumeExactMoney: true })
-        stateParsed = mergeStateManifests(stateParsed, legacyFallback)
+      if (shouldExtract && !semanticPrimarySucceeded && gameplayInspection.ok) {
+        primarySemanticAudit.fallbackLegacy = true
+        acceptScan(finalEvidenceCheck.parsed)
       }
+      if (!gameplayInspection.ok || !shouldExtract) stateParsed = parseStoryStateTags('')
 
       validShops = (stateParsed.shops ?? []).filter((shop) => {
         if (shop.semantic) return true
@@ -3241,7 +3127,7 @@ export default function RoleplayChat() {
       stateParsed = { ...stateParsed, shops: validShops }
       // Dot151: training is deterministic from completed CANON prose, not a
       // speculative semantic guess or a free reward for the whole team.
-      stateParsed = reconcileTrainingManifest(stateParsed, displayText, [latestPlayerMonRef.current, ...(latestPartyRef.current ?? []), ...(latestPcBoxRef.current ?? [])])
+      if (shouldExtract && gameplayInspection.ok) stateParsed = reconcileTrainingManifest(stateParsed, displayText, [latestPlayerMonRef.current, ...(latestPartyRef.current ?? []), ...(latestPcBoxRef.current ?? [])])
       applyStoryState(stateParsed, {
         playerProfile, setPlayerProfile,
         relationships, setRelationships,
@@ -3291,6 +3177,8 @@ export default function RoleplayChat() {
           engine: 'semantic-events',
           canon: 'displayText',
           semantic: primarySemanticAudit,
+          gameplayReceipt,
+          gameplayAnomalies: gameplayInspection.anomalies,
           deterministicMoney: {
             detected: moneyReconcile.transactions.length,
             added: moneyReconcile.inferredAdded.length,
@@ -3306,7 +3194,7 @@ export default function RoleplayChat() {
             rejected: rejectedShops.length + Math.max(0, countParsedStateOperations(stateParsed) - countParsedStateOperations(committedMainManifest)),
             legacyRejected: semanticPrimarySucceeded ? 0 : finalEvidenceCheck.rejected.length,
             legacyIgnored: semanticPrimarySucceeded ? finalEvidenceCheck.rejected.length : 0,
-            legacyFallbackUsed: !semanticPrimarySucceeded,
+            legacyFallbackUsed: Boolean(primarySemanticAudit.fallbackLegacy),
           },
           passes: [],
         },
@@ -3396,189 +3284,6 @@ export default function RoleplayChat() {
         })
       }
 
-      // SEMANTIC RECOVERY nền: luôn giữ API chính ở cuối pool làm phao cứu
-      // sinh. Slot State/Auditor vẫn được ưu tiên trước; nếu proxy phụ CORS,
-      // pass đó tự chuyển sang endpoint còn sống thay vì chỉ ghi lỗi rồi bỏ state.
-      const stateCfgs = semanticStateApiPool()
-      if (stateCfgs.some((cfg) => cfg?.baseUrl && cfg?.model)) {
-        // Retry incomplete work only.
-        const scanPlan = primarySemanticAudit?.error ? [] : pendingStateScans(buildStateScanPlan({
-          storyText: displayText,
-          broadPasses: 2,
-        }), primarySemanticAudit)
-        stateScanLocksRef.current.add(turnMessageId)
-        stateSyncingRef.current = true
-        setStateSyncing(true)
-        setSyncFailure(null)
-        try { sessionStorage.setItem(syncMarkerKey, JSON.stringify({ messageId: turnMessageId, interrupted: true })) } catch { /* ignore */ }
-        // Unlike Dot148's fire-and-forget idle task, completion is a turn
-        // barrier: callAI cannot release loading until every shard finishes.
-        await new Promise((resolveStateSync) => {
-          scheduleIdleStateTask(async () => {
-          let scanLedger = turnAppliedManifest
-          const failedPasses = primarySemanticAudit?.error ? [primarySemanticAudit.error] : []
-          try {
-            for (let scanIndex = 0; scanIndex < scanPlan.length; scanIndex += 1) {
-              const passSpec = scanPlan[scanIndex]
-              const usableStateCfgs = stateCfgs.filter((cfg) => !semanticFailedApiKeys.has(apiConfigKey(cfg)))
-              const passPool = usableStateCfgs.length ? usableStateCfgs : stateCfgs
-              if (!passPool.length) continue
-              const at = scanIndex % passPool.length
-              const rotatedPool = [...passPool.slice(at), ...passPool.slice(0, at)]
-              let scanResult = null
-              let parsedExtra = null
-              let passAuditBase = null
-              try {
-                const scanRun = await runWithApiFailover(rotatedPool, (cfg) => boundedSemanticExtraction(cfg, {
-                  storyText: displayText,
-                  userText: stateUserText,
-                  appliedState: scanLedger,
-                  stateSnapshot: buildStateScanSnapshot(
-                    passSpec.focus,
-                    (Number(playerProfile?.money) || 0) + (Number(scanLedger?.money) || 0),
-                  ),
-                  mode: normalizeGameMode(storyTone),
-                  scanMode: passSpec.role,
-                  focus: passSpec.focus,
-                }), {
-                  skipKeys: semanticFailedApiKeys,
-                  // Nếu canon vừa nhận Pokémon mà ledger pass hiện tại chưa có,
-                  // HTTP 200 + event khác/empty vẫn phải nhường endpoint kế tiếp.
-                  acceptValue: (result) => semanticResultCoversStoryCues(result, displayText, scanLedger),
-                })
-                for (const failure of scanRun.failures) semanticFailedApiKeys.add(failure.key)
-                scanResult = scanRun.value
-                parsedExtra = filterUiPreAppliedState(scanResult.parsed, preAppliedState)
-                parsedExtra = gateSemanticOwnership(parsedExtra, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-                parsedExtra = gatePokecenterInteraction(parsedExtra, displayText, { reroll: Boolean(runOptions?.reroll), priorText: rerollPriorContext, playerName: playerName || playerProfile?.name || '' })
-                parsedExtra = filterSupplementalDuplicates({ ...parsedExtra, training: 0, trainingEvents: [] }, scanLedger, { consumeExactMoney: true, moneyText: displayText })
-                passAuditBase = {
-                  pass: scanIndex + 1,
-                  role: passSpec.role,
-                  focus: passSpec.focus?.label ?? null,
-                  engine: 'semantic-events',
-                  malformed: Boolean(scanResult?.malformed),
-                  salvaged: Boolean(scanResult?.salvaged),
-                  repaired: Boolean(scanResult?.repaired),
-                  explicitNoChange: Boolean(scanResult?.explicitNoChange),
-                  repairAttempted: Boolean(scanResult?.repairAttempted),
-                  proposed: scanResult?.proposedCount ?? 0,
-                  semanticRejected: scanResult?.rejectedCount ?? 0,
-                  failoverAttempts: scanRun.failures.length,
-                }
-                if (!countParsedStateOperations(parsedExtra)) {
-                  setMessages((msgs) => msgs.map((message) => message.id === turnMessageId ? {
-                    ...message,
-                    meta: {
-                      ...(message.meta ?? {}),
-                      stateAudit: {
-                        ...(message.meta?.stateAudit ?? turnMeta.stateAudit),
-                        passes: [...(message.meta?.stateAudit?.passes ?? []), {
-                          ...passAuditBase,
-                          accepted: 0,
-                          rejected: scanResult?.rejectedCount ?? 0,
-                        }],
-                      },
-                    },
-                  } : message))
-                  continue
-                }
-              } catch (scanError) {
-                console.warn(`[semantic-state-${scanIndex + 1}] bỏ qua:`, scanError.message)
-                failedPasses.push(`Pass ${scanIndex + 1}: ${scanError.message}`)
-                setMessages((msgs) => msgs.map((message) => message.id === turnMessageId ? {
-                  ...message,
-                  meta: {
-                    ...(message.meta ?? {}),
-                    stateAudit: {
-                      ...(message.meta?.stateAudit ?? turnMeta.stateAudit),
-                      passes: [...(message.meta?.stateAudit?.passes ?? []), {
-                        pass: scanIndex + 1,
-                        role: passSpec.role,
-                        focus: passSpec.focus?.label ?? null,
-                        engine: 'semantic-events',
-                        proposed: 0,
-                        accepted: 0,
-                        rejected: 0,
-                        error: scanError.message,
-                      }],
-                    },
-                  },
-                } : message))
-                continue
-              }
-              const sourceMessage = latestMessagesRef.current.find((message) => message.id === turnMessageId)
-              // Người chơi có thể reroll/xoá/sửa tin trong lúc engine nền chạy.
-              if (!sourceMessage || sourceMessage.content !== displayText) {
-                console.warn('[semantic-state] bỏ kết quả vì tin nguồn đã bị xoá hoặc sửa')
-                return
-              }
-              const extra = parsedExtra
-              const extraApplyReport = applyParsedState(extra, turnNow, displayText, turnMessageId)
-              const extraLedger = ledgerManifestFromApplyReport(extra, extraApplyReport)
-              if (extra.money || extra.rel.length || extra.body.length) {
-                applyStoryState(extra, { setPlayerProfile, setRelationships, setBodyStatus })
-              }
-              const extraMovedTo = resolveMoveLocation(extra, latestPlayerLocationRef.current)
-              if (extraMovedTo) {
-                latestPlayerLocationRef.current = extraMovedTo
-                setPlayerLocation(extraMovedTo)
-              }
-              const extraLines = describeParsedChanges(extra, extraMovedTo, `(Semantic audit ${scanIndex + 1}${passSpec.focus ? ` · ${passSpec.focus.label}` : ''})`, extraApplyReport)
-              scanLedger = mergeStateManifests(scanLedger, extraLedger)
-              if (extraLines.length || extra.shops?.length || extra.pokecenter || countParsedStateOperations(extra) > 0) {
-                setMessages((msgs) => {
-                  const at = msgs.findIndex((m2) => m2.id === turnMessageId)
-                  if (at < 0) return msgs
-                  const current = msgs[at]
-                  const shop = extra.shops?.[0]
-                  const updated = {
-                    ...current,
-                    ...(shop ? { shop, shopName: shop.name, shopValidated: true } : {}),
-                    ...(extra.pokecenter ? { pokecenter: extra.pokecenter.name } : {}),
-                    meta: {
-                      ...(current.meta ?? {}),
-                      changes: [...(current.meta?.changes ?? []), ...extraLines],
-                      appliedState: mergeStateManifests(current.meta?.appliedState ?? turnAppliedManifest, extraLedger),
-                      stateAudit: {
-                        ...(current.meta?.stateAudit ?? turnMeta.stateAudit),
-                        passes: [...(current.meta?.stateAudit?.passes ?? []), {
-                          ...passAuditBase,
-                          accepted: countParsedStateOperations(extraLedger),
-                          rejected: (scanResult?.rejectedCount ?? 0)
-                            + Math.max(0, countParsedStateOperations(extra) - countParsedStateOperations(extraLedger)),
-                        }],
-                      },
-                    },
-                  }
-                  return msgs.map((m2, index) => (index === at ? updated : m2))
-                })
-              }
-            }
-            if (failedPasses.length) {
-              const pending = { messageId: turnMessageId, message: failedPasses.join('; ') }
-              setSyncFailure(pending)
-              try { sessionStorage.setItem(syncMarkerKey, JSON.stringify(pending)) } catch { /* ignore */ }
-            } else {
-              try { sessionStorage.removeItem(syncMarkerKey) } catch { /* ignore */ }
-            }
-          } catch (unexpectedScanError) {
-            console.warn('[semantic-state] unexpected audit error:', unexpectedScanError)
-            const pending = { messageId: turnMessageId, message: String(unexpectedScanError?.message || unexpectedScanError) }
-            setSyncFailure(pending)
-            try { sessionStorage.setItem(syncMarkerKey, JSON.stringify(pending)) } catch { /* ignore */ }
-          } finally {
-            stateScanLocksRef.current.delete(turnMessageId)
-            // React must have a chance to commit context functional setters
-            // (which persist via localStorage) before the next turn can read.
-            await new Promise((flush) => setTimeout(flush, 0))
-            stateSyncingRef.current = false
-            setStateSyncing(false)
-            resolveStateSync()
-          }
-        })
-        })
-      }
       // Tóm tắt cốt truyện (đợt 30): tự cập nhật nền khi đủ tin mới.
       maybeUpdateSummary(apiConfig, [...nextMessages, { role: 'assistant', content: displayText }]).catch(
         (sumErr) => console.warn('[summary] cập nhật tóm tắt lỗi (bỏ qua):', sumErr.message),
@@ -3620,8 +3325,11 @@ export default function RoleplayChat() {
       .find((message) => message.role === 'user' && !message.hidden)?.content ?? ''
     // Tin mới có ledger chính xác. Tin cũ lấy tag từ văn gốc làm mốc bảo thủ.
     const rawBaseline = compactStateManifest(parseStoryStateTags(source.meta?.raw ?? ''))
-    let applied = source.meta?.appliedState ?? rawBaseline
-    const needsPokemonRepair = repairEmptyRoster
+    const receipt = source.meta?.stateAudit?.gameplayReceipt ?? latestMessagesRef.current[messageIndex - 1]?.gameplayReceipt
+    if (!inspectGameplayReceipt(receipt).ok) throw new Error('收据异常，已停止自动改动该回合。')
+    const preApplied = receipt ? gameplayManifestFromReceipt(receipt) : source.meta?.preAppliedState
+    let applied = source.meta?.appliedState ?? preApplied ?? rawBaseline
+    const needsPokemonRepair = !receipt && repairEmptyRoster
       && !latestPlayerMonRef.current
       && !(latestPartyRef.current ?? []).length
       && !(latestPcBoxRef.current ?? []).length
@@ -3649,7 +3357,7 @@ export default function RoleplayChat() {
       // Đợt 118: “Quét lại biến thật” sửa được cả ledger MONEY đời cũ đã
       // commit sai. Ví dụ canon trừ 600 nhưng bản cũ ghi -98.800: hoàn lại
       // đúng phần chênh +98.200 rồi thay ledger bằng transaction canon -600.
-      const historicalMoneyRepair = reconcileAppliedMoneyLedger(applied, storyText)
+      const historicalMoneyRepair = preApplied?.moneyEntries?.length ? { changed: false } : reconcileAppliedMoneyLedger(applied, storyText)
       if (historicalMoneyRepair.changed) {
         if (historicalMoneyRepair.correction) {
           setPlayerProfile((cur) => ({
@@ -3680,11 +3388,9 @@ export default function RoleplayChat() {
       const boundedSemanticExtraction = createSemanticSession()
       const rerollAuditPasses = []
       let messagePatch = {}
-      const rerollPlan = buildStateScanPlan({
-        storyText,
-        explicitOperationCount: countParsedStateOperations(applied),
-        broadPasses: cfgs.length > 1 ? 2 : 1,
-      })
+      // A user-requested rescan is one explicit extraction against the
+      // committed manifest. Never cascade to a second full-save audit.
+      const rerollPlan = [{ role: 'extractor', focus: null }]
       for (let scanIndex = 0; scanIndex < rerollPlan.length; scanIndex += 1) {
         const passSpec = rerollPlan[scanIndex]
         if (!cfgs.length) continue
@@ -3698,7 +3404,7 @@ export default function RoleplayChat() {
             storyText,
             userText,
             appliedState: applied,
-            stateSnapshot: buildStateScanSnapshot(passSpec.focus, Number(playerProfile?.money) || 0),
+            stateSnapshot: buildStateScanSnapshot(passSpec.focus, Number(playerProfile?.money) || 0, storyText),
             mode: normalizeGameMode(storyTone),
             scanMode: passSpec.role,
             focus: passSpec.focus,
@@ -3709,13 +3415,13 @@ export default function RoleplayChat() {
           })
           scanFailoverAttempts = scanRun.failures.length
           scanResult = scanRun.value
-          parsed = filterUiPreAppliedState(scanResult.parsed, source.meta?.preAppliedState)
+          parsed = filterGameplayEchoes(scanResult.parsed, preApplied)
           parsed = gateSemanticOwnership(parsed, storyText, { playerName: playerName || playerProfile?.name || '' })
           parsed = gatePokecenterInteraction(parsed, storyText)
           // Dot151: rescan must not award training for a second time. For an
           // older save without a training ledger, reconstruct the same
           // deterministic progress once from the original canon text.
-          parsed = (applied?.trainingEvents?.length || applied?.training)
+          parsed = (receipt || applied?.trainingEvents?.length || applied?.training)
             ? { ...parsed, training: 0, trainingEvents: [] }
             : reconcileTrainingManifest(parsed, storyText, [latestPlayerMonRef.current, ...(latestPartyRef.current ?? []), ...(latestPcBoxRef.current ?? [])])
           parsed = filterSupplementalDuplicates(parsed, applied, { consumeExactMoney: true, moneyText: storyText })
@@ -4264,34 +3970,46 @@ export default function RoleplayChat() {
   // Kết thúc phiên mua sắm (mua xong hoặc rời không mua) — cùng pattern với
   // handleBattleEnd: khoá shop (shopUsed) + thêm note kết quả trong CÙNG 1
   // mảng messages, rồi gọi AI kể tiếp dựa trên kết quả.
+  // Capture the optimistic position NOW, not after the click or the API call.
+  function gameplayAction(index, kind) {
+    try {
+      const source = gameplaySource(messages[index], index)
+      const position = gameplayProgress(source, kind).committedEvents.length
+      return ({ events, changes = {}, close = false }) => {
+        try {
+          const receipt = commitGameplay({ source, kind, position, events, changes, close })
+          if (!receipt) return null
+          const setters = { playerProfile: setPlayerProfile, party: setParty, pcBox: setPcBox, inventory: setInventory, playerMon: setPlayerMon }
+          for (const [key, value] of Object.entries(changes)) setters[key](value)
+          return receipt
+        } catch (error) {
+          setError('结算未完成，请检查存档空间。' + error.message)
+          return null
+        }
+      }
+    } catch (error) {
+      return () => { setError(error.message); return null }
+    }
+  }
+
   async function handleShopFinish(bought, total) {
     // Đợt 64: chặn khi lượt truyện đang chạy — trước đây kết thúc mua sắm
     // giữa lúc AI đang viết sẽ chạy 2 callAI song song, tranh nhau ghi
     // messages (lượt sau đè lượt trước).
     if (loading || stateSyncingRef.current || syncFailure) return
     const idx = shopMsgIndex
+    if (idx === null || messages[idx]?.shopUsed) return
+    let purchase
+    try { purchase = purchaseChanges(bought, total, playerProfile, latestInventoryRef.current ?? []) }
+    catch (error) { setError(error.message); return }
+    const receipt = gameplayAction(idx, 'shop')({ ...purchase, close: true })
+    if (!receipt) return
     setShopMsgIndex(null)
-    if (idx === null) return
     const shopName = messages[idx]?.shopName ?? 'cửa hàng'
 
     let noteContent
     if (bought.length > 0) {
-      // Trừ tiền + cộng túi đồ (merge theo id).
-      // Functional update (đợt 45): tránh closure cũ đè mất thay đổi tiền
-      // từ luồng khác (VD API cập nhật biến chạy nền). newMoney chỉ dùng
-      // cho câu chữ trong note nên đọc từ closure là đủ chính xác.
-      const newMoney = Math.max(0, Number(playerProfile.money) - total)
-      setPlayerProfile((cur) => ({ ...cur, money: Math.max(0, Number(cur.money) - total) }))
-      setInventory((cur) => {
-        const inv = [...(cur ?? [])]
-        for (const b of bought) {
-          const i = inv.findIndex((x) => x.id === b.id)
-          const { price: _price, gift: _gift, qty, ...itemData } = b
-          if (i >= 0) inv[i] = { ...inv[i], ...itemData, qty: (inv[i].qty ?? 0) + qty }
-          else inv.push({ ...itemData, qty })
-        }
-        return inv
-      })
+      const newMoney = purchase.changes.playerProfile.money
       const list = bought.map((b) => `${b.name} x${b.qty}`).join(', ')
       const freebies = bought.filter((b) => b.price === 0).map((b) => b.name)
       noteContent = `[Hệ thống — viết tiếp CHÍNH VĂN] Tại ${shopName}, người chơi đã chọn mua: ${list}. Tổng thanh toán ₽${total.toLocaleString('vi-VN')}, tiền còn lại ₽${newMoney.toLocaleString('vi-VN')}.${freebies.length ? ` Chủ quán tặng kèm: ${freebies.join(', ')}.` : ''} Hãy kể lại cảnh MUA HÀNG bằng văn xuôi tự nhiên: nhân vật nói muốn mua gì, tương tác với người bán, trả tiền (nêu rõ nếu có giảm giá/tặng kèm), rồi tiếp diễn câu chuyện. KHÔNG liệt kê kiểu hoá đơn. MONEY và ITEM của giao dịch này đã được app cập nhật trực tiếp; KHÔNG khai lại các tag đó.`
@@ -4305,33 +4023,20 @@ export default function RoleplayChat() {
       hidden: true,
       resultLabel: bought.length > 0 ? `Đã mua sắm tại ${shopName}` : `Rời ${shopName}`,
       content: noteContent,
-      ...(bought.length > 0 ? {
-        // Transaction đã ghi save ở trên. Ledger này theo sang lượt kể để cả
-        // model chính lẫn API quét biến biết không được áp lại MONEY/ITEM.
-        preAppliedState: compactStateManifest({
-          money: -total,
-          moneyEntries: total ? [-total] : [],
-          items: bought.map((item) => ({ name: item.name, qty: item.qty })),
-        }),
-      } : {}),
+      gameplayReceipt: receipt,
+      preAppliedState: compactStateManifest(gameplayManifestFromReceipt(receipt)),
     }
-    const baseMessages = messages.map((mm, i) => (i === idx ? { ...mm, shopUsed: true } : mm))
+    const markUsed = list => list.map((mm, i) => i === idx ? { ...mm, shopUsed: true } : mm)
+    const baseMessages = markUsed(messages)
+    setLoading(true)
+    setMessages(cur => [...markUsed(cur), note])
     // Mua sắm đã đổi tiền/túi trước khi AI kể tiếp. Chờ updater persist rồi
     // chụp checkpoint ở đúng trạng thái SAU giao dịch, TRƯỚC các tag mới.
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
-      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id)
+      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id, note)
       await saveBranchStateCheckpoint(trainerId, note.id)
     } catch (checkpointError) { setError(checkpointError.message) }
-    // Functional update (đợt 64): STATE phải dựng từ bản MỚI NHẤT, tránh
-    // closure cũ xoá mất cập nhật chạy nền (meta biến của API phụ...).
-    // LƯU Ý: React chạy hàm cập nhật ở pha render, KHÔNG đồng bộ tại đây —
-    // nên không được lấy kết quả từ trong đó ra để dùng ngay. Payload gửi
-    // AI dựng riêng từ closure là đủ đúng (meta không đi vào prompt).
-    setMessages((cur) => [
-      ...cur.map((mm, i) => (i === idx ? { ...mm, shopUsed: true } : mm)),
-      note,
-    ])
     const nextMessages = [...baseMessages, note]
     await callAI(nextMessages)
   }
@@ -4340,6 +4045,11 @@ export default function RoleplayChat() {
   async function handlePokecenterFinish(what) {
     if (loading || stateSyncingRef.current || syncFailure) return
     const idx = pokecenterMsg?.index ?? null
+    if (idx === null) return
+    const receipt = gameplayAction(idx, 'pokecenter')({
+      events: [{ type: 'pc_organize', action: what, target: 'party' }], close: true,
+    })
+    if (!receipt) return
     setPokecenterMsg(null)
     const note = {
       id: makeMessageId('system-user'),
@@ -4351,16 +4061,19 @@ export default function RoleplayChat() {
           ? '[Hệ thống — viết tiếp CHÍNH VĂN] Người chơi đã đưa Pokémon cho y tá Joy chữa trị; máy hồi phục chạy xong, TOÀN ĐỘI đã khoẻ mạnh hoàn toàn. Hãy kể lại khoảnh khắc nhận Pokémon về (phản ứng của chúng khi khoẻ lại, lời chào của y tá) rồi để nhân vật RỜI KHỎI trung tâm và tiếp diễn câu chuyện.'
           : '[Hệ thống — viết tiếp CHÍNH VĂN] Người chơi vừa dùng máy PC ở Trung tâm Pokémon để sắp xếp lại đội hình. Hãy kể ngắn gọn cảnh đó rồi để nhân vật RỜI KHỎI trung tâm và tiếp diễn câu chuyện.',
     }
+    note.gameplayReceipt = receipt
+    note.preAppliedState = compactStateManifest(gameplayManifestFromReceipt(receipt))
     // Khoá nút của tin đó lại để không bấm đi bấm lại vô hạn.
     const markUsed = (arr) =>
       idx !== null ? arr.map((mm, i) => (i === idx ? { ...mm, pokecenter: undefined } : mm)) : arr
     const baseMessages = markUsed(messages)
+    setLoading(true)
+    setMessages(cur => [...markUsed(cur), note])
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
-      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id)
+      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id, note)
       await saveBranchStateCheckpoint(trainerId, note.id)
     } catch (checkpointError) { setError(checkpointError.message) }
-    setMessages((cur) => [...markUsed(cur), note])
     await callAI([...baseMessages, note])
   }
 
@@ -4369,7 +4082,10 @@ export default function RoleplayChat() {
       setError('Vẫn đang đồng bộ state; hãy đợi trước khi kết thúc battle.')
       return
     }
-    setBattleOpen(false)
+    const idx = activeBattleMsgIndex
+    if (idx === null || messages[idx]?.battleUsed) return
+    const changes = details?.team?.length ? { party: details.team } : {}
+    if (details?.lead) changes.playerMon = details.lead
     expNoteRef.current = null
     const doubleMode = details?.mode === 'double'
     const battleEnemies = details?.enemies?.length
@@ -4414,17 +4130,18 @@ export default function RoleplayChat() {
           }
           const result = applyExpGain(next, gain, movesDb)
           if (result.levelsGained > 0) {
-            levelUps.push({ name: result.mon.name, newLevel: result.newLevel, levels: result.levelsGained })
+            levelUps.push({ uid: result.mon.uid, name: result.mon.name, newLevel: result.newLevel, levels: result.levelsGained })
           }
           return result.mon
         })
-        setParty(updated)
+        changes.party = updated
         const lead = updated.find((mon) => keyOf(mon) === details?.leadUid)
           ?? updated.find((mon) => activeMon && isSameMon(mon, activeMon))
           ?? updated.find((mon) => mon.hp > 0)
-        if (lead) setPlayerMon(lead)
+        if (lead) changes.playerMon = lead
         expNoteRef.current = {
           gain, baseGain, multiplier: expMul, shared: shareExp,
+          recipients: roster.filter(mon => shareExp || participants.has(keyOf(mon))).map(mon => ({ uid: keyOf(mon), name: mon.name, nickname: mon.nickname })),
           enemyName: battleEnemies.map((mon) => mon.name).join(' + '),
           levelUps,
           doubleMode,
@@ -4438,9 +4155,19 @@ export default function RoleplayChat() {
     // bằng chứng trong chính văn mới được áp.
 
 
-    const idx = activeBattleMsgIndex
-    if (idx !== null) setActiveBattleMsgIndex(null)
-    const captures = battleEnemies.filter(mon => mon.captured).map(mon => mon.name + ' → ' + mon.captured).join(', ')
+    const info = expNoteRef.current
+    const events = [{ type: 'battle_result', outcome, mode: details?.mode ?? 'safari' }]
+    if (info) {
+      events.push({ type: 'pokemon_exp_awarded', amount: info.gain, participantUids: info.recipients.map(mon => mon.uid), recipients: info.recipients })
+      for (const level of info.levelUps) events.push({ type: 'pokemon_level_up', uid: level.uid, target: level.name, level: level.newLevel })
+    }
+    const gameplayReceipt = gameplayAction(idx, 'battle')({ events, changes, close: true })
+    if (!gameplayReceipt) return false
+    if (details?.mode === 'single') resetBattle()
+    setBattleOpen(false)
+    setActiveBattleMsgIndex(null)
+    const captures = gameplayReceipt.committedEvents.filter(e => e.type === 'pokemon_captured')
+      .map(e => e.species + ' → ' + e.destination).join(', ')
     const captureNote = captures ? ' Đã bắt: ' + captures + '. Game đã xử lý bóng và Pokémon, không cộng/trừ lại.' : ''
     const note = {
       id: makeMessageId('system-user'),
@@ -4473,6 +4200,8 @@ export default function RoleplayChat() {
         return `${base} ĐẶC BIỆT: ${levels} — hãy kể khoảnh khắc trưởng thành này tự nhiên trong chính văn.`
       })()} Hãy tiếp tục kể câu chuyện dựa trên kết quả thật này, không bịa lại diễn biến chi tiết của trận.`,
     }
+    note.gameplayReceipt = gameplayReceipt
+    note.preAppliedState = compactStateManifest(gameplayManifestFromReceipt(gameplayReceipt))
     const markUsed = (arr) => idx !== null
       ? arr.map((message, i) => i === idx ? {
           ...message, battleUsed: true, enemySnapshot: undefined, enemySnapshots: undefined,
@@ -4480,12 +4209,13 @@ export default function RoleplayChat() {
         } : message)
       : arr
     const baseMessages = markUsed(messages)
+    setLoading(true)
+    setMessages(cur => [...markUsed(cur), note])
     await new Promise((resolve) => setTimeout(resolve, 0))
     try {
-      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id)
+      await saveTurnCheckpoint(trainerId, baseMessages, note.content, note.id, note)
       await saveBranchStateCheckpoint(trainerId, note.id)
     } catch (checkpointError) { setError(checkpointError.message) }
-    setMessages((cur) => [...markUsed(cur), note])
     const nextMessages = [...baseMessages, note]
     const override = outcome === 'escaped' ? outcomeApiConfig.escaped : outcome === 'lose' ? outcomeApiConfig.lose : null
     await callAI(nextMessages, '', override)
@@ -4974,6 +4704,7 @@ ${m.content}`
 
         {turnInfoIndex !== null && messages[turnInfoIndex] && (
           <TurnInfoModal
+          uiLanguage={uiLanguage}
             message={messages[turnInfoIndex]}
             onClose={() => setTurnInfoIndex(null)}
             onRerollState={() => rerollStateForMessage(turnInfoIndex)}
@@ -5183,6 +4914,7 @@ ${m.content}`
 
       {pokecenterMsg !== null && (
         <PokecenterModal
+          onGameplay={gameplayAction(pokecenterMsg.index, 'pokecenter')}
           centerName={messages[pokecenterMsg.index]?.pokecenter}
           initialTab={pokecenterMsg.tab}
           onClose={() => setPokecenterMsg(null)}
@@ -5195,6 +4927,7 @@ ${m.content}`
         && enemyMon
         && isSafariArea(playerLocation) && (
         <SafariModal
+          onGameplay={gameplayAction(activeBattleMsgIndex, 'battle')}
           onClose={() => setBattleOpen(false)}
           onSafariEnd={handleBattleEnd}
         />
@@ -5202,17 +4935,18 @@ ${m.content}`
 
       {battleOpen && messages[activeBattleMsgIndex]?.battleMode === 'double' && (
         <DoubleBattleModal
+          onGameplay={gameplayAction(activeBattleMsgIndex, 'battle')}
           isWild={isWildDouble(messages[activeBattleMsgIndex])}
           initialEnemies={messages[activeBattleMsgIndex]?.enemySnapshots
             ?? [messages[activeBattleMsgIndex]?.enemySnapshot ?? enemyMon].filter(Boolean)}
           requestedLeads={messages[activeBattleMsgIndex]?.requestedLeads}
           initialBattleState={messages[activeBattleMsgIndex]?.doubleBattleRuntime ?? null}
           environment={envFromWeather(getWeather(storyDate, playerLocation).label)}
-          onSnapshot={(snapshots) => {
+          onSnapshot={(snapshots, runtime) => {
             const idx = activeBattleMsgIndex
             if (idx === null) return
             setMessages((msgs) => msgs.map((mm, i) => i === idx ? {
-              ...mm, enemySnapshots: snapshots, enemySnapshot: snapshots[0],
+              ...mm, enemySnapshots: snapshots, enemySnapshot: snapshots[0], doubleBattleRuntime: runtime,
             } : mm))
             if (snapshots[0]) setEnemyMon(snapshots[0])
           }}
@@ -5238,6 +4972,14 @@ ${m.content}`
         && messages[activeBattleMsgIndex]?.battleMode !== 'double'
         && !isSafariArea(playerLocation) && (
         <BattleModal
+          onGameplay={gameplayAction(activeBattleMsgIndex, 'battle')}
+          onSnapshot={(runtime) => {
+            const idx = activeBattleMsgIndex
+            setMessages(msgs => msgs.map((message, i) => i !== idx || message.battleUsed ? message : {
+              ...message, battleRuntime: runtime, enemySnapshot: runtime.enemy,
+              enemySnapshots: [runtime.enemy, ...runtime.enemyReserves].filter(Boolean),
+            }))
+          }}
           devUnlockGimmicks={adminMode}
           // Đợt 71: Pokémon của huấn luyện viên khác thì KHÔNG bắt được,
           // KHÔNG chạy trốn được, KHÔNG dụ đi theo được.

@@ -1,4 +1,5 @@
-import { doubleTurnActions, availableBall, enemyActive, resolveDoubleThrow, spendBall } from '../data/battleCapture.js'
+import { captureEvent, itemUseEvent } from '../services/gameplayLedger.js'
+import { doubleTurnActions, availableBall, enemyActive, resolveDoubleThrow } from '../data/battleCapture.js'
 import BattleFeed from './BattleFeed.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
@@ -205,8 +206,8 @@ function initialDoubleBattleLog(uiLanguage, names) {
   return `Đấu đôi 2v2 bắt đầu: ${joined || 'hai đối thủ'} xuất trận!`
 }
 
-export default function DoubleBattleModal({ isWild = false, initialEnemies, requestedLeads, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
-  const { playerMon, setPlayerMon, party, setParty, inventory, setInventory, movesDb, pokedexSpecies, markPokedexSeen, markPokedexCaught, setPcBox, playerTraits, trainerId, playerLocation, storyDate, uiLanguage, getMoveDisplayName } = useGame()
+export default function DoubleBattleModal({ onGameplay, isWild = false, initialEnemies, requestedLeads, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
+  const { playerMon, setPlayerMon, party, setParty, inventory, pcBox, movesDb, pokedexSpecies, markPokedexSeen, markPokedexCaught, playerTraits, trainerId, playerLocation, storyDate, uiLanguage, getMoveDisplayName } = useGame()
   const fallbackTeam = buildInitialTeam(party, playerMon)
   const restoredTeam = initialBattleState?.team?.length
     ? initialBattleState.team.map(cloneMon)
@@ -259,6 +260,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       ? initialBattleState.participantUids
       : activeIds.filter(Boolean),
   ))
+  const consumedItemsRef = useRef([...(initialBattleState?.consumedItems ?? [])])
   const resolvingRef = useRef(false)
   const continuingRef = useRef(false)
   const snapshotRef = useRef(onSnapshot)
@@ -279,7 +281,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
   // Callback cha thường được tạo inline. Giữ nó trong ref để việc lưu snapshot
   // chỉ chạy khi đối thủ thực sự đổi, tránh vòng lặp render vô hạn.
   useEffect(() => { snapshotRef.current = onSnapshot }, [onSnapshot])
-  useEffect(() => { snapshotRef.current?.(enemies) }, [enemies])
+  useEffect(() => { snapshotRef.current?.(enemies, buildBattleRuntime()) }, [enemies])
 
   // Nếu trận 2v2 được mở trước khi learnset tải xong, local state của modal
   // không tự nhận enemyMon đã sửa trong context. Sửa trực tiếp hai đối thủ,
@@ -446,14 +448,13 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
     setPanel('fight')
   }
 
-  function consumeItem(itemId) {
-    setInventory((cur) => (cur ?? []).map((item) => item.id === itemId && !item.infinite ? { ...item, qty: (item.qty ?? 1) - 1 } : item).filter((item) => item.infinite || (item.qty ?? 0) > 0))
-  }
-
   async function resolveRound() {
     if (!ready || busy || finished || resolvingRef.current) return
     resolvingRef.current = true
     let roundInventory = inventory
+    const events = []
+    const caughtThisRound = []
+    const toBox = []
     setBusy(true)
     const nextTeam = team.map(cloneMon)
     const nextEnemies = enemies.map(cloneMon)
@@ -691,16 +692,17 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
           })
           if (!result) continue
           roundInventory = result.inventory
-          setInventory(cur => spendBall(cur, action.item.id))
+          events.push(itemUseEvent(action.item))
           const name = nextEnemies[action.targetIndex].name
           roundLog.push(action.item.name + ' → ' + name + ' (' + result.chance + '%)')
           if (!result.caught) {
             roundLog.push(name + label('挣脱了！', ' broke free!', ' thoát khỏi bóng!'))
             continue
           }
-          if (result.destination === 'PC') setPcBox(cur => [...(cur ?? []), result.caught])
+          if (result.destination === 'PC') toBox.push(result.caught)
           else nextStages[monKey(result.caught)] = { ...STAGE_ZERO }
-          markPokedexCaught(result.caught, { source: 'double-wild-battle', location: playerLocation, date: storyDate })
+          events.push(captureEvent(result.caught, result.destination))
+          caughtThisRound.push(result.caught)
           roundLog.push(label('捕获成功！', 'Caught! ', 'Đã bắt! ') + name + ' → ' + result.destination)
           continue
         }
@@ -741,7 +743,9 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
             delete target.toxicCounter
             roundLog.push(`${target.name} đã khỏi trạng thái xấu.`)
           }
-          consumeItem(action.item.id)
+          events.push(itemUseEvent(action.item))
+          if (!action.item.infinite) roundInventory = roundInventory.flatMap(row => row.id !== action.item.id ? [row]
+            : Number(row.qty ?? 1) === 1 ? [] : [{ ...row, qty: row.qty - 1 }])
           continue
         }
         const movePermission = heldItemMoveAllowed(actor, action.move)
@@ -888,6 +892,20 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       }
     }
 
+    if (events.length) {
+      const changes = {
+        inventory: roundInventory,
+        party: nextTeam.map(mon => clearHeldItemVolatile(clearBattleVolatile(mon))),
+        ...(toBox.length ? { pcBox: [...(pcBox ?? []), ...toBox] } : {}),
+      }
+      if (!onGameplay({ events, changes })) {
+        resolvingRef.current = false
+        setBusy(false)
+        return
+      }
+      for (const e of events) if (e.type === 'item_delta') consumedItemsRef.current.push(e.itemId)
+      for (const mon of caughtThisRound) markPokedexCaught(mon, { source: 'double-wild-battle', location: playerLocation, date: storyDate })
+    }
     setTeam(nextTeam)
     setEnemies(nextEnemies)
     setActiveIds(nextIds)
@@ -911,6 +929,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       enemies: enemies.map((mon) => restoreTransientHeldItem(clearHeldItemVolatile(clearBattleVolatile(mon)))),
       team: team.map((mon) => restoreTransientHeldItem(clearHeldItemVolatile(clearBattleVolatile(mon)))),
       participantUids: [...participantsRef.current], leadUid: lead,
+      consumedItems: [...consumedItemsRef.current],
     })
   }
 
@@ -926,6 +945,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       weatherTurns,
       entryAbilitiesApplied: entryAbilitiesAppliedRef.current,
       participantUids: [...participantsRef.current],
+      consumedItems: [...consumedItemsRef.current],
     }
   }
 

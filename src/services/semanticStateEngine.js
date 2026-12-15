@@ -170,6 +170,10 @@ function signedQuantity(event) {
   const numeric = asNumber(explicit, NaN)
   const direction = String(event.operation ?? event.op ?? event.action ?? event.direction ?? '').toLowerCase()
   const evidence = String(event.evidence ?? event.note ?? '').normalize('NFKC').toLowerCase()
+  // A transfer verb alone says nothing about who received the item.
+  const toPlayer = /(?:送给|交给|递给|塞给|还给|赠给|给了)(?:了)?(?:你|我|玩家)|\b(?:gave|handed|gifted|returned)\s+(?:you|me)\b|\b(?:gave|handed|returned)\b.{1,44}\bto (?:you|me)\b|(?:đưa|trao|tặng)(?: cho)? (?:bạn|tôi)/iu.test(evidence)
+  const fromPlayer = /(?:你|我|玩家)(?:把|将|又|亲手|已经|刚刚)?[^，。；！？]{0,20}(?:送给|交给|递给|塞给|赠给|给了)|\b(?:you|i)\s+(?:gave|handed|gifted|returned)\b|(?:bạn|tôi) (?:đã )?(?:đưa|trao|tặng)/iu.test(evidence)
+  if (toPlayer !== fromPlayer) return (toPlayer ? 1 : -1) * (Math.abs(numeric) || 1)
   const negativeDirection = /remove|lose|lost|use|used|consume|consumed|give|gave|sell|sold|spend|discard|return|returned|pay/.test(direction)
     || /(?:使用|用掉|消耗|失去|丢弃|扔掉|归还|交给|送给|被拿走|被抢走|mất|dùng|sử dụng|tiêu hao|ném|trả lại|đưa cho|gave|used|discarded|lost|returned)/iu.test(evidence)
   const positiveDirection = /add|gain|gained|receive|received|obtain|obtained|acquire|acquired|buy|bought|find|found|reward|create|created|craft|crafted|forge|forged|make|made|own|owned|possess|possessed|carry|carried|have/.test(direction)
@@ -791,8 +795,8 @@ function focusKinds(focus) {
 
 export function semanticLedger(state, focus) {
   const domains = {
-    economy: 'money moneyEntries shops loots equipment items itemPatches pokecenter',
-    pokemon: 'pokemons pokemonRemovals levels evolutions friendships pokemonPatches hunger collectionAwards equipment',
+    economy: 'gameplay money moneyEntries shops loots equipment items itemPatches pokecenter',
+    pokemon: 'gameplay pokemons pokemonRemovals levels evolutions friendships pokemonPatches hunger collectionAwards equipment',
     world: 'rel body moves moveDirectives dateAdvance datePart training npcs reputations wanted',
     progress: 'facts badges quests legendaryAccess customEvents dynamicUpdates',
   }
@@ -886,7 +890,7 @@ async function extractOnce(config, {
     ? enrichNarrativePokemonAppearance(enrichCraftedPokemonAccessories(parsedResponse.events, storyText), storyText, stateSnapshot)
     : []
   const repairAttempted = !!parsedResponse.repaired
-  const converted = semanticEventsToParsed(enrichedEvents)
+  const converted = semanticEventsToParsed(kinds ? enrichedEvents.filter(event => kinds.includes(normalizeKind(event.kind))) : enrichedEvents)
   return {
     raw,
     ...parsedResponse,

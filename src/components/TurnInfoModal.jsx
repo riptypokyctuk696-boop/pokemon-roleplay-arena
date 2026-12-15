@@ -54,7 +54,54 @@ function ChangeCard({ line }) {
   )
 }
 
-export default function TurnInfoModal({ message, onClose, onRerollState, onSavePresetVariables }) {
+function GameplayLedger({ audit, language }) {
+  const receipt = audit?.gameplayReceipt
+  if (!receipt) return null
+  const t = (zh, en, vi) => language === 'zh' ? zh : language === 'en' ? en : vi
+  const rows = Array.isArray(receipt.committedEvents) ? receipt.committedEvents.filter(Boolean) : []
+  const issues = audit.gameplayAnomalies ?? []
+  const focused = audit.semantic?.focused ?? []
+  const status = issues.length ? t('收据异常', 'Receipt issue', 'Lỗi biên nhận')
+    : audit.semantic?.skipped ? t('已结算，跳过语义提取', 'Settled · extraction skipped', 'Đã áp · bỏ qua trích xuất')
+    : focused.length ? t('定向审核', 'Targeted review', 'Kiểm tra theo nhóm') + ' · ' + focused.map(row => row.id).join(', ')
+    : audit.semantic?.error ? t('提取失败', 'Extraction failed', 'Lỗi trích xuất')
+    : t('已检查新增剧情', 'Narrative checked', 'Đã kiểm tra chính văn')
+  const location = key => key === 'party' ? t('队伍','Party','Đội') : 'PC'
+  const signed = n => (n > 0 ? '+' : '') + n
+  function label(e) {
+    switch (e.type) {
+      case 'item_delta': return e.itemName + ' ' + signed(e.delta) + (e.gift ? t('（赠品）',' (gift)',' (quà)') : '')
+      case 'item_used': return e.itemName + ' · ∞'
+      case 'money_delta': return '₽ ' + signed(e.delta)
+      case 'shop_closed': return t('余额','Balance','Số dư') + ' ₽ ' + e.balance
+      case 'pokemon_captured': return (e.nickname || e.species) + ' → ' + location(e.destination)
+      case 'pokemon_level_up': return e.target + ' → Lv.' + e.level
+      case 'pokemon_exp_awarded': return 'EXP +' + e.amount + ' × ' + (e.participantUids?.length || 1)
+      case 'pokemon_healed': return e.target + ' · HP ' + e.beforeHp + ' → ' + e.afterHp
+      case 'pc_transfer': return (e.nickname || e.species) + ' · ' + location(e.from) + ' ' + (e.fromIndex + 1) + ' → ' + location(e.to) + ' ' + (e.toIndex + 1)
+      case 'pc_organize': return t('离开中心','Left the center','Rời trung tâm')
+      case 'battle_result': return t('战斗结果','Battle result','Kết quả') + ' · ' + e.outcome
+      default: return String(e.type)
+    }
+  }
+  return (
+    <section style={{ padding: 12, marginBottom: 12, border: '1px solid var(--line)', borderRadius: 9, fontSize: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+        <strong>{t('事件账本','Event ledger','Sổ sự kiện')} · {rows.length}</strong>
+        <span style={{ color: issues.length || audit.semantic?.error ? 'var(--amber)' : 'var(--mint)', fontSize: 11 }}>{status}</span>
+      </div>
+      {issues.length > 0 && <p role="alert">{issues.join(', ')}</p>}
+      {rows.map((event, i) => (
+        <details key={i} style={{ marginTop: 8, overflowWrap: 'anywhere' }}>
+          <summary style={{ cursor: 'pointer' }}>{label(event)}</summary>
+          <code style={{ color: 'var(--text-dim)', fontSize: 10 }}>{String(event.eventId)} {event.uid || ''}</code>
+        </details>
+      ))}
+    </section>
+  )
+}
+
+export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollState, onSavePresetVariables }) {
   const [tab, setTab] = useState('changes')
   const [rerolling, setRerolling] = useState(false)
   const [scanStatus, setScanStatus] = useState('')
@@ -182,6 +229,7 @@ export default function TurnInfoModal({ message, onClose, onRerollState, onSaveP
                   </div>
                 )}
 
+                <GameplayLedger audit={stateAudit} language={uiLanguage} />
                 {stateAudit && (
                   <div style={{ marginBottom: 12, padding: 11, border: '1px solid var(--line)', borderRadius: 10, background: 'rgba(95,215,232,.035)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -196,7 +244,7 @@ export default function TurnInfoModal({ message, onClose, onRerollState, onSaveP
                         {(!stateAudit.main.legacyFallbackUsed && (stateAudit.main.legacyIgnored ?? 0) > 0) ? <span style={{ color: 'var(--text-dim)' }}> · tag legacy chỉ debug ({stateAudit.main.legacyIgnored})</span> : null}
                       </div>
                     )}
-                    {stateAudit.semantic && (
+                    {stateAudit.semantic && !stateAudit.semantic.skipped && (
                       <div style={{ marginTop: 7, color: 'var(--text-mid)', fontSize: 10.5 }}>
                         Semantic primary: đề xuất <b>{stateAudit.semantic.proposed ?? 0}</b> · nhận <b style={{ color: 'var(--mint)' }}>{stateAudit.semantic.accepted ?? 0}</b>
                         {(stateAudit.semantic.rejected ?? 0) > 0 ? <> · bỏ <b style={{ color: '#e9a06b' }}>{stateAudit.semantic.rejected}</b></> : ''}
