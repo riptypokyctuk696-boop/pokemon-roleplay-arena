@@ -394,6 +394,8 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
   const [enemyReserves, setEnemyReserves] = useState(() => Array.isArray(initialBattleState?.enemyReserves)
     ? initialBattleState.enemyReserves.map((mon) => ({ ...mon }))
     : (Array.isArray(initialEnemyTeam) ? initialEnemyTeam.slice(1).map((mon) => ({ ...mon })) : []))
+  const consumedItemsRef = useRef([...(initialBattleState?.consumedItems ?? [])])
+  const capturedMonRef = useRef(initialBattleState?.capturedMon ?? null)
   const defeatedEnemiesRef = useRef(Array.isArray(initialBattleState?.defeatedEnemies)
     ? initialBattleState.defeatedEnemies.map((mon) => ({ ...mon }))
     : [])
@@ -1439,6 +1441,7 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
 
   /** Trừ 1 vật phẩm khỏi túi (đợt 68 — "biến không cập nhật trong trận"). */
   function consumeItem(itemId) {
+    consumedItemsRef.current.push(itemId)
     setInventory((cur) =>
       (cur ?? [])
         .map((it) => (it.id === itemId && !it.infinite ? { ...it, qty: (it.qty ?? 1) - 1 } : it))
@@ -1469,9 +1472,11 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       const { caught, chance } = attempt
       setBusy(true)
       setMenu('main')
+      consumedItemsRef.current.push(id)
       setInventory(cur => spendBall(cur, id))
       pushLog(`Bạn ném ${item.name}! (khả năng ~${chance}%)`)
       if (caught) {
+        capturedMonRef.current = { species: caught.species || caught.name, name: caught.name, nickname: caught.nickname ?? '', destination: (party ?? []).length < 6 ? 'party' : 'PC' }
         markPokedexCaught(caught, { source: 'wild-battle', location: playerLocation, date: storyDate })
         if ((party ?? []).length < 6) {
           setParty((cur) => [...(cur ?? []), caught])
@@ -1633,6 +1638,8 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       enemy: { ...enemyMon },
       enemyReserves: enemyReserves.map((mon) => ({ ...mon })),
       defeatedEnemies: defeatedEnemiesRef.current.map((mon) => ({ ...mon })),
+      consumedItems: [...consumedItemsRef.current],
+      capturedMon: capturedMonRef.current,
     }
   }
 
@@ -1666,6 +1673,8 @@ export default function BattleModal({ onClose, onBattleEnd, isWild = true, envir
       mode: 'single', team: finalParty, enemies: allEnemies,
       participantUids: [...participantsRef.current],
       leadUid: participantKey(persistedMon),
+      consumedItems: [...consumedItemsRef.current],
+      ...(capturedMonRef.current ? { captures: [capturedMonRef.current] } : {}),
     })
   }
 
