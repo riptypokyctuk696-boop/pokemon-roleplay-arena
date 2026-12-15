@@ -74,6 +74,27 @@ export function inspectGameplayReceipt(receipt) {
 // that transaction should not launch another whole-save semantic extraction.
 // Explicit unrelated changes still use the existing semantic engine.
 export function needsNarrativeExtraction(storyText, receipt) {
-  if (!receipt?.committedEvents?.length) return true
+  if (!receipt || !['battle', 'shop', 'pokecenter'].includes(receipt.kind)) return true
   return NON_GAMEPLAY_CHANGE_CUES.some((pattern) => pattern.test(String(storyText ?? '')))
+}
+
+// Build a compact prompt view. The persisted dynamic world state is untouched.
+// Keep the newest entries as continuity anchors; retrieve older records only
+// when their names/labels occur in the current scene. Never dump the full DB.
+export function selectRelevantDynamicState(dynamicMap, storyText = '', limit = 24) {
+  const entries = Object.entries(dynamicMap ?? {})
+  const budget = Math.max(1, Math.floor(Number(limit) || 24))
+  if (entries.length <= budget) return dynamicMap ?? {}
+  const context = String(storyText ?? '').normalize('NFKC').toLowerCase()
+  const ranked = entries.map(([key, value], index) => {
+    const label = String(value?.label ?? '')
+    const tokens = `${key} ${label}`.match(/[\\p{Script=Han}]{2,5}|[a-zA-Z]{4,}/gu) ?? []
+    const matched = tokens.filter(token => context.includes(token.toLowerCase())).length
+    const critical = /当前位置|location|穿越时长|身份|主线|current_location|active_quest/u.test(key) ? 1 : 0
+    const recent = index >= entries.length - 6 ? 1 : 0
+    return { key, value, index, score: matched * 10 + critical * 3 + recent * 2 }
+  })
+  ranked.sort((a, b) => b.score - a.score || b.index - a.index)
+  const chosen = new Set(ranked.slice(0, budget).map(item => item.key))
+  return Object.fromEntries(entries.filter(([key]) => chosen.has(key)))
 }
