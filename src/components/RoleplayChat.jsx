@@ -4465,9 +4465,15 @@ export default function RoleplayChat() {
 
     const idx = activeBattleMsgIndex
     if (idx !== null) setActiveBattleMsgIndex(null)
-    const capturedMons = battleEnemies.filter(mon => mon.captured)
+    const capturedMons = [
+      ...battleEnemies.filter(mon => mon.captured).map((mon) => ({ species: mon.species || mon.name, name: mon.name, nickname: mon.nickname ?? '', destination: mon.captured })),
+      ...(details?.captures ?? []),
+    ]
+    const uniqueCaptures = capturedMons.filter((mon, index) => capturedMons.findIndex((item) =>
+      String(item.species || item.name) === String(mon.species || mon.name) && String(item.destination) === String(mon.destination)) === index)
+    const consumedBattleItems = [...(details?.consumedItems ?? [])]
     const committedBattleLevels = [...(expNoteRef.current?.levelUps ?? [])]
-    const captures = capturedMons.map(mon => mon.name + ' → ' + mon.captured).join(', ')
+    const captures = uniqueCaptures.map(mon => mon.name + ' → ' + mon.destination).join(', ')
     const captureNote = captures ? ' Đã bắt: ' + captures + '. Game đã xử lý bóng và Pokémon, không cộng/trừ lại.' : ''
     const note = {
       id: makeMessageId('system-user'),
@@ -4507,7 +4513,8 @@ export default function RoleplayChat() {
       turnId: note.id,
       kind: 'battle',
       events: [
-        ...capturedMons.map((mon) => ({ type: 'pokemon_captured', species: mon.species || mon.name, nickname: mon.nickname ?? '', destination: mon.captured })),
+        ...uniqueCaptures.map((mon) => ({ type: 'pokemon_captured', species: mon.species || mon.name, nickname: mon.nickname ?? '', destination: mon.destination })),
+        ...consumedBattleItems.map((itemId) => ({ type: 'item_delta', itemName: resolveItemByName(itemId)?.name || itemId, delta: -1 })),
         ...committedBattleLevels.map((level) => ({ type: 'pokemon_level_up', target: level.name, level: level.newLevel })),
       ],
     })
