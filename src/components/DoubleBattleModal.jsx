@@ -259,6 +259,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       ? initialBattleState.participantUids
       : activeIds.filter(Boolean),
   ))
+  const consumedItemsRef = useRef([...(initialBattleState?.consumedItems ?? [])])
   const resolvingRef = useRef(false)
   const continuingRef = useRef(false)
   const snapshotRef = useRef(onSnapshot)
@@ -447,6 +448,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
   }
 
   function consumeItem(itemId) {
+    consumedItemsRef.current.push(itemId)
     setInventory((cur) => (cur ?? []).map((item) => item.id === itemId && !item.infinite ? { ...item, qty: (item.qty ?? 1) - 1 } : item).filter((item) => item.infinite || (item.qty ?? 0) > 0))
   }
 
@@ -691,6 +693,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
           })
           if (!result) continue
           roundInventory = result.inventory
+          consumedItemsRef.current.push(action.item.id)
           setInventory(cur => spendBall(cur, action.item.id))
           const name = nextEnemies[action.targetIndex].name
           roundLog.push(action.item.name + ' → ' + name + ' (' + result.chance + '%)')
@@ -911,6 +914,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       enemies: enemies.map((mon) => restoreTransientHeldItem(clearHeldItemVolatile(clearBattleVolatile(mon)))),
       team: team.map((mon) => restoreTransientHeldItem(clearHeldItemVolatile(clearBattleVolatile(mon)))),
       participantUids: [...participantsRef.current], leadUid: lead,
+      consumedItems: [...consumedItemsRef.current],
     })
   }
 
@@ -926,6 +930,7 @@ export default function DoubleBattleModal({ isWild = false, initialEnemies, requ
       weatherTurns,
       entryAbilitiesApplied: entryAbilitiesAppliedRef.current,
       participantUids: [...participantsRef.current],
+      consumedItems: [...consumedItemsRef.current],
     }
   }
 
