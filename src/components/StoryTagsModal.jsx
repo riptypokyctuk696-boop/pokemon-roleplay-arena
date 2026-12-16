@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { DIFFICULTIES, GENRES } from '../data/storyTones.js'
 
-// Tag truyện chỉ điều khiển giọng văn được bơm vào API ở lượt kế tiếp.
-// Không mở khoá lại chế độ, thiên phú, năng lực hay bất kỳ state gameplay nào.
+// 剧情标签只影响下一回合发送给 API 的文风指令。
+// 不会重新解锁模式、天赋、能力或其他游戏状态。
 export default function StoryTagsModal({ onClose }) {
   const { storyTone, setStoryTone } = useGame()
   const [draft, setDraft] = useState(() => [...(storyTone?.genres ?? [])])
@@ -41,24 +41,24 @@ export default function StoryTagsModal({ onClose }) {
           borderBottom: '1px solid var(--line)', background: 'var(--bg-panel)',
         }}>
           <div>
-            <div style={{ color: '#c5a9f2', fontSize: 9.5, fontWeight: 850, letterSpacing: '.14em' }}>VĂN PHONG API</div>
-            <div className="page-title" style={{ margin: '3px 0 0' }}>Tag truyện</div>
+            <div style={{ color: '#c5a9f2', fontSize: 9.5, fontWeight: 850, letterSpacing: '.14em' }}>API 文风</div>
+            <div className="page-title" style={{ margin: '3px 0 0' }}>故事标签</div>
           </div>
-          <button className="btn" onClick={onClose}>✕ Đóng</button>
+          <button className="btn" onClick={onClose}>✕ 关闭</button>
         </div>
 
         <div style={{ padding: 17 }}>
           <div style={{ padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10, color: 'var(--text-mid)', fontSize: 11.5, lineHeight: 1.65 }}>
-            Chế độ <b style={{ color: 'var(--amber)' }}>{difficulty?.label ?? storyTone?.difficulty}</b> vẫn được khóa theo save. Bạn chỉ đang đổi gia vị văn phong; các tag đã lưu sẽ đi vào prompt API ngay từ lượt kể tiếp theo.
+            模式 <b style={{ color: 'var(--amber)' }}>{difficulty?.label ?? storyTone?.difficulty}</b> 已随存档锁定。此处只修改文风。保存后的标签会从下一回合起写入 API 提示词。
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '15px 0 10px' }}>
             <div style={{ color: 'var(--text-hi)', fontWeight: 800, fontSize: 12.5 }}>
-              Đã chọn {draft.length}/{GENRES.length} tag
+              已选择 {draft.length}/{GENRES.length} 个标签
             </div>
             <div style={{ display: 'flex', gap: 7 }}>
-              <button className="btn" onClick={() => setDraft(GENRES.map((entry) => entry.key))}>Chọn tất cả</button>
-              <button className="btn" onClick={() => setDraft([])}>Bỏ hết</button>
+              <button className="btn" onClick={() => setDraft(GENRES.map((entry) => entry.key))}>全选</button>
+              <button className="btn" onClick={() => setDraft([])}>全部清除</button>
             </div>
           </div>
 
@@ -86,12 +86,12 @@ export default function StoryTagsModal({ onClose }) {
           </div>
 
           <div style={{ marginTop: 13, color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65 }}>
-            Không còn giới hạn 3 tag. Chọn nhiều tag sẽ tạo chất truyện pha trộn; API được dặn dùng chúng linh hoạt theo từng cảnh thay vì ép mọi tag xuất hiện cùng lúc.
+            不再限制 3 个标签。选择多个标签会形成混合风格；API 会根据场景灵活使用，而不是强迫所有标签同时出现。
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 17, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-            <button className="btn" onClick={onClose}>Huỷ</button>
-            <button className="btn btn--primary" onClick={save}>Lưu tag cho lượt sau</button>
+            <button className="btn" onClick={onClose}>取消</button>
+            <button className="btn btn--primary" onClick={save}>保存标签并用于后续回合</button>
           </div>
         </div>
       </div>

@@ -2,51 +2,30 @@ import { parseBadgeDirective, parseQuestDirective } from '../data/worldProgress.
 import { normalizePokemonGender } from '../data/pokemonGender.js'
 import { getBossTier } from '../data/bossTiers.js'
 
-// ============ GIAO THỨC TRẠNG THÁI TRONG CHÍNH VĂN (đợt 24) ============
-// Cùng triết lý với [[BATTLE]] và [[DMG]]: AI kể chuyện bằng lời, còn các
-// thay đổi TRẠNG THÁI GAME (tiền, hảo cảm NPC, thương tích cơ thể, vào cửa
-// hàng) được khai báo qua tag máy-đọc-được ở CUỐI tin nhắn. App parse tag,
-// áp vào state thật (HUD cập nhật ngay), rồi ẨN tag khỏi văn bản hiển thị.
-//
-// Cú pháp (mỗi tag 1 dòng riêng, đặt ở cuối tin, có thể nhiều tag):
-//   [[MONEY +500]]            — nhận/mất tiền (số âm là mất)
-//   [[REL Misty=+10]]         — hảo cảm NPC thay đổi (upsert theo tên)
-//   [[REL Misty=-15 | cãi nhau ở gym]]   — kèm ghi chú mới (tuỳ chọn)
-//   [[BODY leftArm=+25]]      — bộ phận bị thương thêm (+) hoặc hồi phục (-)
-//       bộ phận hợp lệ: head, torso, leftArm, rightArm, leftLeg, rightLeg
-//   [[SHOP Tiệm PokéMart Cerulean]]      — người chơi ĐÃ bước vào bên trong
-//       cửa hàng và có thể mua sắm → app hiện nút mở giao diện giỏ hàng.
-//   [[EVOLVE Froakie | Frogadier]]       — cùng cá thể tiến hoá, không sinh con mới.
-//   [[FRIEND Froakie | +5 | tin tưởng hơn]] — độ thân mật cá thể 0-255.
+// 正文中的状态协议（第 24 次更新）。兼容旧版消息末尾的状态标签。应用解析这些标签，更新游戏面板并从正文隐藏标签。[[MONEY +500]] 表示收款，负数表示付款。[[REL Misty=-15 | 在道馆争吵]] 记录好感度和可选备注。[[BODY leftArm=+25]] 表示伤势加重，负数表示恢复，部位由 BODY_PART_KEYS 定义。[[SHOP 华蓝市商店]] 表示已经进店，可开启购物界面。[[EVOLVE Froakie | Frogadier]] 仅更新原个体，[[FRIEND Froakie | +5 | 更加信任]] 调整亲密度，范围为 0 至 255。
 
 export const BODY_PART_KEYS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg']
 
-export const STORY_STATE_INSTRUCTION = `ĐỒNG BỘ TRẠNG THÁI — SEMANTIC ENGINE:
-- Hãy viết chính văn tự nhiên, rõ ràng về những gì THỰC SỰ đã xảy ra: ai nhận/mất gì, đã trả hay nhận tiền, Pokémon nào thay đổi, đang ở đâu, nhiệm vụ/NPC nào thay đổi.
-- KHÔNG cần và KHÔNG nên tự chèn các tag [[MONEY]], [[ITEM]], [[POKEMON]], [[REL]]... vào lời kể. App có Semantic State Engine đọc chính văn sau khi hiển thị và tự cập nhật state.
-- Vật phẩm, vé, thiết bị, danh hiệu, tài sản, NPC hay khái niệm do người chơi tự sáng tạo vẫn được coi là hợp lệ khi chính văn đã xác lập; đừng đổi tên chúng sang món gần giống trong database.
-- Phân biệt việc đã hoàn tất với dự định/giá niêm yết/lời hứa. Nếu một giao dịch hoàn tất, hãy viết đủ rõ tổng tiền hoặc số dư; nếu nhận vật phẩm, hãy nói rõ tên và số lượng khi biết.
-- Tag legacy nếu preset cũ tự sinh vẫn được app đọc để tương thích, nhưng bạn không phải tạo chúng.
-- Marker tương tác riêng như [[BATTLE]] vẫn phải tuân theo hướng dẫn trận đấu.`
+export const STORY_STATE_INSTRUCTION = `语义引擎与状态同步
+- 用自然清晰的文字描述实际发生的事情。写明谁获得或失去了什么、钱款是否已经收付、哪只宝可梦发生了变化、角色身在何处，以及任务或 NPC 有何变动。
+- 不要在叙述中自行添加 [[MONEY]]、[[ITEM]]、[[POKEMON]]、[[REL]] 等标签。正文显示后，应用会通过语义状态引擎读取正文并自动更新状态。
+- 只要正文已经确认，玩家自创的物品、票券、设备、头衔、资产、NPC 和概念都有效。不要擅自改用数据库中名称相近的对象。
+- 区分已完成的事件与计划、标价或承诺。交易完成时写清总金额或余额。收到物品时写明名称和已知数量。
+- 为兼容旧版预设，应用仍可读取它们自动生成的旧标签。无需自行生成。
+- [[BATTLE]] 等专用交互标记仍须遵守相应的对战说明。`
 
-// Đợt 47: BỎ neo dòng (^…$) — thực chiến cho thấy model (nhất là khi CoT
-// leak) hay nhét tag NẰM GIỮA câu văn ("…, [[MONEY -1000]], [[SHOP …]] .")
-// → neo dòng làm tag câm hoàn toàn: tiền không trừ, fact không vào sổ tay,
-// tag lộ nguyên văn ra màn hình. Tag có cặp [[..]] bao nên match giữa dòng
-// vẫn an toàn, không đụng chính văn thường.
+// 第 47 次更新。模型也会在句中插入标签，尤其是在泄漏思考内容时。用成对的双中括号匹配，去掉行首行尾限制，以免遗漏状态变化或将标签显示在界面上。
 const MONEY_RE = /\[\[\s*MONEY\s*([+-]?\d+)\s*\]\]/gi
-const POKEMON_RE = /\[\[\s*POKEMON\s+([^\]|]+?)\s*\|\s*Lv\.?\s*(\d+)\s*(?:\|\s*(?:giới\s*tính|gioi\s*tinh|gender)\s*=\s*([^\]|]+?))?\s*\]\]/gi
-// Đợt 76: tiến hoá phải thay đúng cá thể, không được sinh thêm Pokémon cấp 2.
+const POKEMON_RE = /\[\[\s*POKEMON\s+([^\]|]+?)\s*\|\s*Lv\.?\s*(\d+)\s*(?:\|\s*(?:giới\s*tính|gioi\s*tinh|gender|性别|性別)\s*=\s*([^\]|]+?))?\s*\]\]/gi
+// 第 76 次更新。进化须替换对应个体，不能新增另一只宝可梦。
 const EVOLVE_RE = /\[\[\s*(?:EVOLVE|EVOLUTION|TIẾN\s*(?:H[ÓO]A|HO[ÁA])|TIEN\s*HOA)\s+([^\]|]+?)\s*\|\s*([^\]]+?)\s*\]\]/gi
-// Đợt 73: thay đổi cấp của Pokémon ĐANG SỞ HỮU. Trước đây model buộc phải
-// lạm dụng [[POKEMON Froakie | Lv11]], app hiểu là nhận con mới rồi bỏ qua vì
-// trùng loài — lời kể lên cấp nhưng biến đứng yên.
+// 第 73 次更新。修改所持宝可梦的等级。以往重复使用 POKEMON 标签会被误认为重复获得同种个体，导致升级失效。
 const LEVEL_RE = /\[\[\s*(?:LEVEL|LV|CẤP|CAP)\s+([^\]|]+?)\s*\|\s*(?:Lv\.?\s*)?([+-]?\d+)\s*\]\]/gi
 const EQUIP_RE = /\[\[\s*(?:EQUIP|HOLD|TRANG\s*BỊ|TRANG\s*BI)\s+([^\]|]+?)\s*\|\s*([^\]]+?)\s*\]\]/gi
 const UNEQUIP_RE = /\[\[\s*(?:UNEQUIP|UNHOLD|THÁO\s*TRANG\s*BỊ|THAO\s*TRANG\s*BI)\s+([^\]]+?)\s*\]\]/gi
 const FRIEND_RE = /\[\[\s*(?:FRIEND|FRIENDSHIP|BOND|THÂN\s*MẬT|THAN\s*MAT)\s+([^\]|]+?)\s*\|\s*([+-]?\d+)\s*(?:\|\s*([^\]]*?))?\s*\]\]/gi
 const DATE_ADV_RE = /\[\[\s*DATE\s*\+\s*(\d+)\s*\]\]/gi
-// Đợt 67: buổi luyện tập có chủ đích → EXP cho Pokémon. cường độ 1-3.
+// 第 67 次更新。主动训练会让宝可梦获得经验值，强度为 1 至 3。
 const TRAIN_RE = /\[\[\s*TRAIN(?:\s+([^\]]*))?\s*\]\]/gi
 const DATE_PART_RE = /\[\[\s*DATE\s+buổi\s*=\s*(sáng|trưa|chiều|tối|đêm)\s*\]\]/gi
 const MOVE_RE = /\[\[\s*MOVE\s+([^\]]+?)\s*\]\]/gi
@@ -57,12 +36,7 @@ const REL_RE = /\[\[\s*REL\s+([^=\]|]+?)\s*=\s*([+-]?\d+)\s*(?:\|\s*([^\]]*?)\s*
 const BODY_RE = /\[\[\s*BODY\s+(head|torso|leftArm|rightArm|leftLeg|rightLeg)\s*=\s*([+-]?\d+)\s*\]\]/gi
 const SHOP_RE = /\[\[\s*SHOP\s+([^\]|]+?)(?:\s*\|\s*([^\]]*?))?\s*\]\]/gi
 const LOOT_RE = /\[\[\s*LOOT\s+([^\]]+?)\s*\]\]/gi
-// Đợt 71: nhân vật ĐANG Ở TRONG Trung tâm Pokémon → hiện nút Chữa trị + Máy PC.
-// Tên sau tag là tuỳ chọn ([[POKECENTER]] hoặc [[POKECENTER Trung tâm Viridian]]).
-// Đợt 72: AI TRAO / LẤY ĐI VẬT PHẨM. Đây là mắt xích còn thiếu khiến năng
-// lực người chơi TỰ VIẾT không bao giờ thành hiện thực: tester viết "Rare
-// Candy vô hạn" ở ô tùy chỉnh, AI kể "cho ăn kẹo, lên Lv11" nhưng biến không
-// đổi — vì AI không hề có cách nào bỏ đồ vào túi. Nay có.
+// 第 71 至 72 次更新。角色进入宝可梦中心后可治疗或使用 PC。[[POKECENTER]] 后可附中心名称。物品标签负责增减背包中的物品，使自定义能力在剧情中产生实际效果。
 const ITEM_RE = /\[\[\s*ITEM\s+([^\]|]+?)(?:\s*\|\s*([+-]?\d+))?\s*\]\]/gi
 const POKECENTER_RE = /\[\[\s*POKECENTER(?:\s+([^\]]+?))?\s*\]\]/gi
 const BADGE_RE = /\[\[\s*BADGE\s+([^\]|]+?)(?:\s*\|\s*([^\]]*?))?\s*\]\]/gi
@@ -73,13 +47,7 @@ const RIBBON_RE = /\[\[\s*RIBBON\s+([^\]|]+?)\s*\|\s*([^\]]+?)\s*\]\]/gi
 const MARK_RE = /\[\[\s*MARK\s+([^\]|]+?)\s*\|\s*([^\]]+?)\s*\]\]/gi
 const LEGENDARY_ACCESS_RE = /\[\[\s*LEGENDARY_ACCESS\s+([^\]|]+?)(?:\s*\|\s*reason\s*=\s*([^\]]+?))?\s*\]\]/gi
 
-/**
- * Parse mọi tag trạng thái trong text. Trả về:
- * { money: tổng delta, rel: [{name, delta, note}], body: [{part, delta}],
- *   shops: [tên...], cleaned: text đã gỡ sạch tag }
- * Mỗi loại tag có regex riêng nên [[BATTLE]] và [[DMG]] không bị đụng tới.
- * Regex không neo dòng: model thực tế thường nhét tag giữa câu.
- */
+/** 解析所有状态标签，返回金钱净变化、关系列表、伤势变化、商店和去除标签的正文等信息。各类标签单独处理，支持句中标签，保留 [[BATTLE]] 和 [[DMG]]。 */
 export function parseStoryStateTags(text) {
   if (!text) return { money: 0, moneyEntries: [], rel: [], body: [], shops: [], loots: [], npcs: [], facts: [], pokemons: [], levels: [], evolutions: [], friendships: [], equipment: [], hunger: [], moves: [], moveDirectives: [], items: [], badges: [], quests: [], reputations: [], wanted: [], legendaryAccess: [], collectionAwards: [], dateAdvance: 0, training: 0, datePart: null, pokecenter: null, cleaned: text ?? '' }
   let money = 0
@@ -120,8 +88,7 @@ export function parseStoryStateTags(text) {
     rel.push({ name: m[1].trim(), delta: parseInt(m[2], 10), note: (m[3] ?? '').trim() || null })
   }
   for (const m of text.matchAll(BODY_RE)) body.push({ part: m[1], delta: parseInt(m[2], 10) })
-  // [[SHOP Tên | loại=... | quy mô=...]] (đợt 37) — shops giờ là OBJECT
-  // {name, type, size}; code cũ nào còn đọc dạng string đã được cập nhật.
+  // 第 37 次更新。[[SHOP 名称 | 类型=… | 规模=…]] 返回 {name, type, size} 对象。
   for (const m of text.matchAll(SHOP_RE)) {
     const shop = { name: m[1].trim(), type: '', size: '' }
     if (m[2]) {
@@ -150,13 +117,12 @@ export function parseStoryStateTags(text) {
       const key = part.slice(0, at).trim().toLowerCase()
       const value = part.slice(at + 1).trim()
       if (!value) continue
-      if (key === 'type' || key.startsWith('loại') || key.startsWith('loai')) loot.type = value
-      else if (key === 'size' || key.startsWith('quy')) loot.size = value
+      if (key === 'type' || key === '类型' || key === '類型' || key.startsWith('loại') || key.startsWith('loai')) loot.type = value
+      else if (key === 'size' || key === '规模' || key === '規模' || key.startsWith('quy')) loot.size = value
     }
     loots.push(loot)
   }
-  // [[NPC Tên | key=value | key=value ...]] — phần sau tên là danh sách
-  // trường key=value phân tách bởi |; đoạn không có dấu = thì gộp vào ghi chú.
+  // [[NPC 名称 | 键=值 | 键=值]] 中各字段用竖线分隔，缺少等号的片段合并为备注。
   for (const m of text.matchAll(NPC_RE)) {
     const name = m[1].trim()
     const fields = {}
@@ -179,7 +145,7 @@ export function parseStoryStateTags(text) {
   for (const m of text.matchAll(FACT_RE)) {
     facts.push({ key: m[1].trim(), text: m[2].trim() })
   }
-  // [[POKEMON Loài | Lv7]] — người chơi nhận Pokémon mới trong truyện (đợt 32).
+  // 第 32 次更新。[[POKEMON 物种 | Lv7]] 表示玩家获得新的宝可梦。
   for (const m of text.matchAll(POKEMON_RE)) {
     const pokemon = {
       species: m[1].trim(),
@@ -231,9 +197,8 @@ export function parseStoryStateTags(text) {
     const qty = m[2] ? Number(m[2]) : 1
     if (Number.isFinite(qty) && qty !== 0) items.push({ name: m[1].trim(), qty })
   }
-  for (const m of text.matchAll(POKECENTER_RE)) pokecenter = { name: (m[1] ?? '').trim() || 'Trung tâm Pokémon' }
-  // [[MOVE Nơi | x=.. | y=..]] (đợt 75): vẫn giữ `moves` dạng chuỗi cho
-  // code cũ, đồng thời trả `moveDirectives` có toạ độ cho luồng mới.
+  for (const m of text.matchAll(POKECENTER_RE)) pokecenter = { name: (m[1] ?? '').trim() || '宝可梦中心' }
+  // 第 75 次更新。[[MOVE 地点 | x=… | y=…]] 通过 moves 返回旧版地点字符串，并在 moveDirectives 中提供坐标。
   for (const m of text.matchAll(MOVE_RE)) {
     const segments = m[1].split('|').map((part) => part.trim()).filter(Boolean)
     const place = segments.shift() ?? ''
@@ -298,7 +263,7 @@ export function parseStoryStateTags(text) {
     .replace(RIBBON_RE, '')
     .replace(MARK_RE, '')
     .replace(LEGENDARY_ACCESS_RE, '')
-    // Tag nằm giữa câu bị gỡ để lại vụn: ", ," / "( )" / 2 dấu cách — dọn nhẹ.
+    // 清理移除句中标签后遗留的重复标点、空括号及多余空格。
     .replace(/\(\s*\)/g, '')
     .replace(/\s+([,.;:!?])/g, '$1')
     .replace(/([,;])\s*(?=[,;])/g, '')
@@ -311,21 +276,8 @@ export function parseStoryStateTags(text) {
     training, datePart, pokecenter, cleaned }
 }
 
-/**
- * Áp kết quả parse vào state game. Nhận state hiện tại + setters từ context.
- * Mọi giá trị đều được kẹp trong khoảng hợp lệ (tiền >= 0, hảo cảm -100..100,
- * thương tích 0..100) — AI có bịa số to cũng không phá được state.
- */
-// LƯU Ý (đợt 45): dùng FUNCTIONAL UPDATER cho cả 3 setter — trước đây hàm
-// này đọc state từ closure (playerProfile/relationships/bodyStatus) nên:
-// (a) gọi từ callback nền của API cập nhật biến mà QUÊN truyền state hiện
-//     tại → crash "undefined.money" (bị .catch nuốt → tiền/quan hệ bổ sung
-//     rớt trong im lặng), và
-// (b) closure cũ đè lên thay đổi mới khi 2 luồng (chính + API phụ) áp gần
-//     nhau. Functional updater đọc state MỚI NHẤT nên hết cả 2 lỗi; các
-//     tham số state cũ vẫn nhận vào cho tương thích chỗ gọi cũ nhưng không
-//     dùng nữa. setRelationships/setBodyStatus trong GameContext đã được
-//     nâng lên nhận functional updater (đợt 45).
+/** 将解析结果应用到游戏状态。金钱最低为 0，好感度限制在 −100 至 100，伤势限制在 0 至 100。 */
+// 第 45 次更新。三个状态设置函数都使用函数式更新，以最新状态为准，避免后台回调缺少状态导致静默失败，或主流程与辅助 API 先后写入时旧闭包覆盖新值。为兼容旧调用，保留原状态参数但不再使用。
 export function applyStoryState(parsed, { setPlayerProfile, setRelationships, setBodyStatus }) {
   if (parsed.money !== 0) {
     setPlayerProfile((cur) => {

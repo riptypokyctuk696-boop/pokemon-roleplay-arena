@@ -1,26 +1,16 @@
 import { detectMentionedSpeciesList } from './pokemonSpecies.js'
 import { battleBelongsToPlayer } from '../utils/battleOwnership.js'
-// ============ DÒ CẢNH TỪ CHÍNH VĂN (đợt 71) ============
-// Hai thứ app cần biết mà trước giờ hoàn toàn không biết:
+// 识别当前剧情场景，保留多语言关键词以解析旧回合和混合语言输入。
 //
-// 1. TRẬN NÀY LÀ VỚI TRAINER HAY VỚI POKÉMON HOANG DÃ?
-//    Bug người chơi nghi ngờ và tôi đã xác nhận: `BattleModal` có tham số
-//    `isWild` với cơ chế chặn bắt Pokémon đàng hoàng, NHƯNG không một chỗ
-//    gọi nào truyền giá trị vào — nên nó luôn là mặc định `true`. Hậu quả:
-//    ném bóng bắt được Pokémon của huấn luyện viên khác, chạy trốn khỏi
-//    trận với trainer, dụ Pokémon của người ta bỏ chủ theo mình, và mốc
-//    thưởng EXP x1.5 cho trận trainer không bao giờ được áp.
+// 判断对手是否属于训练家，避免误把训练家对战当作野生遭遇。
 //
-// 2. NHÂN VẬT CÓ ĐANG Ở TRUNG TÂM POKÉMON KHÔNG?
-//    Cần cho nút Chữa trị / Máy PC hiện trong dòng truyện.
+// 确认玩家是否身处宝可梦中心，控制治疗和 PC 入口。
 //
-// Cách dò giống `resolveSceneTrackKeys` trong musicTracks.js — quét phần
-// CUỐI đoạn văn và lấy cảnh được nhắc MUỘN NHẤT, vì mở bài hay nhắc lại
-// chuyện cũ ("sau trận gym hôm qua, cậu bước vào Trung tâm Pokémon").
+// 与场景音乐采用相同的原则。根据文本末尾最后出现的场景判断，忽略前文回顾。
 
 const TAIL_LEN = 1600
 
-/** Vị trí xuất hiện MUỘN NHẤT của bất kỳ từ khoá nào, -1 nếu không có. */
+/** 返回所有关键词中最后一次命中的位置，未命中返回 -1。 */
 function lastHit(hay, words) {
   let best = -1
   for (const w of words) {
@@ -30,33 +20,30 @@ function lastHit(hay, words) {
   return best
 }
 
-// ---------- 1. TRẬN VỚI TRAINER ----------
-// tier khớp với TRAINER_TIERS trong levelLogic.js để suy ra level đội hình.
-// Thứ tự QUAN TRỌNG: luật đứng trước thắng khi hoà vị trí (Champion phải ăn
-// trước "huấn luyện viên" chung chung).
+// 训练家层级与 levelLogic.js 的 TRAINER_TIERS 一致。并列时高阶规则优先。
 const TRAINER_RULES = [
   {
-    tier: 'champion', label: 'Nhà vô địch',
+    tier: 'champion', label: '冠军',
     words: ['nhà vô địch', 'champion', 'ngôi vô địch', 'quán quân', '冠军', '联盟冠军'],
   },
   {
-    tier: 'elite', label: 'Tứ Đại Thiên Vương',
+    tier: 'elite', label: '四天王',
     words: ['tứ đại thiên vương', 'tứ thiên vương', 'elite four', 'elite 4', 'thiên vương', '四天王'],
   },
   {
-    tier: 'gym', label: 'Chủ Gym',
+    tier: 'gym', label: '道馆馆主',
     words: ['gym leader', 'chủ gym', 'thủ lĩnh phòng tập', 'trận gym', 'thử thách gym', 'giành huy hiệu', 'huy hiệu gym', '道馆馆主', '馆主', '道馆挑战', '徽章战'],
   },
   {
-    tier: 'boss', label: 'Trùm tổ chức',
+    tier: 'boss', label: '组织首领',
     words: ['trùm tổ chức', 'thủ lĩnh băng', 'ông trùm', 'boss của tổ chức', 'giovanni', 'cyrus', 'ghetsis', 'lysandre'],
   },
   {
-    tier: 'admin', label: 'Admin tổ chức',
+    tier: 'admin', label: '组织干部',
     words: ['admin tổ chức', 'phó tướng', 'cấp cao của tổ chức', 'chỉ huy đội'],
   },
   {
-    tier: 'grunt', label: 'Lính tổ chức',
+    tier: 'grunt', label: '组织成员',
     words: [
       'lính tổ chức', 'tay sai', 'grunt', 'đội rocket', 'team rocket', 'team magma',
       'team aqua', 'team galactic', 'team plasma', 'team flare', 'team skull', 'team yell',
@@ -64,22 +51,22 @@ const TRAINER_RULES = [
     ],
   },
   {
-    tier: 'ace', label: 'Battle Club',
+    tier: 'ace', label: '对战俱乐部',
     words: ['battle club', 'câu lạc bộ chiến đấu', 'câu lạc bộ đấu pokémon', 'câu lạc bộ đấu pokemon', 'sàn đấu câu lạc bộ'],
   },
   {
-    tier: 'ace', label: 'Ace Trainer',
+    tier: 'ace', label: '精英训练家',
     words: ['ace trainer', 'cao thủ', 'kỳ thủ', 'tuyển thủ'],
   },
   {
-    tier: 'veteran', label: 'Trainer kỳ cựu',
+    tier: 'veteran', label: '资深训练家',
     words: [
       'huấn luyện viên kỳ cựu', 'trainer kỳ cựu', 'lão làng', 'kiểm lâm', 'cảnh sát',
       'ngư dân', 'thuỷ thủ', 'nhà khoa học', 'đối thủ đáng gờm',
     ],
   },
   {
-    tier: 'rookie', label: 'Huấn luyện viên',
+    tier: 'rookie', label: '训练家',
     words: [
       'huấn luyện viên khác', 'một huấn luyện viên', 'nhà huấn luyện khác',
       'thách đấu bạn', 'thách đấu cậu', 'khiêu chiến', 'so tài', 'đấu tập',
@@ -87,25 +74,19 @@ const TRAINER_RULES = [
     ],
   },
   {
-    tier: 'youth', label: 'Thiếu niên tập sự',
+    tier: 'youth', label: '新手训练家',
     words: ['cậu bé bắt côn trùng', 'bug catcher', 'youngster', 'lass', 'thiếu niên tập sự', 'học viên'],
   },
 ]
 
-// Dấu hiệu RÕ RÀNG là Pokémon hoang dã — dùng để lật ngược kết luận trainer
-// khi nó được nhắc muộn hơn ("gã trainer bỏ đi, rồi một Pidgey hoang lao ra").
+// 若更晚出现明确野生线索，改判为野生对战。
 const WILD_WORDS = [
   'hoang dã', 'hoang dại', 'wild pokémon', 'wild pokemon', 'pokémon hoang', 'pokemon hoang',
   'từ bụi rậm lao ra', 'nhảy ra từ bụi', 'con vật hoang', 'chưa có chủ', 'không ai thuần hoá',
   'lang thang trong rừng', 'sống hoang', '野生宝可梦', '野生精灵', '野生的宝可梦', '没有训练家的宝可梦',
 ]
 
-// ---------- EASTER EGG: ĐỘI HÌNH THẬT CỦA CHỦ GYM (đợt 72) ----------
-// Đội gym bình thường chỉ là BÀI KIỂM TRA CHO NGƯỜI MỚI — level khoá cứng.
-// Nhưng chủ gym là người BẢO VỆ THÀNH PHỐ: ai chủ động đòi họ rút đội hình
-// thật ra thì phải gánh đúng cái mình đòi (Lv70-80). Đây là phần thưởng cho
-// người chơi tò mò, không phải bẫy — chính văn luôn phải có câu người chơi
-// CHỦ ĐỘNG yêu cầu thì mới kích hoạt.
+// 第 72 版。普通道馆使用挑战阵容。只有主动要求馆主全力以赴时才使用其真正的高等级阵容。
 const REAL_TEAM_WORDS = [
   'đội hình thật', 'đội hình thật sự', 'đội hình chính thức', 'đội hình thi đấu',
   'đội hình liên đoàn', 'đội hình bảo vệ thành phố', 'đội hình mạnh nhất',
@@ -115,17 +96,15 @@ const REAL_TEAM_WORDS = [
   'đấu thật', 'trận đấu thật sự',
 ]
 
-/** Người chơi có ĐANG ĐÒI đối thủ rút đội hình thật không? */
+/** 检查玩家是否要求对手拿出真实阵容。 */
 export function detectRealTeamChallenge(text) {
   if (!text) return false
   return lastHit(text.slice(-TAIL_LEN).toLowerCase(), REAL_TEAM_WORDS) !== -1
 }
 
-/**
- * Trận sắp mở là với TRAINER hay POKÉMON HOANG DÃ?
- * @param {string} text chính văn của tin nhắn chứa [[BATTLE]]
- * @returns {{isTrainer: boolean, tier: string|null, label: string|null, realTeam: boolean}}
- */
+/** 区分训练家对战和野生对战。
+ * @param {string} text 正文中包含 [[BATTLE]]
+ * @returns {{isTrainer: boolean, tier: string|null, label: string|null, realTeam: boolean}} */
 export function detectTrainerBattle(text) {
   const none = { isTrainer: false, tier: null, label: null, realTeam: false }
   if (!text) return none
@@ -135,14 +114,14 @@ export function detectTrainerBattle(text) {
   for (let r = 0; r < TRAINER_RULES.length; r++) {
     const at = lastHit(hay, TRAINER_RULES[r].words)
     if (at === -1) continue
-    // Muộn hơn thì thắng; hoà vị trí thì luật đứng trước (bậc cao hơn) thắng.
+    // 优先匹配更靠后的线索，位置相同时采用先列出的高阶规则。
     if (!best || at > best.at || (at === best.at && r < best.rank)) {
       best = { rule: TRAINER_RULES[r], at, rank: r }
     }
   }
   if (!best) return none
 
-  // Có nhắc Pokémon hoang dã MUỘN HƠN cả trainer → cảnh hiện tại là hoang dã.
+  // 野生线索晚于所有训练家线索时，判为野生遭遇。
   if (lastHit(hay, WILD_WORDS) > best.at) return none
 
   return {
@@ -151,24 +130,21 @@ export function detectTrainerBattle(text) {
   }
 }
 
-// ---------- 2. TRUNG TÂM POKÉMON ----------
+// 宝可梦中心
 const POKECENTER_WORDS = [
   'trung tâm pokémon', 'trung tâm pokemon', 'pokémon center', 'pokemon center',
   'pokécenter', 'pokecenter', 'nurse joy', 'y tá joy', 'quầy tiếp nhận pokémon',
   'trạm hồi phục pokémon', 'trung tâm chăm sóc pokémon',
 ]
 
-// Dấu hiệu ĐÃ RỜI ĐI — tránh nút Trung tâm dính lại ở những lượt sau.
+// 识别离开动作，防止入口保留到之后的回合。
 const LEFT_WORDS = [
   'rời khỏi trung tâm', 'bước ra khỏi trung tâm', 'ra khỏi trung tâm',
   'tạm biệt y tá', 'rời trung tâm pokémon', 'rời trung tâm pokemon',
   'cánh cửa tự động khép lại sau lưng',
 ]
 
-// Đợt 113: chỉ NHẮC tới Nurse Joy/Pokémon Center không có nghĩa nhân vật
-// đang ở trong đó. Reroll từng làm nút Chữa trị + Máy PC bật ngẫu nhiên chỉ
-// vì model hồi tưởng/nhắc địa danh. Cần ít nhất một cue vào trong hoặc tương
-// tác nội thất rõ ràng ở cùng đoạn cuối.
+// 仅提及乔伊或宝可梦中心不代表已经入内。重新生成时同样需要在场证据。
 const POKECENTER_INSIDE_CUES = [
   'bước vào', 'đi vào', 'tiến vào', 'bên trong', 'ở trong trung tâm',
   'đứng trước quầy', 'sau quầy', 'quầy tiếp nhận', 'quầy y tá',
@@ -178,10 +154,8 @@ const POKECENTER_INSIDE_CUES = [
   'ngồi chờ chữa', 'đang chữa trị', 'hồi phục toàn đội',
 ]
 
-/**
- * Nhân vật có đang Ở TRONG Trung tâm Pokémon không?
- * @returns {{inside: boolean, name: string}}
- */
+/** 判断角色是否在宝可梦中心内。
+ * @returns {{inside: boolean, name: string}} */
 export function detectPokecenter(text) {
   if (!text) return { inside: false, name: '' }
   const hay = text.slice(-TAIL_LEN).toLowerCase()
@@ -191,17 +165,13 @@ export function detectPokecenter(text) {
   const local = hay.slice(Math.max(0, at - 420))
   const insideCue = lastHit(local, POKECENTER_INSIDE_CUES)
   if (insideCue === -1) return { inside: false, name: '' }
-  // Cue rời đi nằm sau cue bên trong thì cảnh đã kết thúc.
+  // 离开动作出现在室内线索之后时，场景已结束。
   if (lastHit(local, LEFT_WORDS) > insideCue) return { inside: false, name: '' }
-  return { inside: true, name: 'Trung tâm Pokémon' }
+  return { inside: true, name: '宝可梦中心' }
 }
 
 
-// ---------- 3. CỬA HÀNG TƯƠNG TÁC (đợt 76) ----------
-// Model từng gắn [[SHOP Trung tâm Mua sắm Lumiose]] chỉ vì nhân vật đi tới
-// Lumiose rồi gặp Pokémon hoang trên đường. Nút shop vì thế xuất hiện dù
-// chính văn không hề bước vào cửa hàng. Tag chỉ được tin khi VĂN BẢN tự nó
-// chứng minh nhân vật đã ở bên trong và lượt kể đang dừng để mua sắm.
+// 第 76 版引入交互式商店。仅有 SHOP 标记或经过店铺不够，正文需确认角色已在店内停下购物。
 function normalizeSceneText(value) {
   return String(value ?? '')
     .normalize('NFD')
@@ -241,29 +211,23 @@ const SHOP_FUTURE_CUES = [
 ]
 
 function shopDescriptor(text, explicitName = '') {
-  // Đợt 125: không được mất type chỉ vì shop có tên explicit. Semantic/tag
-  // thường đưa `name=Poké Mart` nhưng để `type=''`; code cũ return sớm ở đây
-  // làm ShopModal sinh cửa hàng dân dụng và vì thế không có Poké Ball.
+  // 即使给出了店名，也要识别商店类型。缺少类型的 Poké Mart 应提供训练家商品，不能丢失精灵球。保留旧版 type 和 size 的内部取值。
   const hay = normalizeSceneText(`${explicitName ?? ''}\n${text ?? ''}`)
   const explicit = explicitName?.trim()
   if (hay.includes('pokemart') || hay.includes('poke mart') || hay.includes('宝可梦商店') || hay.includes('宝可梦友好商店') || hay.includes('友好商店') || hay.includes('精灵商店') || hay.includes('精灵中心商店')) {
     return { name: explicit || 'Poké Mart', type: 'trainer', size: '' }
   }
   if (explicit) return { name: explicit, type: '', size: '' }
-  if (hay.includes('trung tam mua sam')) return { name: 'Trung tâm Mua sắm', type: 'bách hoá', size: 'lớn' }
-  if (hay.includes('sieu thi') || hay.includes('supermarket')) return { name: 'Siêu Thị', type: 'bách hoá', size: 'lớn' }
-  if (hay.includes('bach hoa') || hay.includes('department store')) return { name: 'Cửa hàng Bách hoá', type: 'bách hoá', size: 'lớn' }
-  if (hay.includes('tiem quan ao')) return { name: 'Tiệm Quần áo', type: 'quần áo', size: '' }
-  if (hay.includes('tiem tap hoa')) return { name: 'Tiệm Tạp hoá', type: 'tạp hoá', size: '' }
-  return { name: 'Cửa hàng', type: '', size: '' }
+  if (hay.includes('trung tam mua sam')) return { name: '购物中心', type: 'bách hoá', size: 'lớn' }
+  if (hay.includes('sieu thi') || hay.includes('supermarket')) return { name: '超市', type: 'bách hoá', size: 'lớn' }
+  if (hay.includes('bach hoa') || hay.includes('department store')) return { name: '百货商店', type: 'bách hoá', size: 'lớn' }
+  if (hay.includes('tiem quan ao')) return { name: '服装店', type: 'quần áo', size: '' }
+  if (hay.includes('tiem tap hoa')) return { name: '杂货店', type: 'tạp hoá', size: '' }
+  return { name: '商店', type: '', size: '' }
 }
 
-/**
- * Kiểm tra SHOP có thật sự là cảnh mua sắm tương tác.
- * `userText` được xét riêng vì người chơi thường gõ “tôi đi vào siêu thị”,
- * còn AI bắt đầu thẳng từ cảnh bên trong mà không lặp lại động từ “bước vào”.
- * @returns {{inside:boolean, reason:string, name?:string, type?:string, size?:string}}
- */
+/** 单独核对玩家行动和正文，确认是否存在交互购物场景。
+ * @returns {{inside:boolean, reason:string, name?:string, type?:string, size?:string}} */
 export function detectInteractiveShop(storyText, shopName = '', userText = '') {
   if (!storyText && !userText) return { inside: false, reason: 'empty-story' }
   const story = normalizeSceneText(String(storyText ?? '').slice(-TAIL_LEN))
@@ -288,7 +252,7 @@ export function detectInteractiveShop(storyText, shopName = '', userText = '') {
     return { inside: false, reason: 'story-says-not-inside' }
   }
 
-  // Đường đáng tin nhất: chính văn AI tự chứng minh đang ở trong cửa hàng.
+  // 优先采信正文中的入店证据。
   if (storyInsideAt >= 0) {
     const anchor = storyShopAt >= 0 ? storyShopAt : userShopAt
     if (anchor < 0 || Math.abs(storyInsideAt - anchor) <= 420 || storyInteriorAt >= 0) {
@@ -296,9 +260,7 @@ export function detectInteractiveShop(storyText, shopName = '', userText = '') {
     }
   }
 
-  // Người chơi ra hành động trực tiếp “đi vào…”. Không nhận câu dự định/sẽ
-  // vào, và AI vẫn phải nhắc cửa hàng hoặc chi tiết nội thất để chống nút shop
-  // tự hiện ở cảnh đi đường như bug đợt 76.
+  // 玩家明确进入后，正文还要提及店铺或室内细节，排除尚未实现的计划。
   const userEntryAt = lastHit(user, SHOP_ENTRY_CUES)
   const userRejectAt = Math.max(lastHit(user, SHOP_REJECT_CUES), lastHit(user, SHOP_FUTURE_CUES))
   const directUserEntry = userEntryAt >= 0 && userEntryAt > userRejectAt
@@ -310,15 +272,15 @@ export function detectInteractiveShop(storyText, shopName = '', userText = '') {
   return { inside: false, reason: directUserEntry ? 'story-did-not-acknowledge-shop' : 'no-entry-action' }
 }
 
-/** Suy SHOP khi model quên tag nhưng cảnh đã chứng minh đang mua sắm. */
+/** 未提供标签但购物场景已确认时推断商店。 */
 export function inferInteractiveShop(storyText, userText = '') {
   const check = detectInteractiveShop(storyText, '', userText)
   if (!check.inside) return null
-  return { name: check.name ?? 'Cửa hàng', type: check.type ?? '', size: check.size ?? '', inferred: true }
+  return { name: check.name ?? '商店', type: check.type ?? '', size: check.size ?? '', inferred: true }
 }
 
 
-// ---------- ĐẤU ĐÔI THỬ NGHIỆM (đợt 75) ----------
+// 双打判定（第 75 版）
 const BATTLE_CLUB_WORDS = [
   'battle club', 'câu lạc bộ chiến đấu', 'câu lạc bộ đấu pokémon',
   'câu lạc bộ đấu pokemon', 'sàn đấu câu lạc bộ',

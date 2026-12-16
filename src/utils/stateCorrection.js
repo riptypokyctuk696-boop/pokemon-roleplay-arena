@@ -1,6 +1,4 @@
-// Dot149: evidence-backed, non-narrative Pokémon attribute correction.
-// Proposals are NOT trusted as state. Only exact quotations from prior assistant
-// canon can authorize a patch; the player must also confirm it in the UI.
+// 第 149 次更新。在剧情之外依据证据修正宝可梦属性。候选方案不能直接写入状态，必须逐字引用助手此前的有效正文，并由玩家在界面确认。
 import { genderRatioForSpecies, normalizePokemonGender } from '../data/pokemonGender.js'
 
 const SUPPORTED_FIELDS = new Set(['gender', 'nickname', 'shiny'])
@@ -24,21 +22,21 @@ export function normalizedQuote(value) {
 }
 
 export function validateCorrectionProposal(proposal, { mon, speciesEntry, canonMessages, aliases = [] } = {}) {
-  if (!mon?.uid || !proposal || typeof proposal !== 'object') return { ok: false, error: 'Invalid Pokémon or proposal.' }
-  if (proposal.targetUid !== mon.uid) return { ok: false, error: 'Proposal targets a different Pokémon UID.' }
-  if (!SUPPORTED_FIELDS.has(proposal.field)) return { ok: false, error: 'Unsupported/unsafe field; no state was changed.' }
+  if (!mon?.uid || !proposal || typeof proposal !== 'object') return { ok: false, error: '宝可梦或修正方案无效。' }
+  if (proposal.targetUid !== mon.uid) return { ok: false, error: '修正方案指向了另一只宝可梦的 UID。' }
+  if (!SUPPORTED_FIELDS.has(proposal.field)) return { ok: false, error: '该字段不受支持或存在风险，未修改任何状态。' }
   const quote = normalizedQuote(proposal.evidenceQuote)
-  if (quote.length < 5 || quote.length > 400) return { ok: false, error: 'Evidence quotation is absent or invalid.' }
+  if (quote.length < 5 || quote.length > 400) return { ok: false, error: '缺少引文或引文无效。' }
   const evidenceSource = (canonMessages ?? []).find((message) => {
     if (message.role !== 'assistant' || message.hidden) return false
     return normalizedQuote(message.meta?.evidenceText || message.content).includes(quote)
   })
-  if (!evidenceSource) return { ok: false, error: 'Evidence was not found verbatim in canonical assistant prose.' }
-  // An evidence quotation must actually identify this species/individual.
+  if (!evidenceSource) return { ok: false, error: '在已确认的剧情正文中找不到完全一致的引文。' }
+  // 引文必须明确指向这一物种或个体。
   const names = [mon.species, mon.name, mon.nickname, ...aliases].filter(Boolean)
   const normalizeName = (value) => String(value ?? '').toLocaleLowerCase().replace(/[\s·・.()（）'’"“”\-—_:：]+/gu, '')
   if (!names.some((name) => normalizeName(quote).includes(normalizeName(name)))) {
-    return { ok: false, error: 'Quotation does not identify this Pokémon; may refer to an NPC or another species.' }
+    return { ok: false, error: '引文没有明确指向这只宝可梦，可能指的是 NPC 或其他物种。' }
   }
   let value = proposal.value
   if (proposal.field === 'gender') {
@@ -46,24 +44,24 @@ export function validateCorrectionProposal(proposal, { mon, speciesEntry, canonM
     if (!value || !GENDER_WORDS[value]?.test(quote)
       || (value === 'male' && GENDER_WORDS.female.test(quote))
       || (value === 'female' && GENDER_WORDS.male.test(quote))) {
-      return { ok: false, error: 'The quoted prose does not unambiguously establish this gender.' }
+      return { ok: false, error: '引文无法明确证明该性别。' }
     }
     const ratio = genderRatioForSpecies(speciesEntry)
     if (ratio && ((value === 'male' && ratio.M === 0) || (value === 'female' && ratio.F === 0) || (value === 'unknown' && ratio.M + ratio.F > 0))) {
-      return { ok: false, error: 'Gender contradicts the species canon.' }
+      return { ok: false, error: '所选性别与该物种的官方设定冲突。' }
     }
   } else if (proposal.field === 'shiny') {
     const positive = /(?:shiny|闪光|異色|异色|màu sắc khác thường|ánh kim)/iu.test(quote)
     const negative = /(?:not\s+shiny|non[- ]shiny|không\s+(?:phải\s+)?shiny|không\s+(?:phải\s+)?dị\s+sắc|并非闪光|不是闪光|非闪光|不是异色|並非異色)/iu.test(quote)
-    if (typeof value !== 'boolean' || (value ? !positive || negative : !negative)) return { ok: false, error: 'No unambiguous Shiny/non-Shiny evidence.' }
+    if (typeof value !== 'boolean' || (value ? !positive || negative : !negative)) return { ok: false, error: '没有明确证据能证明是否为异色宝可梦。' }
   } else if (proposal.field === 'nickname') {
     if (typeof value !== 'string' || !value.trim() || value.length > 60 || !quote.includes(value)
       || !/(biệt\s*danh|đặt\s*tên|gọi\s+(?:nó\s+)?là|nickname|named|called|绰号|昵称|取名|命名|叫做|称为)/iu.test(quote)) {
-      return { ok: false, error: 'Nickname not explicitly stated in quoted canon.' }
+      return { ok: false, error: '引文中未明确写出该昵称。' }
     }
     value = value.trim()
   }
-  if (mon[proposal.field] === value) return { ok: false, error: 'Pokémon already has this value.' }
+  if (mon[proposal.field] === value) return { ok: false, error: '这只宝可梦的当前属性值与建议值相同。' }
   return { ok: true, patch: { targetUid: mon.uid, field: proposal.field, before: mon[proposal.field] ?? null, value, evidenceQuote: quote, sourceMessageId: evidenceSource.id ?? null } }
 }
 

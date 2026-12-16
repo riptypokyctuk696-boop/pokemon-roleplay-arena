@@ -1,10 +1,7 @@
+import { TYPE_LABELS } from './pokemonTypes.js'
 import { abilityId, hasAbility, statusIsBlocked } from './pokemonAbilities.js'
 
-// ============ TRANG BỊ / HELD ITEM (đợt 81) ============
-// Thiết kế theo kiểu event-hook của Pokémon Showdown: dữ liệu vật phẩm chỉ
-// mô tả điều kiện, còn battle engine gọi đúng hook trước sát thương, sau sát
-// thương và cuối lượt. Nhờ vậy cùng một món không bị áp hai lần giữa đánh đơn
-// và đánh đôi, và vật phẩm tiêu hao biến mất đúng trên CÁ THỂ đang giữ nó.
+// 沿用 Showdown 的事件机制。道具数据描述触发条件，战斗引擎在伤害前后和回合结束时调用相应逻辑。单打和双打共用，避免重复结算，并确保消耗品从正确的个体上移除。
 
 export function itemId(value) {
   if (value && typeof value === 'object') return itemId(value.id ?? value.name)
@@ -35,9 +32,7 @@ const TYPE_CRYSTALS = {
   darkiniumz: 'dark', steeliumz: 'steel', fairiumz: 'fairy',
 }
 
-// Fallback cho cache Pokédex cũ chưa có `requiredItem`. Tên nhiều Mega
-// Stone không thể suy máy móc từ tên loài (Mewtwonite, Sablenite, Diancite...),
-// nên dùng bảng rõ ràng thay vì đoán rồi cho phép sai viên đá.
+// 兼容缺少 requiredItem 的旧图鉴缓存。许多超级石的名称无法按物种机械推导，因此逐项列出映射。
 const MEGA_STONE_BY_FORME = {
   abomasnowmega: 'abomasite', absolmega: 'absolite', aerodactylmega: 'aerodactylite', aggronmega: 'aggronite',
   alakazammega: 'alakazite', altariamega: 'altarianite', ampharosmega: 'ampharosite', audinomega: 'audinite',
@@ -53,21 +48,13 @@ const MEGA_STONE_BY_FORME = {
   swampertmega: 'swampertite', tyranitarmega: 'tyranitarite', venusaurmega: 'venusaurite',
 }
 
-// Đợt 114: KHÔNG được suy "mọi tên kết thúc bằng -ite" là Mega Stone.
-// Từ "Elite" cũng kết thúc bằng `ite`, khiến item fan-made như
-// "Đồ hộp dinh dưỡng Pokémon hạng Elite" bị biến thành Mega Stone, nhận
-// mô tả sai và thậm chí bị coi là held item. Chỉ whitelist đúng các viên
-// Mega Stone canon mà engine thực sự hỗ trợ.
+// 只允许引擎实际支持的超级石。按 -ite 后缀判断会把名称含 Elite 的自创食品误判为超级石，导致说明和装备权限错误。
 const CANONICAL_MEGA_STONE_IDS = new Set(Object.values(MEGA_STONE_BY_FORME))
 export function isCanonicalMegaStoneId(value) {
   return CANONICAL_MEGA_STONE_IDS.has(itemId(value))
 }
 
-// Z-Crystal riêng phải khớp CẢ loài/forme lẫn chiêu gốc. Bản cũ chỉ dò xem
-// tên crystal có chứa tên loài nên Pikanium Z không bao giờ khớp Pikachu, còn
-// một số crystal tên gần giống lại có nguy cơ mở sai. Danh sách này bám đúng
-// điều kiện dữ liệu item của Showdown, nhưng engine hiện chỉ hỗ trợ Z-Move gây
-// sát thương (chưa triển khai Z-Status).
+// 专属 Z 纯晶必须同时匹配物种或形态及原招式，仅靠名称可能误判皮卡丘等专属纯晶。按 Showdown 道具条件匹配，目前只支持攻击类 Z 招式。
 const SPECIAL_Z_CRYSTALS = {
   aloraichiumz: { species: ['raichualola'], moves: ['thunderbolt'] },
   decidiumz: { species: ['decidueye'], moves: ['spiritshackle'] },
@@ -105,76 +92,75 @@ function entry(id, name, desc, extra = {}) {
 }
 
 export const TRAINER_GEAR_ITEMS = [
-  entry('key-stone', 'Key Stone', 'Thiết bị của huấn luyện viên để kích hoạt Mega Evolution; không phải đồ Pokémon cầm.', { category: 'gimmick', holdable: false }),
-  entry('mega-ring', 'Mega Ring', 'Một dạng Key Stone đeo tay của huấn luyện viên.', { category: 'gimmick', holdable: false, gear: 'mega' }),
-  entry('mega-bracelet', 'Mega Bracelet', 'Một dạng Key Stone đeo tay của huấn luyện viên.', { category: 'gimmick', holdable: false, gear: 'mega' }),
-  entry('z-ring', 'Z-Ring', 'Thiết bị của huấn luyện viên để dùng Z-Move; Pokémon vẫn phải cầm đúng Z-Crystal.', { category: 'gimmick', holdable: false, gear: 'zmove' }),
-  entry('z-power-ring', 'Z-Power Ring', 'Thiết bị của huấn luyện viên để dùng Z-Move.', { category: 'gimmick', holdable: false, gear: 'zmove' }),
-  entry('dynamax-band', 'Dynamax Band', 'Thiết bị của huấn luyện viên để Dynamax tại nơi cho phép.', { category: 'gimmick', holdable: false, gear: 'dynamax' }),
-  entry('tera-orb', 'Tera Orb', 'Thiết bị của huấn luyện viên để Terastalize.', { category: 'gimmick', holdable: false, gear: 'tera' }),
+  entry('key-stone', 'Key Stone', '训练家用于发动超级进化的装备，宝可梦无法携带。', { category: 'gimmick', holdable: false }),
+  entry('mega-ring', 'Mega Ring', '训练家戴在手腕上的钥石。', { category: 'gimmick', holdable: false, gear: 'mega' }),
+  entry('mega-bracelet', 'Mega Bracelet', '训练家戴在手腕上的钥石。', { category: 'gimmick', holdable: false, gear: 'mega' }),
+  entry('z-ring', 'Z-Ring', '训练家用于发动 Z 招式的装备，宝可梦仍需携带对应的 Z 纯晶。', { category: 'gimmick', holdable: false, gear: 'zmove' }),
+  entry('z-power-ring', 'Z-Power Ring', '训练家用于发动 Z 招式的装备。', { category: 'gimmick', holdable: false, gear: 'zmove' }),
+  entry('dynamax-band', 'Dynamax Band', '训练家可用它在指定地点发动极巨化。', { category: 'gimmick', holdable: false, gear: 'dynamax' }),
+  entry('tera-orb', 'Tera Orb', '训练家用于发动太晶化的装备。', { category: 'gimmick', holdable: false, gear: 'tera' }),
 ]
 
 export const HELD_ITEMS = [
-  entry('leftovers', 'Leftovers', 'Cuối mỗi lượt hồi 1/16 HP tối đa.'),
-  entry('black-sludge', 'Black Sludge', 'Pokémon hệ Poison hồi 1/16 HP mỗi lượt; Pokémon khác mất 1/8 HP.'),
-  entry('life-orb', 'Life Orb', 'Chiêu gây sát thương mạnh hơn 30%; sau khi gây sát thương mất 1/10 HP (Magic Guard chặn phản lực).'),
-  entry('expert-belt', 'Expert Belt', 'Chiêu siêu hiệu quả mạnh hơn 20%.'),
-  entry('muscle-band', 'Muscle Band', 'Chiêu Physical mạnh hơn 10%.'),
-  entry('wise-glasses', 'Wise Glasses', 'Chiêu Special mạnh hơn 10%.'),
-  entry('choice-band', 'Choice Band', 'Tăng Attack 50%, nhưng sau khi ra chiêu chỉ được dùng lại chiêu đó cho tới khi đổi Pokémon.'),
-  entry('choice-specs', 'Choice Specs', 'Tăng Special Attack 50%, nhưng bị khóa vào chiêu đầu tiên.'),
-  entry('choice-scarf', 'Choice Scarf', 'Tăng Speed 50%, nhưng bị khóa vào chiêu đầu tiên.'),
-  entry('assault-vest', 'Assault Vest', 'Tăng Special Defense 50%, nhưng không thể dùng chiêu Status.'),
-  entry('eviolite', 'Eviolite', 'Pokémon còn có thể tiến hóa được tăng Defense và Special Defense 50%.'),
-  entry('focus-sash', 'Focus Sash', 'Nếu đang đầy HP, một đòn đủ hạ gục sẽ để lại 1 HP rồi vật phẩm bị tiêu hao.'),
-  entry('focus-band', 'Focus Band', 'Có 10% cơ hội sống ở 1 HP trước đòn hạ gục; không bị tiêu hao.'),
-  entry('weakness-policy', 'Weakness Policy', 'Khi bị chiêu siêu hiệu quả gây sát thương, tăng Attack và Special Attack 2 bậc rồi tiêu hao.'),
-  entry('air-balloon', 'Air Balloon', 'Miễn nhiễm chiêu Ground cho tới khi bị một chiêu gây sát thương làm vỡ.'),
-  entry('rocky-helmet', 'Rocky Helmet', 'Kẻ đánh bằng chiêu tiếp xúc mất 1/6 HP tối đa.'),
-  entry('shell-bell', 'Shell Bell', 'Hồi HP bằng 1/8 sát thương vừa gây ra.'),
-  entry('sitrus-berry', 'Sitrus Berry', 'Khi HP còn không quá một nửa, hồi 1/4 HP rồi tiêu hao.'),
-  entry('oran-berry', 'Oran Berry', 'Khi HP còn không quá một nửa, hồi 10 HP rồi tiêu hao.'),
-  entry('lum-berry', 'Lum Berry', 'Chữa bất kỳ trạng thái chính nào rồi tiêu hao.'),
-  entry('chesto-berry', 'Chesto Berry', 'Chữa ngủ rồi tiêu hao.'),
-  entry('cheri-berry', 'Cheri Berry', 'Chữa tê liệt rồi tiêu hao.'),
-  entry('pecha-berry', 'Pecha Berry', 'Chữa độc rồi tiêu hao.'),
-  entry('rawst-berry', 'Rawst Berry', 'Chữa bỏng rồi tiêu hao.'),
-  entry('aspear-berry', 'Aspear Berry', 'Chữa đóng băng rồi tiêu hao.'),
-  entry('flame-orb', 'Flame Orb', 'Cuối lượt gây bỏng cho Pokémon giữ nếu không miễn nhiễm.'),
-  entry('toxic-orb', 'Toxic Orb', 'Cuối lượt gây độc cho Pokémon giữ nếu không miễn nhiễm.'),
-  entry('sticky-barb', 'Sticky Barb', 'Cuối lượt mất 1/8 HP.'),
-  entry('iron-ball', 'Iron Ball', 'Giảm Speed còn một nửa và làm mất miễn nhiễm Ground của Flying/Levitate.'),
-  entry('lagging-tail', 'Lagging Tail', 'Pokémon giữ thường hành động sau trong cùng mức ưu tiên.'),
-  entry('damp-rock', 'Damp Rock', 'Mưa do Pokémon tạo kéo dài 8 lượt thay vì 5.'),
-  entry('heat-rock', 'Heat Rock', 'Nắng do Pokémon tạo kéo dài 8 lượt thay vì 5.'),
-  entry('smooth-rock', 'Smooth Rock', 'Bão cát do Pokémon tạo kéo dài 8 lượt thay vì 5.'),
-  entry('icy-rock', 'Icy Rock', 'Tuyết do Pokémon tạo kéo dài 8 lượt thay vì 5.'),
-  entry('light-ball', 'Light Ball', 'Pikachu tăng gấp đôi Attack và Special Attack.'),
-  entry('thick-club', 'Thick Club', 'Cubone hoặc Marowak tăng gấp đôi Attack.'),
-  entry('quick-powder', 'Quick Powder', 'Ditto chưa biến hình tăng gấp đôi Speed.'),
-  entry('metal-powder', 'Metal Powder', 'Ditto chưa biến hình tăng Defense và Special Defense 50%.'),
-  entry('deep-sea-tooth', 'Deep Sea Tooth', 'Clamperl tăng gấp đôi Special Attack.'),
-  entry('deep-sea-scale', 'Deep Sea Scale', 'Clamperl tăng gấp đôi Special Defense.'),
-  // Vật phẩm tiến hoá qua trao đổi/cầm khi lên cấp. Chúng phải là held item
-  // thật để EQUIP và bộ kiểm tra evolution cùng nhìn thấy đúng một trạng thái.
-  entry('kings-rock', "King's Rock", 'Vật phẩm tiến hoá của Poliwhirl/Slowpoke khi trao đổi.'),
-  entry('dragon-scale', 'Dragon Scale', 'Vật phẩm tiến hoá của Seadra khi trao đổi.'),
-  entry('upgrade', 'Upgrade', 'Vật phẩm tiến hoá của Porygon khi trao đổi.'),
-  entry('dubious-disc', 'Dubious Disc', 'Vật phẩm tiến hoá của Porygon2 khi trao đổi.'),
-  entry('protector', 'Protector', 'Vật phẩm tiến hoá của Rhydon khi trao đổi.'),
-  entry('electirizer', 'Electirizer', 'Vật phẩm tiến hoá của Electabuzz khi trao đổi.'),
-  entry('magmarizer', 'Magmarizer', 'Vật phẩm tiến hoá của Magmar khi trao đổi.'),
-  entry('reaper-cloth', 'Reaper Cloth', 'Vật phẩm tiến hoá của Dusclops khi trao đổi.'),
-  entry('razor-claw', 'Razor Claw', 'Vật phẩm tiến hoá khi cầm và lên cấp vào ban đêm.'),
-  entry('razor-fang', 'Razor Fang', 'Vật phẩm tiến hoá của Gligar khi cầm và lên cấp vào ban đêm.'),
-  entry('prism-scale', 'Prism Scale', 'Vật phẩm tiến hoá của Feebas khi trao đổi.'),
-  entry('whipped-dream', 'Whipped Dream', 'Vật phẩm tiến hoá của Swirlix khi trao đổi.'),
-  entry('sachet', 'Sachet', 'Vật phẩm tiến hoá của Spritzee khi trao đổi.'),
-  entry('oval-stone', 'Oval Stone', 'Vật phẩm tiến hoá của Happiny khi cầm và lên cấp ban ngày.'),
-  entry('soul-dew', 'Soul Dew', 'Latias/Latios tăng sức mạnh chiêu Psychic và Dragon 20%.'),
-  ...Object.entries(TYPE_BOOSTERS).map(([type, [id, name]]) => entry(id, name, `Chiêu hệ ${TYPE_LABEL[type]} mạnh hơn 20%.`, { boostType: type })),
-  ...Object.entries(TYPE_CRYSTALS).map(([id, type]) => entry(id, `${TYPE_LABEL[type]}ium Z`, `Z-Crystal hệ ${TYPE_LABEL[type]}; cần Z-Ring và chiêu gây sát thương cùng hệ.`, { zType: type, ignoreKlutz: true })),
-  ...Object.entries(RESIST_BERRIES).map(([id, type]) => entry(id, id.replace(/berry$/, ' Berry').replace(/(^|\s)\w/g, (m) => m.toUpperCase()), `Giảm một nửa sát thương từ một chiêu hệ ${TYPE_LABEL[type]} siêu hiệu quả rồi tiêu hao.`, { resistType: type })),
+  entry('leftovers', 'Leftovers', '每回合结束时恢复最大 HP 的 1/16。'),
+  entry('black-sludge', 'Black Sludge', '毒属性宝可梦每回合恢复最大 HP 的 1/16，其他宝可梦则损失最大 HP 的 1/8。'),
+  entry('life-orb', 'Life Orb', '攻击招式的威力提高 30%，造成伤害后损失最大 HP 的 1/10。魔法防守能避免此伤害。'),
+  entry('expert-belt', 'Expert Belt', '效果绝佳的招式威力提高 20%。'),
+  entry('muscle-band', 'Muscle Band', '物理招式威力提高 10%。'),
+  entry('wise-glasses', 'Wise Glasses', '特殊招式威力提高 10%。'),
+  entry('choice-band', 'Choice Band', '攻击提高 50%，在替换下场前只能重复使用首次使出的招式。'),
+  entry('choice-specs', 'Choice Specs', '特攻提高 50%，但只能使用首次使出的招式。'),
+  entry('choice-scarf', 'Choice Scarf', '速度提高 50%，但只能使用首次使出的招式。'),
+  entry('assault-vest', 'Assault Vest', '特防提高 50%，但无法使用变化招式。'),
+  entry('eviolite', 'Eviolite', '尚能进化的宝可梦携带后，防御和特防提高 50%。'),
+  entry('focus-sash', 'Focus Sash', 'HP 全满时受到足以倒下的攻击，能以 1 HP 撑住，随后消耗该道具。'),
+  entry('focus-band', 'Focus Band', '受到足以倒下的攻击时，有 10% 的概率以 1 HP 撑住。不会消耗。'),
+  entry('weakness-policy', 'Weakness Policy', '受到效果绝佳的招式伤害后，攻击和特攻各提高 2 级，随后消耗该道具。'),
+  entry('air-balloon', 'Air Balloon', '免疫地面属性招式，直到气球被攻击招式击破。'),
+  entry('rocky-helmet', 'Rocky Helmet', '使用接触类招式的攻击者会损失其最大 HP 的 1/6。'),
+  entry('shell-bell', 'Shell Bell', '恢复相当于本次所造成伤害 1/8 的 HP。'),
+  entry('sitrus-berry', 'Sitrus Berry', 'HP 不超过一半时，恢复最大 HP 的 1/4，随后消耗。'),
+  entry('oran-berry', 'Oran Berry', 'HP 不超过一半时，恢复 10 HP，随后消耗。'),
+  entry('lum-berry', 'Lum Berry', '治愈任一主要异常状态，随后消耗。'),
+  entry('chesto-berry', 'Chesto Berry', '解除睡眠，随后消耗。'),
+  entry('cheri-berry', 'Cheri Berry', '解除麻痹，随后消耗。'),
+  entry('pecha-berry', 'Pecha Berry', '解除中毒，随后消耗。'),
+  entry('rawst-berry', 'Rawst Berry', '解除灼伤，随后消耗。'),
+  entry('aspear-berry', 'Aspear Berry', '解除冰冻，随后消耗。'),
+  entry('flame-orb', 'Flame Orb', '回合结束时，携带者若无法免疫就会灼伤。'),
+  entry('toxic-orb', 'Toxic Orb', '回合结束时，携带者若无法免疫就会中毒。'),
+  entry('sticky-barb', 'Sticky Barb', '每回合结束时损失最大 HP 的 1/8。'),
+  entry('iron-ball', 'Iron Ball', '速度减半。飞行属性或拥有飘浮特性的宝可梦会失去对地面属性招式的免疫。'),
+  entry('lagging-tail', 'Lagging Tail', '在相同优先度下，携带者通常后行动。'),
+  entry('damp-rock', 'Damp Rock', '携带者引发的降雨从 5 回合延长至 8 回合。'),
+  entry('heat-rock', 'Heat Rock', '携带者引发的晴天从 5 回合延长至 8 回合。'),
+  entry('smooth-rock', 'Smooth Rock', '携带者引发的沙暴从 5 回合延长至 8 回合。'),
+  entry('icy-rock', 'Icy Rock', '携带者引发的降雪从 5 回合延长至 8 回合。'),
+  entry('light-ball', 'Light Ball', '皮卡丘的攻击和特攻翻倍。'),
+  entry('thick-club', 'Thick Club', '卡拉卡拉或嘎啦嘎啦的攻击翻倍。'),
+  entry('quick-powder', 'Quick Powder', '尚未变身的百变怪速度翻倍。'),
+  entry('metal-powder', 'Metal Powder', '尚未变身的百变怪防御和特防提高 50%。'),
+  entry('deep-sea-tooth', 'Deep Sea Tooth', '珍珠贝的特攻翻倍。'),
+  entry('deep-sea-scale', 'Deep Sea Scale', '珍珠贝的特防翻倍。'),
+  // 交换或升级进化所需道具必须实际处于携带状态，让 EQUIP 和进化校验读取同一状态。
+  entry('kings-rock', "King's Rock", '蚊香君或呆呆兽携带此道具参与交换时会进化。'),
+  entry('dragon-scale', 'Dragon Scale', '海刺龙携带此道具参与交换时会进化。'),
+  entry('upgrade', 'Upgrade', '多边兽携带此道具参与交换时会进化。'),
+  entry('dubious-disc', 'Dubious Disc', '多边兽Ⅱ携带此道具参与交换时会进化。'),
+  entry('protector', 'Protector', '钻角犀兽携带此道具参与交换时会进化。'),
+  entry('electirizer', 'Electirizer', '电击兽携带此道具参与交换时会进化。'),
+  entry('magmarizer', 'Magmarizer', '鸭嘴火兽携带此道具参与交换时会进化。'),
+  entry('reaper-cloth', 'Reaper Cloth', '彷徨夜灵携带此道具参与交换时会进化。'),
+  entry('razor-claw', 'Razor Claw', '携带后在夜间升级时用于进化。'),
+  entry('razor-fang', 'Razor Fang', '天蝎携带此道具在夜间升级时会进化。'),
+  entry('prism-scale', 'Prism Scale', '丑丑鱼携带此道具参与交换时会进化。'),
+  entry('whipped-dream', 'Whipped Dream', '绵绵泡芙携带此道具参与交换时会进化。'),
+  entry('sachet', 'Sachet', '粉香香携带此道具参与交换时会进化。'),
+  entry('oval-stone', 'Oval Stone', '小福蛋携带此道具在白天升级时会进化。'),
+  entry('soul-dew', 'Soul Dew', '拉帝亚斯或拉帝欧斯的超能力和龙属性招式威力提高 20%。'),
+  ...Object.entries(TYPE_BOOSTERS).map(([type, [id, name]]) => entry(id, name, `使${TYPE_LABELS[type]}属性招式的威力提高 20%。`, { boostType: type })),
+  ...Object.entries(TYPE_CRYSTALS).map(([id, type]) => entry(id, `${TYPE_LABEL[type]}ium Z`, `Z 纯晶，属性为${TYPE_LABELS[type]}。需要 Z 手环和相同属性的攻击招式。`, { zType: type, ignoreKlutz: true })),
+  ...Object.entries(RESIST_BERRIES).map(([id, type]) => entry(id, id.replace(/berry$/, ' Berry').replace(/(^|\s)\w/g, (m) => m.toUpperCase()), `受到一次效果绝佳的${TYPE_LABELS[type]}属性攻击时，伤害减半，随后消耗。`, { resistType: type })),
 ]
 
 export const ALL_EQUIPMENT_ITEMS = [...TRAINER_GEAR_ITEMS, ...HELD_ITEMS]
@@ -184,8 +170,7 @@ export function normalizeHeldItem(raw) {
   if (!raw) return null
   const resolved = resolveHeldItemByName(raw)
   if (resolved) return { id: resolved.id, name: resolved.name, ...(raw?.fromInfinite || raw?.infinite ? { fromInfinite: true } : {}) }
-  // Semantic canon có thể tạo held item fan-made. Giữ object tối thiểu thay vì
-  // xoá trang bị chỉ vì bảng item chuẩn không biết tên đó.
+  // 允许剧情生成自创道具。标准表中没有记录时也要保留最小对象，防止装备消失。
   if (typeof raw === 'object' && raw.name && raw.holdable) {
     return {
       id: raw.id || `custom-${itemId(raw.name) || 'held-item'}`,
@@ -204,32 +189,30 @@ export function heldItemData(monOrItem) {
     : monOrItem
   const resolved = resolveHeldItemByName(raw)
   if (resolved) return resolved
-  // Held item do cốt truyện tạo không có battle rule chuẩn nhưng vẫn là
-  // state thật: Summary/HUD phải hiển thị và cá thể phải tiếp tục "cầm" nó.
+  // 没有标准战斗规则的剧情道具也是有效状态，须保留在个体上并显示在详情及状态栏中。
   if (raw && typeof raw === 'object' && raw.name && raw.holdable) return raw
   return null
 }
 
 export function heldItemLabel(mon) {
-  return heldItemData(mon)?.name ?? 'Không có'
+  return heldItemData(mon)?.name ?? '无'
 }
 
 export function resolveHeldItemByName(raw) {
   const id = itemId(raw)
   if (!id) return null
   if (BY_ID.has(id)) return BY_ID.get(id)
-  // Mega Stone / Z-Crystal động chỉ được nhận diện qua whitelist canon.
-  // Không suy từ hậu tố tên: "Elite" từng bị hiểu nhầm thành "...ite".
+  // 动态超级石和 Z 纯晶必须匹配白名单，避免因 Elite 等名称的后缀而误判。
   if (isCanonicalMegaStoneId(id)) {
     const name = typeof raw === 'object' ? (raw.name ?? raw.id) : String(raw)
-    return entry(id, name, 'Mega Stone dành cho đúng loài/forme; cần thêm Key Stone của huấn luyện viên.', { megaStone: true, ignoreKlutz: true })
+    return entry(id, name, '对应物种或形态专用的超级石，训练家还需拥有钥石。', { megaStone: true, ignoreKlutz: true })
   }
   if (isCanonicalZCrystalId(id)) {
     const name = typeof raw === 'object' ? (raw.name ?? raw.id) : String(raw)
     const zType = TYPE_CRYSTALS[id]
     return entry(id, name, zType
-      ? `Z-Crystal hệ ${TYPE_LABEL[zType]}; cần Z-Ring và chiêu gây sát thương cùng hệ.`
-      : 'Z-Crystal đặc biệt; chỉ hoạt động khi đúng Pokémon/chiêu và huấn luyện viên có Z-Ring.', {
+      ? `Z 纯晶，属性为${TYPE_LABELS[zType]}。需要 Z 手环和相同属性的攻击招式。`
+      : '专属 Z 纯晶。只有宝可梦和招式均匹配，且训练家拥有 Z 手环时才能使用。', {
       ...(zType ? { zType } : { zCrystal: true }), ignoreKlutz: true,
     })
   }
@@ -302,9 +285,7 @@ export function groundedByHeldItem(mon) {
   return heldItemIsActive(mon) && heldItemData(mon)?.id === 'iron-ball'
 }
 
-/** Trả về bảng hệ dùng để tính khắc hệ sau khi xét Iron Ball. Dùng chung cho
- * sát thương, nhãn hiệu quả, Weakness Policy, Expert Belt và resist Berry để
- * các nhánh không tự tính mỗi kiểu. */
+/** 返回考虑黑色铁球后的防守属性，供伤害、效果提示、弱点保险、达人带和减伤树果共用。 */
 export function defenderTypesWithHeldItem(defender, moveType) {
   const types = defender?.types ?? []
   if (abilityId(moveType) !== 'ground' || !groundedByHeldItem(defender)) return types
@@ -314,11 +295,9 @@ export function defenderTypesWithHeldItem(defender, moveType) {
 export function canKnockOffHeldItem(mon) {
   const it = heldItemData(mon)
   if (!mon?.heldItem || !it) return false
-  // Sticky Hold giữ chặt vật phẩm. Chặn ngay từ bước tính điều kiện để Knock Off
-  // không vừa được tăng lực vừa âm thầm làm mất trang bị trong state trận.
+  // 黏着特性会保住道具。在判断拍落条件时立即拦截，避免招式仍获得加成或实际移除道具。
   if (hasAbility(mon, 'Sticky Hold')) return false
-  // Z-Crystal và Mega Stone được xem là vật phẩm khóa forme/gimmick; không
-  // cho Knock Off gỡ để tránh mở trạng thái không hợp lệ giữa trận.
+  // 拍落不能移除锁定形态或特殊机制的 Z 纯晶和超级石，以免战斗中出现无效状态。
   return !it.zType && !it.zCrystal && !it.megaStone
 }
 
@@ -329,9 +308,7 @@ function knockOffHeldItem(mon) {
   return next
 }
 
-/** Knock Off chỉ gỡ món trong runtime trận. Khi trận kết thúc, món không tiêu
- * hao phải quay lại đúng cá thể; Berry/Focus Sash/Life Orb tiêu hao không có
- * `knockedOffHeldItem` nên không được phục hồi nhầm. */
+/** 拍落只在当前对战移除道具，结算时按个体恢复。正常消耗的道具没有 knockedOffHeldItem，不能误恢复。 */
 export function restoreTransientHeldItem(mon) {
   if (!mon) return mon
   const next = { ...mon }
@@ -345,9 +322,7 @@ export function heldItemDamageMultiplier(attacker, move, effectiveness = 1, defe
   const it = heldItemIsActive(attacker) ? heldItemData(attacker) : null
   let mult = 1
   const moveKey = itemId(move?.baseMoveName ?? move?.name)
-  // Các chiêu phụ thuộc held item thường bị bỏ sót khi chỉ đọc basePower tĩnh
-  // từ moves.json. Acrobatics tăng lực khi thật sự không còn item; Knock Off
-  // chỉ tăng lực khi mục tiêu đang có món có thể bị gỡ trong trận.
+  // 只读取 moves.json 的固定威力会漏掉道具条件。杂技仅在未携带道具时增强，拍落仅在目标有可移除道具时增强。
   if (moveKey === 'acrobatics' && !attacker?.heldItem) mult *= 2
   if (moveKey === 'knockoff' && canKnockOffHeldItem(defender)) mult *= 1.5
   if (it?.id === 'life-orb') mult *= 1.3
@@ -364,12 +339,12 @@ function moveIdentity(move) {
 }
 
 export function heldItemMoveAllowed(mon, move) {
-  if (!move) return { allowed: false, reason: 'Không có chiêu hợp lệ.' }
+  if (!move) return { allowed: false, reason: '没有可用的招式。' }
   if (heldItemIsActive(mon) && heldItemData(mon)?.id === 'assault-vest' && move.category === 'Status') {
-    return { allowed: false, reason: `${heldItemData(mon).name} không cho dùng chiêu Status.` }
+    return { allowed: false, reason: `${heldItemData(mon).name}使携带者无法使用变化招式。` }
   }
   if (!mon?.dyna && heldItemIsActive(mon) && ['choice-band', 'choice-specs', 'choice-scarf'].includes(heldItemData(mon)?.id) && mon.choiceLock && itemId(mon.choiceLock) !== itemId(moveIdentity(move))) {
-    return { allowed: false, reason: `${heldItemData(mon).name} đang khóa ${mon.name} vào ${mon.choiceLock}.` }
+    return { allowed: false, reason: `${heldItemData(mon).name}使${mon.name}只能使用${mon.choiceLock}。` }
   }
   return { allowed: true, reason: '' }
 }
@@ -406,21 +381,21 @@ export function beforeDamageHeldItem({ attacker, defender, move, damage, effecti
   const it = heldItemData(nextDefender)
   const moveType = abilityId(move?.type)
   if (it.id === 'air-balloon' && moveType === 'ground') {
-    return { defender: nextDefender, damage: 0, logs: [`Air Balloon giúp ${nextDefender.name} tránh chiêu hệ Ground!`], immune: true }
+    return { defender: nextDefender, damage: 0, logs: [`气球让${nextDefender.name}避开了地面属性招式！`], immune: true }
   }
   if (!berryBlocked && it.resistType === moveType && (effectiveness > 1 || it.id === 'chilanberry')) {
     nextDamage = Math.max(1, Math.floor(nextDamage / 2))
-    logs.push(`${it.name} làm yếu đòn siêu hiệu quả!`)
+    logs.push(`${it.name}削弱了效果绝佳的攻击！`)
     nextDefender = consumeHeldItem(nextDefender)
   }
   if (nextDamage >= nextDefender.hp && nextDefender.hp === nextDefender.maxHp) {
     if (it.id === 'focus-sash') {
       nextDamage = Math.max(0, nextDefender.hp - 1)
-      logs.push(`${nextDefender.name} bám trụ ở 1 HP nhờ Focus Sash!`)
+      logs.push(`${nextDefender.name}靠气势披带以 1 HP 撑住了！`)
       nextDefender = consumeHeldItem(nextDefender)
     } else if (it.id === 'focus-band' && Math.random() < 0.1) {
       nextDamage = Math.max(0, nextDefender.hp - 1)
-      logs.push(`${nextDefender.name} bám trụ ở 1 HP nhờ Focus Band!`)
+      logs.push(`${nextDefender.name}靠气势头带以 1 HP 撑住了！`)
     }
   }
   return { defender: nextDefender, damage: nextDamage, logs }
@@ -438,21 +413,20 @@ export function afterDamageHeldItem({ attacker, defender, move, damage, effectiv
   if (damage <= 0) return { attacker: nextAttacker, defender: nextDefender, attackerBoosts, logs }
 
   if (heldItemIsActive(nextDefender) && heldItemData(nextDefender)?.id === 'air-balloon') {
-    logs.push(`Air Balloon của ${nextDefender.name} đã vỡ!`)
+    logs.push(`${nextDefender.name}的气球破裂了！`)
     nextDefender = consumeHeldItem(nextDefender)
   }
   if (heldItemIsActive(nextDefender) && heldItemData(nextDefender)?.id === 'weakness-policy' && effectiveness > 1 && nextDefender.hp > 0) {
-    logs.push(`Weakness Policy của ${nextDefender.name} kích hoạt!`)
+    logs.push(`${nextDefender.name}的弱点保险发动了！`)
     attackerBoosts = { atk: 2, spa: 2, target: 'defender' }
     nextDefender = consumeHeldItem(nextDefender)
   }
   if (heldItemIsActive(nextDefender) && heldItemData(nextDefender)?.id === 'rocky-helmet' && isContact(move) && nextAttacker.hp > 0 && !hasAbility(nextAttacker, 'Magic Guard')) {
     const recoil = Math.max(1, Math.floor(nextAttacker.maxHp / 6))
     nextAttacker.hp = Math.max(0, nextAttacker.hp - recoil)
-    logs.push(`${nextAttacker.name} mất ${recoil} HP vì Rocky Helmet.`)
+    logs.push(`${nextAttacker.name}损失了${recoil} HP（凸凸头盔）。`)
   }
-  // Berry hồi máu kích hoạt ngay giữa chuỗi multi-hit, giống battle event của
-  // Showdown; không chờ tới cuối lượt. Unnerve của đối thủ chặn việc ăn Berry.
+  // 多段攻击中途就可触发回血树果。对手的紧张感会阻止食用树果。
   if (!berryBlocked) {
     const berry = berryHeal(nextDefender)
     nextDefender = berry.mon
@@ -461,14 +435,12 @@ export function afterDamageHeldItem({ attacker, defender, move, damage, effectiv
   if (itemId(move?.baseMoveName ?? move?.name) === 'knockoff' && canKnockOffHeldItem(nextDefender)) {
     const removed = heldItemData(nextDefender)?.name
     nextDefender = knockOffHeldItem(nextDefender)
-    logs.push(`${nextDefender.name} bị đánh rơi ${removed}!`)
+    logs.push(`${nextDefender.name}被打落了携带的${removed}！`)
   }
   return { attacker: nextAttacker, defender: nextDefender, attackerBoosts, logs }
 }
 
-/** Hiệu ứng của vật phẩm bên tấn công chỉ chạy MỘT LẦN sau toàn bộ chiêu.
- * Tách khỏi afterDamageHeldItem để Life Orb/Shell Bell không bị nhân theo số
- * hit hoặc số mục tiêu trong đấu đôi. */
+/** 进攻方道具只在整招结束后结算一次。与 afterDamageHeldItem 分开，防止生命宝珠或贝壳之铃随命中次数或双打目标数重复触发。 */
 export function afterMoveHeldItem({ attacker, move, totalDamage }) {
   let nextAttacker = { ...attacker }
   const logs = []
@@ -479,13 +451,13 @@ export function afterMoveHeldItem({ attacker, move, totalDamage }) {
     && !(hasAbility(nextAttacker, 'Sheer Force') && move?.secondary)) {
     const recoil = Math.max(1, Math.floor(nextAttacker.maxHp / 10))
     nextAttacker.hp = Math.max(0, nextAttacker.hp - recoil)
-    logs.push(`${nextAttacker.name} mất ${recoil} HP vì Life Orb.`)
+    logs.push(`${nextAttacker.name}损失了${recoil} HP（生命宝珠）。`)
   }
   if (heldItemIsActive(nextAttacker) && id === 'shell-bell' && nextAttacker.hp > 0) {
     const heal = Math.max(1, Math.floor(totalDamage / 8))
     const before = nextAttacker.hp
     nextAttacker.hp = Math.min(nextAttacker.maxHp, nextAttacker.hp + heal)
-    if (nextAttacker.hp > before) logs.push(`${nextAttacker.name} hồi ${nextAttacker.hp - before} HP nhờ Shell Bell.`)
+    if (nextAttacker.hp > before) logs.push(`${nextAttacker.name}恢复了${nextAttacker.hp - before} HP（贝壳之铃）。`)
   }
   return { attacker: nextAttacker, logs }
 }
@@ -501,7 +473,7 @@ function berryHeal(mon) {
   let next = { ...mon, hp: Math.min(mon.maxHp, mon.hp + heal) }
   const item = heldItemData(mon)?.name
   next = consumeHeldItem(next)
-  return { mon: next, logs: [`${mon.name} hồi ${next.hp - before} HP nhờ ${item}.`] }
+  return { mon: next, logs: [`${mon.name}恢复了${next.hp - before} HP，得益于${item}。`] }
 }
 
 export function afterStatusHeldItem(mon, berryBlocked = false) {
@@ -511,7 +483,7 @@ export function afterStatusHeldItem(mon, berryBlocked = false) {
   if (id !== 'lum-berry' && cures[id] !== mon.status) return { mon, logs: [] }
   const item = heldItemData(mon).name
   const next = consumeHeldItem({ ...mon, status: null, sleepTurns: undefined })
-  return { mon: next, logs: [`${item} chữa trạng thái cho ${mon.name}.`] }
+  return { mon: next, logs: [`${item}解除了${mon.name}的异常状态。`] }
 }
 
 export function endTurnHeldItemEffect(mon, berryBlocked = false) {
@@ -525,17 +497,17 @@ export function endTurnHeldItemEffect(mon, berryBlocked = false) {
       const heal = Math.max(1, Math.floor(next.maxHp / 16))
       const before = next.hp
       next.hp = Math.min(next.maxHp, next.hp + heal)
-      if (next.hp > before) logs.push(`${next.name} hồi ${next.hp - before} HP nhờ ${heldItemData(mon).name}.`)
+      if (next.hp > before) logs.push(`${next.name}恢复了${next.hp - before} HP，得益于${heldItemData(mon).name}。`)
     } else if ((id === 'black-sludge' || id === 'sticky-barb') && !hasAbility(next, 'Magic Guard')) {
       const loss = Math.max(1, Math.floor(next.maxHp / 8))
       next.hp = Math.max(0, next.hp - loss)
-      logs.push(`${next.name} mất ${loss} HP vì ${heldItemData(mon).name}.`)
+      logs.push(`${next.name}损失了${loss} HP，原因是${heldItemData(mon).name}。`)
     } else if (id === 'flame-orb' && !next.status && !statusIsBlocked(next, 'brn')) {
       next.status = 'brn'
-      logs.push(`Flame Orb làm ${next.name} bị bỏng.`)
+      logs.push(`火焰宝珠使${next.name}陷入灼伤状态。`)
     } else if (id === 'toxic-orb' && !next.status && !statusIsBlocked(next, 'psn')) {
       next.status = 'psn'
-      logs.push(`Toxic Orb làm ${next.name} bị độc.`)
+      logs.push(`剧毒宝珠使${next.name}中毒了。`)
     }
   }
   if (!berryBlocked) {
@@ -567,8 +539,7 @@ export function megaStoneMatches(mon, megaEntry) {
   const forme = itemId(megaEntry.name)
   const exactFallback = MEGA_STONE_BY_FORME[forme]
   if (exactFallback) return held === exactFallback
-  // Chỉ còn dùng suy tên cho forme không có trong bảng; dữ liệu mới luôn ưu
-  // tiên requiredItem/requiredItems ở trên.
+  // 优先采用 requiredItem 或 requiredItems，只有表外形态才根据名称推断。
   const expected = itemId(String(megaEntry.name ?? '').replace(/-Mega-?/i, 'ite '))
   return held === expected
 }
@@ -580,7 +551,7 @@ export function zCrystalMatchesMove(mon, move) {
   if (it.zType) return abilityId(move.type) === it.zType
   if (it.zCrystal) {
     const rule = SPECIAL_Z_CRYSTALS[itemId(it.id)]
-    if (!rule) return false // crystal chưa có rule thì không giả vờ hoạt động
+    if (!rule) return false // 没有实现规则的纯晶不可发动。
     const species = formeId(mon)
     return rule.species.includes(species) && rule.moves.includes(itemId(move?.baseMoveName ?? move?.name))
   }
@@ -589,25 +560,25 @@ export function zCrystalMatchesMove(mon, move) {
 
 export function canUseMegaWithItems(mon, megaEntry, inventory, dev = false) {
   if (dev) return { ok: true, reason: '' }
-  if (!trainerHasGear(inventory, 'mega')) return { ok: false, reason: 'Huấn luyện viên cần Key Stone/Mega Ring trong túi.' }
+  if (!trainerHasGear(inventory, 'mega')) return { ok: false, reason: '训练家的背包中需要有钥石或超级环。' }
   const rayquaza = itemId(mon?.species ?? mon?.name) === 'rayquaza' && /rayquaza.*mega/i.test(megaEntry?.name ?? '')
   if (rayquaza) {
     const knowsDragonAscent = (mon.moves ?? []).some((move) => itemId(move.id ?? move.name) === 'dragonascent')
     return knowsDragonAscent
       ? { ok: true, reason: '' }
-      : { ok: false, reason: 'Rayquaza phải biết Dragon Ascent để Mega Evolution; nó không dùng Mega Stone.' }
+      : { ok: false, reason: '烈空坐必须学会画龙点睛才能超级进化，无需超级石。' }
   }
-  if (!megaStoneMatches(mon, megaEntry)) return { ok: false, reason: `Pokémon phải cầm đúng ${megaEntry?.requiredItem ?? 'Mega Stone của forme này'}.` }
+  if (!megaStoneMatches(mon, megaEntry)) return { ok: false, reason: `宝可梦需要携带${megaEntry?.requiredItem ?? '此形态对应的超级石'}。` }
   return { ok: true, reason: '' }
 }
 
 export function canUseZMoveWithItems(mon, inventory, dev = false) {
-  if (!dev && !trainerHasGear(inventory, 'zmove')) return { ok: false, reason: 'Huấn luyện viên cần Z-Ring trong túi.' }
+  if (!dev && !trainerHasGear(inventory, 'zmove')) return { ok: false, reason: '训练家的背包中需要有 Z 手环。' }
   const moves = (mon?.moves ?? []).filter((move) => zCrystalMatchesMove(mon, move))
-  if (!moves.length && !dev) return { ok: false, reason: 'Pokémon phải cầm Z-Crystal cùng hệ với một chiêu gây sát thương.' }
-  return { ok: moves.length > 0 || dev, reason: moves.length || dev ? '' : 'Không có chiêu tương thích.', moves }
+  if (!moves.length && !dev) return { ok: false, reason: '宝可梦需携带与某个攻击招式属性相同的 Z 纯晶。' }
+  return { ok: moves.length > 0 || dev, reason: moves.length || dev ? '' : '没有匹配的招式。', moves }
 }
 
 export function heldItemDescription(raw) {
-  return resolveHeldItemByName(raw)?.desc ?? 'Chưa có cơ chế cho vật phẩm này.'
+  return resolveHeldItemByName(raw)?.desc ?? '此道具暂无可用机制。'
 }

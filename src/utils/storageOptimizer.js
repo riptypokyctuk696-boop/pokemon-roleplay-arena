@@ -1,7 +1,4 @@
-// ============ TỐI ƯU LƯU TRỮ SAVE (đợt 78) ============
-// Chính văn phải được giữ trọn. Phần làm đầy bộ nhớ chủ yếu là raw/thinking
-// lặp lại nội dung trong meta của HÀNG TRĂM lượt và các cache tải lại được.
-// Khi persist, chỉ lược debug của lượt cũ; state React trong phiên vẫn giữ đủ.
+// 存档空间优化（第 78 次更新）。完整保留正文。体积主要来自数百回合元数据中重复的原始响应和思考内容，以及可重新下载的缓存。仅在持久化时精简旧回合的调试信息，当前会话中的 React 状态保留全部数据。
 
 export const MESSAGE_STORAGE_KEY = 'trainer-arena:messages'
 const KEEP_DEBUG_TURNS = 24
@@ -20,13 +17,7 @@ function legacyMessageHash(value) {
   return (hash >>> 0).toString(36)
 }
 
-/**
- * Dot136: các save mở đầu đời cũ có message không có id. State repair dùng id
- * làm acquisitionSourceId và orphan sweeper cũng đối chiếu id; fallback kiểu
- * assistant-legacy-N không tồn tại trong transcript khiến Pokémon vừa cứu xong
- * bị coi là orphan rồi xóa. Gắn id deterministic ngay lúc load để repair/state
- * callback luôn có một source thật và id này được persist ở lần migration kế.
- */
+/** 第 136 次更新。部分旧开场存档的消息缺少 ID。状态修复用消息 ID 记录获取来源，孤立数据清理也按此核对。若用记录中不存在的临时 ID，刚恢复的宝可梦会被误删。加载时为旧消息分配稳定 ID，供修复和回调引用，下次迁移时持久化。 */
 export function ensureStoredMessageIds(messages) {
   const list = Array.isArray(messages) ? messages : []
   return list.map((message, index) => {
@@ -48,7 +39,7 @@ export const LEGACY_LARGE_CACHE_KEYS = [
 
 function clip(value, limit) {
   const text = String(value ?? '')
-  return text.length > limit ? `${text.slice(0, limit)}\n…[đã rút gọn khi lưu]` : text
+  return text.length > limit ? `${text.slice(0, limit)}\n…[保存时已截短]` : text
 }
 
 export function compactMessagesForStorage(messages) {
@@ -61,8 +52,7 @@ export function compactMessagesForStorage(messages) {
     if (message.meta) {
       const meta = { ...message.meta }
       if (index < debugCutoff) {
-        // Tin cũ vẫn giữ danh sách biến đã áp; raw/thinking chỉ là debug trùng
-        // chính văn và có thể xem ở các lượt gần nhất là đủ để bắt lỗi.
+        // 旧消息仍保留已应用的状态变化。调试只需近期的原始响应和思考内容。
         delete meta.raw
         delete meta.thinking
       } else {
@@ -72,8 +62,7 @@ export function compactMessagesForStorage(messages) {
       next = { ...next, meta }
     }
 
-    // Runtime chỉ có ý nghĩa khi trận còn mở. Tin đã chốt battleUsed mà vẫn
-    // sót snapshot từ save cũ thì bỏ để tránh nhân đôi cả đội hình trong lịch sử.
+    // 对战结束后移除旧存档中残留的运行快照，以免整支队伍重复保存在历史中。
     if (next.battleUsed && (next.battleRuntime || next.doubleBattleRuntime || next.enemySnapshot || next.enemySnapshots)) {
       next = { ...next }
       delete next.battleRuntime
@@ -94,10 +83,10 @@ export function cleanupLegacyLargeCaches() {
       if (key && prefixes.some((prefix) => key === prefix || key.startsWith(`${prefix}-v`))) remove.push(key)
     }
     for (const key of remove) localStorage.removeItem(key)
-  } catch { /* ignore */ }
+  } catch { /** 忽略错误 */ }
 }
 
-/** Persist lịch sử với 1 lần tự dọn cache rồi thử lại khi quota vừa đầy. */
+/** 保存历史时若刚好超出配额，自动清理缓存并重试一次。 */
 export function persistMessagesSafely(messages) {
   const compact = compactMessagesForStorage(messages)
   const raw = JSON.stringify(compact)

@@ -1,15 +1,9 @@
-// Kích hoạt lorebook kiểu "World Info" của SillyTavern: quét văn bản gần đây
-// (vài tin nhắn cuối + tin người chơi vừa gửi), nếu chứa 1 trong các "keys"
-// của 1 entry thì đưa content của entry đó vào system prompt.
-//
-// Đây là bản quét từ khoá đơn giản (substring, không phân biệt hoa thường).
-// Chưa hỗ trợ: AND/OR nhiều keyword, "constant" entries (luôn bật), recursive
-// scan, priority/budget token — có thể nâng cấp sau nếu lorebook lớn.
+// 按 SillyTavern 的世界信息规则扫描最近几条消息和玩家本次输入。命中任一关键词即把条目内容加入系统提示词。此处只做不区分大小写的子串匹配，暂不支持多词逻辑、常驻条目、递归扫描、优先级和词元预算。
 
 /**
  * @param {Array<{keys: string[], content: string}>} entries
  * @param {string} scanText
- * @returns {string[]} nội dung các entry được kích hoạt
+ * @returns {string[]} 已触发条目的内容
  */
 export function getActiveLoreEntries(entries, scanText) {
   if (!entries?.length || !scanText) return []
@@ -19,9 +13,7 @@ export function getActiveLoreEntries(entries, scanText) {
     .map((entry) => entry.content)
 }
 
-/**
- * Gom N tin nhắn cuối (dạng {role, content}) thành 1 chuỗi để quét từ khoá.
- */
+/** 把最近 N 条 {role, content} 消息拼成一个字符串，供关键词扫描使用。 */
 export function buildScanText(messages, extra = '', windowSize = 6) {
   const recent = messages.slice(-windowSize).map((m) => m.content).join('\n')
   return `${recent}\n${extra}`

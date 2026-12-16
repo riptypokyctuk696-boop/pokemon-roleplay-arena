@@ -1,58 +1,58 @@
-// ============ 10 TÌNH HUỐNG MỞ ĐẦU (đợt 32) ============
-// Tông realistic — mỗi mở đầu là 1 "seed" chỉ dẫn cho AI viết đoạn đầu.
-// Người chơi chọn 1, hoặc "Để AI tự nghĩ", hoặc tự viết mở đầu riêng.
-// Seed được ghép cùng thân phận + xuất thân + ngày bắt đầu trong directive.
+// ---------- 10 种开场（第 32 轮）----------
+// 写实基调，每个开场提供一个引导 AI 写首段的构想。
+// 玩家可选其一、交给 AI 构思或自行撰写。
+// 构想会与身份、出身和起始日期一起写入指令。
 
 export const OPENINGS = [
   {
     key: 'quiet-morning',
-    name: 'Buổi sáng bình thường',
-    seed: 'Mở đầu bằng một buổi sáng HOÀN TOÀN bình thường tại nơi nhân vật đang sống — sinh hoạt thường nhật đúng với thân phận, không biến cố. Sức hút nằm ở đời sống và không khí; hành trình sẽ tự lớn dần từ những điều nhỏ.',
+    name: '平凡的清晨',
+    seed: '从角色住所一个再平常不过的清晨写起。日常生活符合身份，别安排变故。用生活气息和氛围吸引人，让旅程从小事中慢慢展开。',
   },
   {
     key: 'license-day',
-    name: 'Ngày nhận giấy phép trainer',
-    seed: 'Hôm nay nhân vật đi làm THỦ TỤC nhận giấy phép trainer tại cơ quan địa phương: xếp hàng, giấy tờ, lệ phí, ảnh thẻ — thế giới Pokémon vận hành như một xã hội thật. Xen kẽ những người cùng xếp hàng với lý do riêng của họ.',
+    name: '领取训练家执照的日子',
+    seed: '今天角色去当地机构办理训练家执照。排队、填表、缴费、拍证件照，展现宝可梦世界真实的社会运作。穿插描写队伍中各有来意的人。',
   },
   {
     key: 'leaving-home',
-    name: 'Rời nhà sau một mâu thuẫn',
-    seed: 'Nhân vật rời nhà sau một mâu thuẫn gia đình CHƯA được giải quyết (liên quan tới thân phận — kỳ vọng, nghề nghiệp, hay lựa chọn sống). Không bi kịch hoá: người thân vẫn là người thân, chỉ là lúc này không ai chịu lùi. Cánh cửa sau lưng đóng lại không có nghĩa là khoá.',
+    name: '争执后离家',
+    seed: '角色离家时，与家人围绕身份、期望、职业或生活选择的矛盾仍未解决。别渲染成悲剧。家人依旧是家人，只是此刻谁也不肯退让。身后的门关上了，却未必上了锁。',
   },
   {
     key: 'first-job',
-    name: 'Ngày đầu của công việc đầu tiên',
-    seed: 'Ngày đầu tiên nhân vật bắt đầu công việc gắn với thân phận của mình — việc thật, có người hướng dẫn, có quy tắc, có sai sót ngày đầu. Hành trình trainer sẽ mọc ra TỪ công việc này chứ không thay thế nó.',
+    name: '第一份工作的第一天',
+    seed: '角色第一天做与身份相关的工作。有真实的任务、带教的人、规矩和新手会犯的错。训练家旅程从这份工作中萌发，工作也会继续。',
   },
   {
     key: 'accident',
-    name: 'Tai nạn nhỏ đảo lộn kế hoạch',
-    seed: 'Một tai nạn NHỎ nhưng thật (hỏng phương tiện, lở đường, Pokémon hoang phá hoại, giấy tờ thất lạc) làm đảo lộn kế hoạch trong ngày của nhân vật — buộc phải xoay xở và vì thế cuộc đời rẽ sang một nhánh không định trước. Không ai chết, không ai truy sát — chỉ là đời không như lịch.',
+    name: '打乱计划的小意外',
+    seed: '一场小而真实的意外（交通工具损坏、道路塌方、野生宝可梦捣乱、证件遗失）打乱当天计划。角色只好临时应变，人生因此拐进意料之外的岔路。无人丧命，无人追杀，只是日子没照日程表过。',
   },
   {
     key: 'witness',
-    name: 'Chứng kiến chuyện không nên thấy',
-    seed: 'Nhân vật VÔ TÌNH thấy một mảnh của chuyện mờ ám (một cuộc trao tay ban đêm, một chiếc xe chở lồng phủ bạt, một cuộc nói chuyện nghe nhầm) — KHÔNG bị phát hiện, KHÔNG bị truy đuổi, và không hiểu hết mình vừa thấy gì. Chỉ là một cái dằm ghim vào trí nhớ; đào sâu hay quên đi là quyền của người chơi.',
+    name: '撞见不该看的事',
+    seed: '角色偶然瞥见可疑事件的一角（夜间交接、车上蒙着篷布的笼子、无意听到的谈话）。没人发现或追赶角色，角色也没弄懂来龙去脉。只有记忆里留下一根小刺，深究或遗忘全凭玩家。',
   },
   {
     key: 'inheritance',
-    name: 'Món đồ người thân để lại',
-    seed: 'Nhân vật nhận được một món đồ/lá thư của một người thân (đã mất hoặc đi xa) để lại — món đồ bình thường nhưng kèm một lời nhắn hoặc chi tiết chưa giải thích được. Cảm xúc là chính, bí ẩn chỉ là hạt mầm để rất lâu sau mới nảy.',
+    name: '亲人留下的东西',
+    seed: '角色收到一位已故或远行亲人留下的物品或信件。东西平常，附带的留言或某个细节却暂时无法解释。情感为主，疑点留到很久以后再揭开。',
   },
   {
     key: 'storm-shelter',
-    name: 'Kẹt lại nơi trú bão',
-    seed: 'Một trận bão/thiên tai vừa phải khiến nhân vật kẹt lại một nơi trú tạm (trung tâm Pokémon, nhà kho, trạm chờ) cùng vài người lạ và Pokémon của họ — mỗi người một câu chuyện, một lý do lên đường. Vài mối quan hệ đầu tiên của hành trình bắt đầu từ đêm này.',
+    name: '被困避难处',
+    seed: '一场中等规模的风暴或天灾让角色和几位陌生人及其宝可梦困在临时避难处（宝可梦中心、仓库、候车亭）。人人都有故事和上路的理由，旅程最初的几段交情就从这一夜开始。',
   },
   {
     key: 'city-arrival',
-    name: 'Ngày đầu tới thành phố lớn',
-    seed: 'Nhân vật vừa đặt chân tới một thành phố lớn xa lạ (khác nơi xuất thân) với ít tiền và một lý do riêng gắn với thân phận. Thành phố qua mắt người mới tới: choáng ngợp, đắt đỏ, thờ ơ — và đầy cơ hội cho người biết nhìn.',
+    name: '初到大城市',
+    seed: '角色带着不多的钱和一个与身份相关的私人理由，刚踏入远离故乡的陌生大城市。从初来者的眼睛看去，城市令人目眩，物价高昂，人情冷淡，善于观察的人却能发现遍地机会。',
   },
   {
     key: 'debt',
-    name: 'Món nợ buộc phải lên đường',
-    seed: 'Nhân vật (hoặc gia đình) đang gánh một món nợ — tiền bạc hoặc ân tình — và hành trình này bắt đầu vì nó: một khoản phải trả, một lời hứa phải giữ. Chủ nợ/người được hứa là người THẬT có logic riêng, không phải hung thần một chiều.',
+    name: '为偿债而启程',
+    seed: '角色或家人背负金钱债或人情债，这趟旅程就为还清欠款或兑现承诺而起。债主或许诺的对象要写成有自己行事逻辑的活人，别塑造成脸谱化的恶煞。',
   },
 ]
 

@@ -1,13 +1,6 @@
-// ============ ĐIỂM VÀO WORKER (đợt 59) ============
-// Dùng cho cách deploy CLOUDFLARE WORKERS (dashboard hiện chỉ còn luồng này
-// cho dự án mới; Pages vẫn chạy nếu bạn đã có project cũ).
+// Cloudflare Workers 入口（第 59 版）。已有 Pages 项目仍可沿用原部署方式。
 //
-// Nhiệm vụ:
-//  1. /api-bridge  → cầu nối CORS (dùng CHUNG code với bản Pages Functions,
-//     import thẳng để không bao giờ lệch nhau giữa 2 nền tảng).
-//  2. Mọi đường dẫn khác → trả file tĩnh trong ./dist qua binding ASSETS.
-//     Cấu hình not_found_handling = "single-page-application" trong
-//     wrangler.jsonc lo phần điều hướng SPA.
+// /api-bridge 复用 Pages 转发实现，其他请求交给静态资源服务。
 
 import { onRequest as bridgeHandler } from '../functions/api-bridge.js'
 

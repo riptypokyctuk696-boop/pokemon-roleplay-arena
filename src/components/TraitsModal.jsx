@@ -9,10 +9,8 @@ import {
 } from '../data/playerPerks.js'
 import { normalizeGameMode, sanitizeTraitsForMode } from '../data/gameModes.js'
 
-// ============ CHỌN TÍNH CÁCH & NĂNG LỰC TRƯỚC HÀNH TRÌNH ============
-// Toàn bộ hiệu ứng sửa số liệu chỉ được nhận từ ô "Tự mô tả…". Các lựa chọn
-// dựng sẵn chỉ là chất liệu roleplay; không còn nút bật Max IV/EV/EXP/catch
-// riêng để tránh người chơi vô tình kích hoạt cheat.
+// 旅程开始前选择性格和能力
+// 只有自定义描述中的明确规则才能改变数值。内置选项只用于角色扮演，取消单独的满值、经验和捕获率开关以防误触。
 
 function ChoiceChip({ active, children, onClick, tone = 'amber', disabled = false }) {
   const color = tone === 'mint' ? 'var(--mint)' : 'var(--amber)'
@@ -55,7 +53,7 @@ export default function TraitsModal({ onClose }) {
     personality: playerTraits?.personality ?? [],
     superpower: playerTraits?.superpower ?? 'none',
     customPower: playerTraits?.customPower ?? '',
-    // Giữ field để save cũ không vỡ, nhưng đợt 74 luôn vô hiệu hoá perk dựng sẵn.
+    // 第 74 版，为兼容旧存档保留字段，但始终禁用内置加成。
     perks: [],
   }))
 
@@ -72,9 +70,7 @@ export default function TraitsModal({ onClose }) {
   const detectedCustom = describeCustomMechanicEffects(safeDraft)
   const resolvedEffects = resolveMechanicEffects(safeDraft)
 
-  // Chốt an toàn ở chính component: kể cả một màn hình cũ hoặc code thử
-  // nghiệm vô tình mở lại modal sau khi vào truyện, người chơi vẫn không có
-  // đường sửa tính cách/thiên phú của hành trình đang diễn ra.
+  // 组件内再次校验，防止旧页面或测试代码在旅程开始后重新打开窗口并修改性格或天赋。
   if (gameStarted) {
     return (
       <div
@@ -83,11 +79,11 @@ export default function TraitsModal({ onClose }) {
       >
         <div onClick={(event) => event.stopPropagation()} className="panel" style={{ width: 'min(460px, 94vw)', textAlign: 'center' }}>
           <div style={{ fontSize: 30, marginBottom: 8 }}>🔒</div>
-          <div className="page-title" style={{ margin: '0 0 8px' }}>Hồ sơ đã được chốt</div>
+          <div className="page-title" style={{ margin: '0 0 8px' }}>档案已锁定</div>
           <p style={{ color: 'var(--text-mid)', fontSize: 12.5, lineHeight: 1.7 }}>
-            Tính cách và thiên phú chỉ được chọn trước khi bắt đầu hành trình, không thể sửa giữa lúc chơi.
+            性格与天赋只能在旅程开始前选择，游戏进行中无法修改。
           </p>
-          <button className="btn" style={{ marginTop: 8 }} onClick={onClose}>Đóng</button>
+          <button className="btn" style={{ marginTop: 8 }} onClick={onClose}>关闭</button>
         </div>
       </div>
     )
@@ -97,7 +93,7 @@ export default function TraitsModal({ onClose }) {
     const nextTraits = sanitizeTraitsForMode(draft, storyTone)
     setPlayerTraits(nextTraits)
 
-    // Chỉ áp cơ chế khi CHÍNH ô Tự mô tả nhận diện được luật tương ứng.
+    // 仅在自定义描述中识别到对应规则时应用机制。
     if (resolvedEffects.maxIvEv) {
       setParty((cur) => (cur ?? []).map((m) => applyPerksToMon(m, nextTraits)))
       setPlayerMon((cur) => (cur ? applyPerksToMon(cur, nextTraits) : cur))
@@ -132,18 +128,18 @@ export default function TraitsModal({ onClose }) {
           }}
         >
           <div>
-            <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 800, letterSpacing: '.15em' }}>HỒ SƠ NHÂN VẬT</div>
-            <div className="page-title" style={{ margin: '3px 0 0' }}>Tính cách &amp; năng lực</div>
+            <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 800, letterSpacing: '.15em' }}>角色档案</div>
+            <div className="page-title" style={{ margin: '3px 0 0' }}>性格与能力</div>
           </div>
-          <button className="btn" style={{ padding: '7px 12px' }} onClick={onClose}>✕ Đóng</button>
+          <button className="btn" style={{ padding: '7px 12px' }} onClick={onClose}>✕ 关闭</button>
         </div>
 
         <div style={{ padding: 18, overflowY: 'auto', maxHeight: 'calc(91vh - 132px)' }}>
           <section style={{ padding: 14, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--bg-deep)' }}>
             <SectionHeading
-              eyebrow="TÍNH KHÍ"
-              title="Nhân vật sẽ phản ứng như thế nào?"
-              note="Chọn bao nhiêu nét tuỳ thích. Đây là chỉ dẫn nhất quán cho lời kể, không sửa chỉ số game."
+              eyebrow="性格"
+              title="角色会如何反应？"
+              note="可自由选择任意数量的特质。这些会稳定指导叙事，不会直接修改游戏数值。"
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
               {PERSONALITY_TRAITS.map((t) => (
@@ -156,11 +152,11 @@ export default function TraitsModal({ onClose }) {
 
           <section style={{ marginTop: 14, padding: 14, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--bg-deep)' }}>
             <SectionHeading
-              eyebrow="NĂNG LỰC"
-              title={realistic ? 'Chọn một năng lực dựng sẵn' : 'Chọn chất liệu roleplay hoặc tự viết luật riêng'}
+              eyebrow="能力"
+              title={realistic ? '选择一个内置能力' : '选择角色扮演素材，或自行编写规则'}
               note={realistic
-                ? 'Chế độ Thực tế khoá năng lực đã chọn lúc bắt đầu; năng lực tự tạo và mọi cheat cũng bị chặn ở tầng dữ liệu.'
-                : 'Các lựa chọn có sẵn chỉ ảnh hưởng lời kể. Muốn cơ chế đặc biệt phải chọn “Tự mô tả…”.'}
+                ? '现实模式会锁定开局选择的能力；自定义能力与所有作弊效果也会在数据层被阻止。'
+                : '现成选项主要影响叙事。若需要特殊机制，请选择“自定义……”。'}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
               {SUPERPOWERS.filter((p) => !realistic || p.key !== 'custom').map((p) => (
@@ -181,7 +177,7 @@ export default function TraitsModal({ onClose }) {
                 <textarea
                   className="input"
                   style={{ width: '100%', marginTop: 12, minHeight: 112, resize: 'vertical', lineHeight: 1.65 }}
-                  placeholder={'Viết rõ luật bạn muốn. Ví dụ:\n• Pokémon sở hữu Max IV/EV\n• EXP sau trận ×3\n• Cả đội dù không ra trận vẫn nhận EXP\n• Kẹo Hiếm vô hạn'}
+                  placeholder={'请清楚说明你想要的规则。例如：\n• 拥有的宝可梦 IV/EV 全满\n• 战后经验 ×3\n• 未出战的队员也能获得经验\n• 无限神奇糖果'}
                   value={draft.customPower}
                   onChange={(e) => setDraft((d) => ({ ...d, customPower: e.target.value }))}
                 />
@@ -194,7 +190,7 @@ export default function TraitsModal({ onClose }) {
                   }}
                 >
                   <div style={{ color: detectedCustom.length ? 'var(--mint)' : 'var(--text-mid)', fontWeight: 750, fontSize: 11.5 }}>
-                    {detectedCustom.length ? '✓ App đã nhận diện cơ chế' : '○ Chưa có cơ chế số liệu rõ ràng'}
+                    {detectedCustom.length ? '✓ 应用已识别该机制' : '○ 尚未识别到明确的数值机制'}
                   </div>
                   {detectedCustom.length > 0 ? (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 7, marginTop: 9 }}>
@@ -206,7 +202,7 @@ export default function TraitsModal({ onClose }) {
                     </div>
                   ) : (
                     <div style={{ color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65, marginTop: 6 }}>
-                      Đoạn mô tả vẫn đi vào lời kể. App chỉ chạm vào biến khi câu viết đủ rõ và thuộc cơ chế đang hỗ trợ.
+                      描述内容仍会进入叙事。只有当文字足够明确且属于已支持机制时，应用才会修改实际变量。
                     </div>
                   )}
                 </div>
@@ -215,16 +211,16 @@ export default function TraitsModal({ onClose }) {
 
             {draft.superpower !== 'custom' && (
               <div style={{ marginTop: 12, padding: '9px 11px', borderRadius: 9, border: '1px dashed var(--line)', color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65 }}>
-                Chế độ tiêu chuẩn: không Max IV/EV tự động, không nhân EXP, không Kẹo Hiếm vô hạn và không cộng tỉ lệ bắt.
+                标准模式：不会自动满 IV/EV，不提供经验倍率、无限神奇糖果或额外捕获率。
               </div>
             )}
           </section>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9, padding: '13px 18px', borderTop: '1px solid var(--line)', background: 'var(--bg-panel)' }}>
-          <button className="btn" onClick={onClose}>Huỷ</button>
+          <button className="btn" onClick={onClose}>取消</button>
           <button className="btn" style={{ borderColor: 'var(--mint)', color: 'var(--mint)', paddingInline: 18 }} onClick={save}>
-            ✓ Lưu thay đổi
+            ✓ 保存更改
           </button>
         </div>
       </div>

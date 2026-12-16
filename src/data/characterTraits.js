@@ -1,72 +1,72 @@
-// ============ TÍNH CÁCH & SIÊU NĂNG LỰC (đợt 61) ============
-// Người chơi chọn ở màn tạo nhân vật. Tính cách giải bài toán: nếu không nói
-// gì, AI hay mặc định vẽ nhân vật chính thành "lạnh lùng, thực dụng, tính
-// toán" — nên cho chọn nét tính cách rõ ràng để AI khắc hoạ đúng.
+// ---------- 性格与特殊能力（第 61 轮）----------
+// 玩家在创建角色时选择。未明确说明时，
+// AI 容易把主角写成冷漠、务实、精于算计的人。
+// 提供明确的性格选项，方便 AI 准确塑造角色。
 
 import { buildPerksNote, buildCustomMechanicNote } from './playerPerks.js'
 
 export const PERSONALITY_TRAITS = [
-  { key: 'warm', label: 'Ấm áp, tốt bụng', note: 'ấm áp, tử tế, hay quan tâm người khác' },
-  { key: 'cheerful', label: 'Vui vẻ, lạc quan', note: 'vui vẻ, lạc quan, tràn năng lượng tích cực' },
-  { key: 'brave', label: 'Dũng cảm, gan dạ', note: 'dũng cảm, gan dạ, không ngại đối đầu khó khăn' },
-  { key: 'gentle', label: 'Hiền lành, nhẹ nhàng', note: 'hiền lành, nhẹ nhàng, điềm tĩnh trong cư xử' },
-  { key: 'curious', label: 'Tò mò, ham học hỏi', note: 'tò mò, ham khám phá, thích tìm hiểu cái mới' },
-  { key: 'loyal', label: 'Trung thành, nghĩa khí', note: 'trung thành, coi trọng bạn bè và lời hứa' },
-  { key: 'stubborn', label: 'Bướng bỉnh, kiên định', note: 'bướng bỉnh nhưng kiên định với mục tiêu' },
-  { key: 'playful', label: 'Tinh nghịch, hài hước', note: 'tinh nghịch, hài hước, hay pha trò' },
-  { key: 'shy', label: 'Nhút nhát, kín đáo', note: 'nhút nhát, kín đáo, cần thời gian mở lòng' },
-  { key: 'proud', label: 'Kiêu hãnh, tự tin', note: 'kiêu hãnh, tự tin vào bản thân' },
-  { key: 'calm', label: 'Điềm tĩnh, chín chắn', note: 'điềm tĩnh, chín chắn, suy nghĩ thấu đáo' },
-  { key: 'hotblooded', label: 'Nhiệt huyết, bốc đồng', note: 'nhiệt huyết, sôi nổi, đôi khi bốc đồng' },
-  { key: 'cunning', label: 'Ranh mãnh, mưu mẹo', note: 'ranh mãnh, nhiều mưu mẹo, biết luồn lách' },
-  { key: 'cold', label: 'Lạnh lùng, ít nói', note: 'lạnh lùng, ít nói, khó gần nhưng không xấu' },
-  { key: 'ambitious', label: 'Tham vọng, quyết đoán', note: 'tham vọng lớn, quyết đoán, khao khát vươn lên' },
-  { key: 'kindhearted', label: 'Giàu lòng trắc ẩn', note: 'giàu lòng trắc ẩn, dễ đồng cảm với kẻ yếu' },
+  { key: 'warm', label: '温暖善良', note: '温暖友善，常常关心他人' },
+  { key: 'cheerful', label: '开朗乐观', note: '开朗乐观，充满活力' },
+  { key: 'brave', label: '勇敢无畏', note: '勇敢有胆识，敢于直面困难' },
+  { key: 'gentle', label: '温和谦逊', note: '待人温柔，处事平和' },
+  { key: 'curious', label: '好奇好学', note: '充满好奇，热衷探索和学习新事物' },
+  { key: 'loyal', label: '忠诚仗义', note: '忠诚可靠，重视友情和承诺' },
+  { key: 'stubborn', label: '倔强坚定', note: '有些固执，认准目标便坚持到底' },
+  { key: 'playful', label: '调皮幽默', note: '俏皮幽默，爱开玩笑' },
+  { key: 'shy', label: '害羞内向', note: '害羞含蓄，需要时间敞开心扉' },
+  { key: 'proud', label: '骄傲自信', note: '心气高，对自己充满信心' },
+  { key: 'calm', label: '沉稳成熟', note: '冷静老练，考虑周全' },
+  { key: 'hotblooded', label: '热血冲动', note: '热情洋溢，有时行事冲动' },
+  { key: 'cunning', label: '机灵狡黠', note: '鬼点子多，善于变通周旋' },
+  { key: 'cold', label: '冷淡寡言', note: '冷淡少言，难以亲近却心地不坏' },
+  { key: 'ambitious', label: '果断有野心', note: '胸怀大志，行事果断，渴望出人头地' },
+  { key: 'kindhearted', label: '富有同情心', note: '心怀怜悯，容易对弱者感同身受' },
 ]
 
 export const SUPERPOWERS = [
-  { key: 'none', label: 'Không có (người thường)', note: null },
-  { key: 'aura', label: 'Aura / Nội lực', note: 'cảm nhận và điều khiển aura (nội lực) như Lucario/Riolu trong lore — đọc cảm xúc sinh vật, tăng cường thể chất ngắn hạn' },
-  { key: 'psychic', label: 'Psychic (Siêu năng lực)', note: 'năng lực tâm linh (Psychic): telekinesis nhẹ, cảm nhận suy nghĩ mờ nhạt, tương tác đặc biệt với Pokémon hệ Psychic' },
-  { key: 'viridian', label: 'Viridian Force', note: 'sức mạnh bí ẩn "Viridian Force" gắn với rừng Viridian — cộng hưởng với thiên nhiên và Pokémon hoang dã, đôi khi cảm nhận được dòng năng lượng của đất' },
-  { key: 'beckon', label: 'Thấu hiểu Pokémon', note: 'khả năng thiên phú thấu hiểu và giao cảm với Pokémon sâu hơn người thường — Pokémon hoang dã bớt cảnh giác, dễ tin tưởng' },
-  { key: 'foresight', label: 'Linh cảm / Tiên tri', note: 'linh cảm mơ hồ về nguy hiểm hoặc sự kiện sắp tới, dưới dạng trực giác chợt đến chứ không phải nhìn rõ tương lai' },
-  { key: 'elemental', label: 'Cảm ứng nguyên tố', note: 'cảm ứng với một hệ nguyên tố (lửa/nước/điện...) — chịu đựng tốt hơn và cộng hưởng nhẹ với Pokémon cùng hệ' },
-  { key: 'custom', label: 'Tự mô tả…', note: null }, // người chơi tự viết
+  { key: 'none', label: '无（普通人）', note: null },
+  { key: 'aura', label: '波导之力', note: '如原作中的路卡利欧或利欧路一样感知和操纵波导，读懂生灵的情绪，短暂增强体能' },
+  { key: 'psychic', label: '超能力', note: '拥有轻微念动力，能模糊感知他人想法，与超能力属性宝可梦有特殊互动' },
+  { key: 'viridian', label: '常磐之力', note: '与常磐森林相连的神秘力量，能与自然及野生宝可梦共鸣，偶尔感知大地的能量流动' },
+  { key: 'beckon', label: '宝可梦共感', note: '天生比常人更懂宝可梦，能与其深入交流，让野生宝可梦放松警惕，更容易建立信任' },
+  { key: 'foresight', label: '预感与预知', note: '对即将发生的危险或事件产生模糊直觉，灵光乍现，无法看清未来' },
+  { key: 'elemental', label: '元素感应', note: '感应一种元素（火、水、电等），对该元素耐受力更强，能与同属性宝可梦产生轻微共鸣' },
+  { key: 'custom', label: '自行描述…', note: null }, // 由玩家填写
 ]
 
-/** Note tính cách + siêu năng lực chèn vào prompt (null nếu không chọn gì).
- * Đợt 70: gộp thêm THIÊN PHÚ CƠ CHẾ (playerPerks.js) — trước đây perk chỉ
- * chạy trong code, AI không hề biết nên kể mâu thuẫn với số liệu trên HUD. */
+/** 将性格和特殊能力写入提示词（未选择时返回 null）。
+ * 第 70 轮纳入机制天赋（playerPerks.js）。此前天赋只在代码中生效，
+ * AI 并不知情，可能写出和界面数值矛盾的故事。 */
 export function buildCharacterTraitsNote({ personality = [], superpower = 'none', customPower = '', perks = [] }, modeValue = 'anime') {
   const sandbox = (typeof modeValue === 'string' ? modeValue : modeValue?.difficulty) === 'sandbox'
   const parts = []
   const traits = personality.map((k) => PERSONALITY_TRAITS.find((t) => t.key === k)?.note).filter(Boolean)
   if (traits.length) {
     parts.push(
-      `TÍNH CÁCH NHÂN VẬT CHÍNH (người chơi đã chọn — khắc hoạ ĐÚNG các nét này, KHÔNG tự mặc định nhân vật thành lạnh lùng/thực dụng/vô cảm nếu không có trong danh sách): ${traits.join('; ')}.`,
+      `主角性格由玩家选择，请准确刻画以下特质。若列表中没有冷漠、功利或无情等特质，严禁擅自套用。具体特质为${traits.join('、')}。`,
     )
   }
   if (superpower === 'custom' && customPower.trim()) {
-    // Đợt 72: người chơi TỰ VIẾT năng lực thì phải nói rõ cho AI biết nó
-    // được quyền dùng TAG để biến lời kể thành số liệu thật — không thì
-    // đúng như tester báo: "mô tả cho ăn kẹo lên Lv11 nhưng biến không cập
-    // nhật". Đây cũng là chỗ DUY NHẤT người chơi tự đặt luật cho mình.
+    // 第 72 轮须让 AI 知道可用标签落实玩家自定义能力造成的数值变化，
+    // 避免测试中“写了吃糖升到 11 级，
+    // 实际变量却没有更新”的问题。
+    // 这也是玩家唯一可以自定规则的地方。
     const customMechanicNote = buildCustomMechanicNote({ personality, superpower, customPower, perks })
     parts.push(
-      `SIÊU NĂNG LỰC ĐẶC BIỆT (người chơi TỰ ĐẶT RA — hãy tôn trọng đúng như họ viết): ${customPower.trim()}. `
+      `玩家自定的特殊能力为“${customPower.trim()}”。请忠实遵循原文。`
       + (sandbox
-        ? 'SANDBOX: không tự hạ cấp, cân bằng lại hay thêm cái giá/giới hạn mà người chơi không viết. Năng lực này là thiết lập canon của nhân vật; diễn biến sau đó vẫn kể theo nhịp Anime. '
-        : 'Thể hiện năng lực này CÓ CHỪNG MỰC, hợp mạch truyện — không biến nhân vật thành bất khả chiến bại. ')
-      + 'QUAN TRỌNG: nếu năng lực này dẫn tới thay đổi có thể ĐO ĐƯỢC mà app chưa tự xử lý (nhận vật phẩm, đổi tiền, '
-      + 'nhận Pokémon, tăng cấp trực tiếp...), hãy viết kết quả đã xảy ra thật rõ trong CHÍNH VĂN; Semantic State Engine sẽ tự đồng bộ dữ liệu game, '
-      + 'thay vì chỉ kể suông rồi để số liệu đứng yên.'
+        ? '沙盒模式。不得擅自削弱、重新平衡或添加玩家未写明的代价和限制。此能力是角色的既定设定，后续仍按动画节奏叙事。'
+        : '发挥此能力要适度，符合情节，别让角色无敌。')
+      + '重要提示。若能力带来应用尚未自行处理的可量化变化（获得物品、资金变动、'
+      + '获得宝可梦、直接升级等），请在正文里明确写出已经发生的结果。语义状态引擎将自动同步游戏数据，'
+      + '避免口头说变了，数值却原地不动。'
       + (customMechanicNote ? `\n${customMechanicNote}` : ''),
     )
   } else if (superpower && superpower !== 'none') {
     const p = SUPERPOWERS.find((s) => s.key === superpower)
     if (p?.note) {
-      parts.push(`SIÊU NĂNG LỰC ĐẶC BIỆT: ${p.note}. ${sandbox ? 'SANDBOX: đây là thiết lập canon đã chọn; không tự thêm giới hạn/cái giá ngoài mô tả.' : 'Thể hiện CÓ CHỪNG MỰC, hợp mạch truyện — không biến nhân vật thành bất khả chiến bại, năng lực có giới hạn và cái giá của nó.'}`)
+      parts.push(`特殊能力为${p.note}。${sandbox ? '沙盒模式。此为已选定的正式设定，禁止在描述之外添加代价或限制。' : '适度发挥，贴合剧情，保留能力的限制和代价，别让角色无敌。'}`)
     }
   }
   const perksNote = buildPerksNote(perks)

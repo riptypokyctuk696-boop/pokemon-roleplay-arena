@@ -1,7 +1,7 @@
 import { getActiveLoreEntries } from './lorebook.js'
 import { getActiveWorldbookCollection } from './worldbook.js'
 import { buildCanonTrainerNote } from '../data/canonTrainers.js'
-import { applyPresetRegexToMessages, buildPresetMessages } from './presetImport.js'
+import { applyPresetRegexToMessages, buildPresetMessages, isSystemDirective } from './presetImport.js'
 import { buildSystemPrompt, applyPlaceholders, BATTLE_INSTRUCTION } from './promptBuilder.js'
 import { STORY_STATE_INSTRUCTION } from './storyStateProtocol.js'
 import { DIRECTOR_WORLD_INSTRUCTION } from '../data/storyDirector.js'
@@ -10,44 +10,36 @@ import { buildStoryLanguageInstruction, resolveStoryLanguage } from '../i18n/sto
 import { normalizeUiLanguage } from '../i18n/uiLanguage.js'
 
 /**
- * Build apiMessages + callOptions cho 1 lượt gọi API CHÍNH — dùng chung giữa
- * RoleplayChat (chat thật), IntroScreen (đoạn mở đầu) và DevPage (test).
- * Nếu có mainPreset thì dùng preset JSON, không thì dùng buildSystemPrompt
- * mặc định (có stylePreset). LUÔN chèn BATTLE_INSTRUCTION khi dùng preset để
- * tránh preset đè mất câu hướng dẫn [[BATTLE]].
- *
+ * 为主 API 的单次调用构建 apiMessages 和 callOptions，供 RoleplayChat、IntroScreen 和 DevPage 共用。
+ * 优先使用 mainPreset 的 JSON 预设，否则使用支持 stylePreset 的默认 buildSystemPrompt。使用预设时也必须插入 BATTLE_INSTRUCTION，避免丢失 [[BATTLE]] 规则。
+ * 
  * @param {{character, playerName, stylePreset, mainPreset, history: Array<{role,content}>, scanText: string, identityContext?: string}} params
- * @returns {{apiMessages: Array, callOptions: object, regexScripts: Array|undefined}}
+ * @returns {{apiMessages: Array, callOptions: object, regexScripts: (Array|undefined)}}
  */
-const PROSE_QUALITY_NOTE = 'ĐỘ DÀI & CHẤT LƯỢNG CHÍNH VĂN: mỗi lượt kể viết ĐẦY ĐỦ, nhiều đoạn văn (thường 300-600 từ trừ khi cảnh cực ngắn tự nhiên), giàu chi tiết giác quan, hành động và thoại — KHÔNG viết cụt lủn 1-2 câu. Luôn kết ở nhịp mở để người chơi hành động tiếp.'
+const PROSE_QUALITY_NOTE = '正文长度与质量要求：每回合都要完整叙述，分成多段，通常写 300 至 600 词，场景本身极短时可酌情缩短。用感官细节、动作和对话充实场景，不要只写一两句。结尾要给玩家留出行动空间。'
 
-// Ghi chú ưu tiên nguồn (đợt 41): worldbook người dùng > wiki Bulbapedia.
-// Khi 2 nguồn mâu thuẫn, LUÔN theo worldbook.
+// 第 41 次更新。资料冲突时，用户世界书始终优先于 Bulbapedia。
 function buildLoreWikiNote(wbActive, canonNote) {
   const parts = []
   if (canonNote) parts.push(canonNote)
-  // (đợt 48) canonNote giờ có thể gồm cả note ĐỘI HÌNH CANON tĩnh — ghép sẵn
-  // ở buildMainApiMessages trước khi truyền vào đây.
+  // 第 48 次更新。buildMainApiMessages 可能已在 canonNote 中合并官方固定阵容。
   if (wbActive.length && canonNote) {
-    parts.push('LƯU Ý NGUỒN: Nếu WORLDBOOK (thiết lập của người dùng) mâu thuẫn với tư liệu wiki/canon ở trên, PHẢI ưu tiên WORLDBOOK. Dùng wiki để bổ sung chi tiết chính xác cho những gì worldbook không nói.')
+    parts.push('资料优先级：若用户世界书与上述百科或官方资料冲突，必须以世界书为准。世界书未提及的细节可用百科资料补充。')
   }
   return parts.join('\n\n')
 }
 
-export function buildMainApiMessages({ character, playerName, stylePreset, mainPreset, history, scanText, identityContext = '', worldbook = null, canonNote, toneNote = '', lastUserMessage = '', uiLanguage = 'vi', storyLanguage = null }) {
+export function buildMainApiMessages({ character, playerName, stylePreset, mainPreset, history, scanText, identityContext = '', worldbook = null, canonNote, toneNote = '', lastUserMessage = '', uiLanguage = 'zh', storyLanguage = null }) {
   const resolvedStoryLanguage = storyLanguage || resolveStoryLanguage(uiLanguage, mainPreset, stylePreset)
   const languageInstruction = buildStoryLanguageInstruction(resolvedStoryLanguage)
   const actionChoiceLanguage = normalizeUiLanguage(uiLanguage)
   const actionChoicesInstruction = buildActionChoicesInstruction(actionChoiceLanguage)
 
-  // WORLDBOOK (Dot146) — TOÀN BỘ worldbook đang bật cùng tham gia quét; gộp với
-  // lorebook cũ của character (nếu có). Đưa vào worldInfoBefore + system.
+  // 第 146 次更新。扫描全部已启用的世界书，与角色卡的旧设定条目合并，再填入 worldInfoBefore 及系统消息。
   const wbActive = getActiveWorldbookCollection(worldbook, scanText)
-  // Chat supplies its own version-aware note, including an explicit empty result.
-  // Keep the legacy roster only for callers without a lookup pipeline.
+  // 聊天模块自行按版本检索，也可能明确返回空结果。仅在调用方未提供检索结果时才用旧阵容表。
   if (canonNote === undefined) canonNote = buildCanonTrainerNote(scanText)
-  // TÔNG TRUYỆN (đợt 50): độ khó + thể loại người chơi chọn — ghép vào cùng
-  // kênh note hệ thống để vào prompt ở CẢ nhánh preset lẫn nhánh mặc định.
+  // 第 50 次更新。把玩家选定的难度和题材合并进系统说明，让预设和默认两条路径都能读到。
   if (toneNote) canonNote = [toneNote, canonNote].filter(Boolean).join('\n\n')
   if (mainPreset) {
     const activeLore = [...wbActive, ...getActiveLoreEntries(character.lorebook ?? [], scanText)]
@@ -58,16 +50,14 @@ export function buildMainApiMessages({ character, playerName, stylePreset, mainP
       worldInfoBefore: activeLore.join('\n'),
       dialogueExamples: character.mes_example || '',
       lastUserMessage: lastUserMessage || [...history].reverse().find((message) =>
-        message.role === 'user' && !String(message.content ?? '').startsWith('[Hệ thống'),
+        message.role === 'user' && !isSystemDirective(message.content),
       )?.content || '',
       playerName,
       characterName: character.name,
     })
     const presetHistory = applyPresetRegexToMessages(history, mainPreset.regexScripts)
 
-    // Dot142: giữ nguyên role + thứ tự Prompt Manager của SillyTavern. Các
-    // control riêng của Trainer Arena được chèn TRƯỚC post-history blocks để
-    // assistant/user prefill của preset vẫn là phần cuối request như ST.
+    // 第 142 次更新。保留 SillyTavern 提示管理器的角色和顺序。将应用指令放在历史后置区块之前，让预设中的助手或用户预填内容仍位于请求末尾。
     const appControlMessages = [
       { role: 'system', content: languageInstruction },
       { role: 'system', content: BATTLE_INSTRUCTION },
@@ -76,7 +66,7 @@ export function buildMainApiMessages({ character, playerName, stylePreset, mainP
       { role: 'system', content: PROSE_QUALITY_NOTE },
       ...(identityContext ? [{ role: 'system', content: identityContext }] : []),
       ...(wbActive.length
-        ? [{ role: 'system', content: `THÔNG TIN WORLDBOOK (ưu tiên TUYỆT ĐỐI — canon người dùng; TÍNH CÁCH & vai trò nhân vật trong đây phải được tôn trọng kể cả khi văn phong preset khác đi):\n${wbActive.join('\n\n')}` }]
+        ? [{ role: 'system', content: `世界书资料（用户设定拥有最高优先级。即使预设文风不同，也必须尊重其中规定的人物性格和角色定位）：\n${wbActive.join('\n\n')}` }]
         : []),
       ...(wbActive.length || canonNote
         ? [{ role: 'system', content: buildLoreWikiNote(wbActive, canonNote) }]
@@ -99,17 +89,17 @@ export function buildMainApiMessages({ character, playerName, stylePreset, mainP
 
   const apiMessages = [
     { role: 'system', content: buildSystemPrompt(character, playerName, scanText, stylePreset, resolvedStoryLanguage) },
-    // Đạo diễn tình huống (đợt 31) — nhánh mặc định.
+    // 第 31 次更新。默认路径也加入情境引导。
     { role: 'system', content: DIRECTOR_WORLD_INSTRUCTION },
     { role: 'system', content: PROSE_QUALITY_NOTE },
     ...(identityContext ? [{ role: 'system', content: identityContext }] : []),
     ...(wbActive.length
-      ? [{ role: 'system', content: `THÔNG TIN WORLDBOOK (ưu tiên TUYỆT ĐỐI — đây là canon người dùng thiết lập; TÍNH CÁCH, ngoại hình, vai trò của nhân vật trong đây PHẢI được tôn trọng kể cả khi văn phong preset có xu hướng khác):\n${wbActive.join('\n\n')}` }]
+      ? [{ role: 'system', content: `世界书资料（用户设定拥有最高优先级。即使预设文风不同，也必须尊重其中规定的人物性格、外貌和角色定位）：\n${wbActive.join('\n\n')}` }]
       : []),
     ...(wbActive.length || canonNote
       ? [{ role: 'system', content: buildLoreWikiNote(wbActive, canonNote) }]
       : []),
-    // Dot134: keep narrative and suggestion languages independent.
+    // 第 134 次更新。正文和行动建议分别指定语言。
     { role: 'system', content: languageInstruction },
     { role: 'system', content: actionChoicesInstruction },
     ...history,

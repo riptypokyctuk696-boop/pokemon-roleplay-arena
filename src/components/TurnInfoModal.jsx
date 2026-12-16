@@ -1,16 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { extractPresetUiVariables } from '../utils/outputCleanup.js'
 
-// ============ CHI TIẾT LƯỢT AI (đợt 74) ============
-// DNA không còn là bản sao tag. Dòng ✅ là app đã tìm được target và gửi
-// cập nhật vào state; ⚠ là tag không áp được; ℹ là chỉ dẫn hợp lệ nhưng không
-// làm thay đổi số liệu (VD yêu cầu Lv5 trong khi Pokémon đã Lv6).
+// 第 74 版，AI 回合详情
+// ✅ 表示找到目标并提交更新，⚠ 表示未能应用，ℹ 表示指令合法但未改变数值，例如已达 6 级却要求升至 5 级。
 
 const TABS = [
-  { key: 'changes', icon: '🧬', label: 'Biến cập nhật', note: 'Kết quả áp state' },
-  { key: 'preset', icon: '🎛', label: 'Biến preset', note: 'Lớp giao diện' },
-  { key: 'thinking', icon: '🧠', label: 'Suy nghĩ', note: 'Phần model suy luận' },
-  { key: 'raw', icon: '📝', label: 'Văn gốc', note: 'Trước khi làm sạch' },
+  { key: 'changes', icon: '🧬', label: '变量更新', note: '状态应用结果' },
+  { key: 'preset', icon: '🎛', label: '预设变量', note: '界面层' },
+  { key: 'thinking', icon: '🧠', label: '思考', note: '模型推理内容' },
+  { key: 'raw', icon: '📝', label: '原始文本', note: '清理前' },
 ]
 
 function changeKind(line) {
@@ -24,10 +22,10 @@ function changeKind(line) {
 function ChangeCard({ line }) {
   const kind = changeKind(line)
   const palette = {
-    success: { border: 'var(--mint)', bg: 'rgba(120,200,170,.07)', label: 'ĐÃ ÁP' },
-    warning: { border: '#e09058', bg: 'rgba(224,144,88,.08)', label: 'KHÔNG ÁP' },
-    info: { border: 'var(--line)', bg: 'rgba(255,255,255,.025)', label: 'KHÔNG ĐỔI' },
-    normal: { border: 'var(--line)', bg: 'var(--bg-deep)', label: 'ĐÃ XỬ LÝ' },
+    success: { border: 'var(--mint)', bg: 'rgba(120,200,170,.07)', label: '已应用' },
+    warning: { border: '#e09058', bg: 'rgba(224,144,88,.08)', label: '未应用' },
+    info: { border: 'var(--line)', bg: 'rgba(255,255,255,.025)', label: '未变化' },
+    normal: { border: 'var(--line)', bg: 'var(--bg-deep)', label: '已处理' },
   }[kind]
 
   return (
@@ -57,37 +55,36 @@ function ChangeCard({ line }) {
 function GameplayLedger({ audit, language }) {
   const receipt = audit?.gameplayReceipt
   if (!receipt) return null
-  const t = (zh, en, vi) => language === 'zh' ? zh : language === 'en' ? en : vi
   const rows = Array.isArray(receipt.committedEvents) ? receipt.committedEvents.filter(Boolean) : []
   const issues = audit.gameplayAnomalies ?? []
   const focused = audit.semantic?.focused ?? []
-  const status = issues.length ? t('收据异常', 'Receipt issue', 'Lỗi biên nhận')
-    : audit.semantic?.skipped ? t('已结算，跳过语义提取', 'Settled · extraction skipped', 'Đã áp · bỏ qua trích xuất')
-    : focused.length ? t('定向审核', 'Targeted review', 'Kiểm tra theo nhóm') + ' · ' + focused.map(row => row.id).join(', ')
-    : audit.semantic?.error ? t('提取失败', 'Extraction failed', 'Lỗi trích xuất')
-    : t('已检查新增剧情', 'Narrative checked', 'Đã kiểm tra chính văn')
-  const location = key => key === 'party' ? t('队伍','Party','Đội') : 'PC'
+  const status = issues.length ? '收据异常'
+    : audit.semantic?.skipped ? '已结算，跳过语义提取'
+    : focused.length ? '定向审核' + ' · ' + focused.map(row => row.id).join(', ')
+    : audit.semantic?.error ? '提取失败'
+    : '已检查新增剧情'
+  const location = key => key === 'party' ? '队伍' : 'PC'
   const signed = n => (n > 0 ? '+' : '') + n
   function label(e) {
     switch (e.type) {
-      case 'item_delta': return e.itemName + ' ' + signed(e.delta) + (e.gift ? t('（赠品）',' (gift)',' (quà)') : '')
+      case 'item_delta': return e.itemName + ' ' + signed(e.delta) + (e.gift ? '（赠品）' : '')
       case 'item_used': return e.itemName + ' · ∞'
       case 'money_delta': return '₽ ' + signed(e.delta)
-      case 'shop_closed': return t('余额','Balance','Số dư') + ' ₽ ' + e.balance
+      case 'shop_closed': return '余额' + ' ₽ ' + e.balance
       case 'pokemon_captured': return (e.nickname || e.species) + ' → ' + location(e.destination)
       case 'pokemon_level_up': return e.target + ' → Lv.' + e.level
       case 'pokemon_exp_awarded': return 'EXP +' + e.amount + ' × ' + (e.participantUids?.length || 1)
       case 'pokemon_healed': return e.target + ' · HP ' + e.beforeHp + ' → ' + e.afterHp
       case 'pc_transfer': return (e.nickname || e.species) + ' · ' + location(e.from) + ' ' + (e.fromIndex + 1) + ' → ' + location(e.to) + ' ' + (e.toIndex + 1)
-      case 'pc_organize': return t('离开中心','Left the center','Rời trung tâm')
-      case 'battle_result': return t('战斗结果','Battle result','Kết quả') + ' · ' + e.outcome
+      case 'pc_organize': return '离开中心'
+      case 'battle_result': return '战斗结果' + ' · ' + e.outcome
       default: return String(e.type)
     }
   }
   return (
     <section style={{ padding: 12, marginBottom: 12, border: '1px solid var(--line)', borderRadius: 9, fontSize: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-        <strong>{t('事件账本','Event ledger','Sổ sự kiện')} · {rows.length}</strong>
+        <strong>{'事件账本'} · {rows.length}</strong>
         <span style={{ color: issues.length || audit.semantic?.error ? 'var(--amber)' : 'var(--mint)', fontSize: 11 }}>{status}</span>
       </div>
       {issues.length > 0 && <p role="alert">{issues.join(', ')}</p>}
@@ -125,9 +122,9 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
     setScanStatus('')
     try {
       const result = await onRerollState()
-      setScanStatus(result?.message || 'Đã quét lại biến.')
+      setScanStatus(result?.message || '已重新扫描变量。')
     } catch (error) {
-      setScanStatus(`Không quét được: ${error.message}`)
+      setScanStatus(`重新扫描失败： ${error.message}`)
     } finally {
       setRerolling(false)
     }
@@ -168,10 +165,10 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
           }}
         >
           <div>
-            <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 850, letterSpacing: '.14em' }}>KIỂM TRA LƯỢT AI</div>
-            <div className="page-title" style={{ margin: '3px 0 0' }}>Chi tiết lượt này</div>
+            <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 850, letterSpacing: '.14em' }}>检查 AI 回合</div>
+            <div className="page-title" style={{ margin: '3px 0 0' }}>本回合详情</div>
           </div>
-          <button className="btn" style={{ padding: '7px 12px' }} onClick={onClose}>✕ Đóng</button>
+          <button className="btn" style={{ padding: '7px 12px' }} onClick={onClose}>✕ 关闭</button>
         </div>
 
         <div className="turn-info-layout">
@@ -209,17 +206,17 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                   }}
                 >
                   <div style={{ maxWidth: 520 }}>
-                    <div style={{ color: 'var(--text-hi)', fontSize: 13, fontWeight: 750 }}>Kết quả đồng bộ state</div>
+                    <div style={{ color: 'var(--text-hi)', fontSize: 13, fontWeight: 750 }}>状态同步结果</div>
                     <div style={{ color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65, marginTop: 4 }}>
-                      Đợt 111 dùng Semantic State Engine v8: chính văn hiển thị là nguồn sự thật. [[TAG]] chỉ còn fallback khi Semantic API lỗi; catalog/Pokédex legacy không được quyền phủ quyết một sự kiện canon. Entity, vật phẩm, địa điểm và Pokémon tự sáng tạo có thể được resolve động hoặc lưu dynamic state.
+                      语义状态引擎 v8 以屏幕上显示的正文为准。仅当语义 API 出错时才使用 [[TAG]] 作为备用。旧目录或图鉴不能否决正文已经确认的事件。自创实体、道具、地点和宝可梦可动态解析或保存到动态状态中。
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button className="btn btn--primary" onClick={handleRerollState} disabled={rerolling}>
-                      {rerolling ? 'Đang quét…' : '↻ Quét lại biến thật'}
+                      {rerolling ? '正在扫描……' : '↻ 重新扫描真实变量'}
                     </button>
-                    {counts.success > 0 && <span style={{ color: 'var(--mint)', fontSize: 10, border: '1px solid var(--mint)', borderRadius: 999, padding: '4px 8px' }}>✓ {counts.success} đã áp</span>}
-                    {counts.warning > 0 && <span style={{ color: '#e9a06b', fontSize: 10, border: '1px solid #e9a06b', borderRadius: 999, padding: '4px 8px' }}>! {counts.warning} lỗi</span>}
+                    {counts.success > 0 && <span style={{ color: 'var(--mint)', fontSize: 10, border: '1px solid var(--mint)', borderRadius: 999, padding: '4px 8px' }}>✓ {counts.success} 已应用</span>}
+                    {counts.warning > 0 && <span style={{ color: '#e9a06b', fontSize: 10, border: '1px solid #e9a06b', borderRadius: 999, padding: '4px 8px' }}>! {counts.warning} 错误</span>}
                   </div>
                 </div>
 
@@ -233,37 +230,37 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                 {stateAudit && (
                   <div style={{ marginBottom: 12, padding: 11, border: '1px solid var(--line)', borderRadius: 10, background: 'rgba(95,215,232,.035)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <div style={{ color: 'var(--mint)', fontWeight: 800, fontSize: 11.5 }}>🔎 State Audit v{stateAudit.version ?? 1}{stateAudit.engine === 'semantic-events' ? ' · Semantic' : ''}</div>
-                      <div style={{ color: 'var(--text-dim)', fontSize: 9.5 }}>Canon: {stateAudit.canon === 'displayText' ? 'chính văn hiển thị' : (stateAudit.canon ?? 'không rõ')}</div>
+                      <div style={{ color: 'var(--mint)', fontWeight: 800, fontSize: 11.5 }}>🔎 状态审核 v{stateAudit.version ?? 1}{stateAudit.engine === 'semantic-events' ? ' · 语义' : ''}</div>
+                      <div style={{ color: 'var(--text-dim)', fontSize: 9.5 }}>事实依据： {stateAudit.canon === 'displayText' ? '显示的正文' : (stateAudit.canon ?? '未知')}</div>
                     </div>
                     {stateAudit.main && (
                       <div style={{ marginTop: 7, color: 'var(--text-mid)', fontSize: 10.5 }}>
-                        Model chính: <b style={{ color: 'var(--mint)' }}>{stateAudit.main.accepted ?? 0}</b> candidate hợp lệ
-                        {(stateAudit.main.rejected ?? 0) > 0 ? <> · <b style={{ color: '#e9a06b' }}>{stateAudit.main.rejected}</b> chưa commit</> : ''}
-                        {(stateAudit.main.legacyFallbackUsed && (stateAudit.main.legacyRejected ?? 0) > 0) ? <span style={{ color: 'var(--text-dim)' }}> · fallback legacy bỏ {stateAudit.main.legacyRejected}</span> : null}
-                        {(!stateAudit.main.legacyFallbackUsed && (stateAudit.main.legacyIgnored ?? 0) > 0) ? <span style={{ color: 'var(--text-dim)' }}> · tag legacy chỉ debug ({stateAudit.main.legacyIgnored})</span> : null}
+                        主模型： <b style={{ color: 'var(--mint)' }}>{stateAudit.main.accepted ?? 0}</b> 个有效候选
+                        {(stateAudit.main.rejected ?? 0) > 0 ? <> · <b style={{ color: '#e9a06b' }}>{stateAudit.main.rejected}</b> 尚未提交</> : ''}
+                        {(stateAudit.main.legacyFallbackUsed && (stateAudit.main.legacyRejected ?? 0) > 0) ? <span style={{ color: 'var(--text-dim)' }}> · 旧版备用解析忽略了 {stateAudit.main.legacyRejected}</span> : null}
+                        {(!stateAudit.main.legacyFallbackUsed && (stateAudit.main.legacyIgnored ?? 0) > 0) ? <span style={{ color: 'var(--text-dim)' }}> · 旧版标签仅供调试（{stateAudit.main.legacyIgnored})</span> : null}
                       </div>
                     )}
                     {stateAudit.semantic && !stateAudit.semantic.skipped && (
                       <div style={{ marginTop: 7, color: 'var(--text-mid)', fontSize: 10.5 }}>
-                        Semantic primary: đề xuất <b>{stateAudit.semantic.proposed ?? 0}</b> · nhận <b style={{ color: 'var(--mint)' }}>{stateAudit.semantic.accepted ?? 0}</b>
-                        {(stateAudit.semantic.rejected ?? 0) > 0 ? <> · bỏ <b style={{ color: '#e9a06b' }}>{stateAudit.semantic.rejected}</b></> : ''}
-                        {stateAudit.semantic.repaired ? <span style={{ color: '#e9c46a' }}> · đã tự sửa format</span> : null}
-                        {stateAudit.semantic.explicitNoChange ? <span style={{ color: 'var(--mint)' }}> · đã kiểm tra, không có sự kiện mới</span> : null}
-                        {stateAudit.semantic.error ? <span style={{ color: '#e9a06b' }}> · lỗi: {stateAudit.semantic.error}</span> : null}
+                        语义主扫描：提议 <b>{stateAudit.semantic.proposed ?? 0}</b> · 接受 <b style={{ color: 'var(--mint)' }}>{stateAudit.semantic.accepted ?? 0}</b>
+                        {(stateAudit.semantic.rejected ?? 0) > 0 ? <> · 丢弃 <b style={{ color: '#e9a06b' }}>{stateAudit.semantic.rejected}</b></> : ''}
+                        {stateAudit.semantic.repaired ? <span style={{ color: '#e9c46a' }}> · 已自动修复格式</span> : null}
+                        {stateAudit.semantic.explicitNoChange ? <span style={{ color: 'var(--mint)' }}> · 已检查，无新事件</span> : null}
+                        {stateAudit.semantic.error ? <span style={{ color: '#e9a06b' }}> · 错误： {stateAudit.semantic.error}</span> : null}
                         {stateAudit.semantic.auditor ? (
                           <div style={{ marginTop: 5, color: 'var(--text-dim)' }}>
-                            Auditor đồng bộ: đề xuất <b>{stateAudit.semantic.auditor.proposed ?? 0}</b> · bổ sung <b style={{ color: 'var(--mint)' }}>{stateAudit.semantic.auditor.accepted ?? 0}</b>
-                            {(stateAudit.semantic.auditor.semanticRejected ?? 0) > 0 ? <> · bỏ <b style={{ color: '#e9a06b' }}>{stateAudit.semantic.auditor.semanticRejected}</b></> : ''}
-                            {stateAudit.semantic.auditor.error ? <span style={{ color: '#e9a06b' }}> · lỗi: {stateAudit.semantic.auditor.error}</span> : null}
+                            同步审计器：提议 <b>{stateAudit.semantic.auditor.proposed ?? 0}</b> · 补充 <b style={{ color: 'var(--mint)' }}>{stateAudit.semantic.auditor.accepted ?? 0}</b>
+                            {(stateAudit.semantic.auditor.semanticRejected ?? 0) > 0 ? <> · 丢弃 <b style={{ color: '#e9a06b' }}>{stateAudit.semantic.auditor.semanticRejected}</b></> : ''}
+                            {stateAudit.semantic.auditor.error ? <span style={{ color: '#e9a06b' }}> · 错误： {stateAudit.semantic.auditor.error}</span> : null}
                           </div>
                         ) : null}
                         {(stateAudit.semantic.focused ?? []).length > 0 ? (
                           <div style={{ marginTop: 6, display: 'grid', gap: 4 }}>
                             {(stateAudit.semantic.focused ?? []).map((focus, index) => (
                               <div key={`focus-sync-${index}`} style={{ color: 'var(--text-dim)' }}>
-                                Focus {focus.focus ?? index + 1}: đề xuất <b>{focus.proposed ?? 0}</b> · bổ sung <b style={{ color: 'var(--mint)' }}>{focus.accepted ?? 0}</b>
-                                {focus.error ? <span style={{ color: '#e9a06b' }}> · lỗi: {focus.error}</span> : null}
+                                定向检查 {focus.focus ?? index + 1}：提议 <b>{focus.proposed ?? 0}</b> · 补充 <b style={{ color: 'var(--mint)' }}>{focus.accepted ?? 0}</b>
+                                {focus.error ? <span style={{ color: '#e9a06b' }}> · 错误： {focus.error}</span> : null}
                               </div>
                             ))}
                           </div>
@@ -278,13 +275,13 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                     {stateAudit.deterministicMoney && (
                       <div style={{ marginTop: 6, color: 'var(--text-mid)', fontSize: 10.5 }}>
                         <div>
-                          💰 Money reconciler: đọc được <b style={{ color: 'var(--mint)' }}>{stateAudit.deterministicMoney.detected ?? 0}</b> giao dịch canon
-                          {(stateAudit.deterministicMoney.added ?? 0) > 0 ? <> · app tự bổ sung <b style={{ color: 'var(--mint)' }}>{stateAudit.deterministicMoney.added}</b> delta ({(stateAudit.deterministicMoney.deltas ?? []).map((value) => `${value > 0 ? '+' : ''}${value}`).join(', ')})</> : ' · không cần bổ sung'}
+                          💰 金额核对：识别到 <b style={{ color: 'var(--mint)' }}>{stateAudit.deterministicMoney.detected ?? 0}</b> 笔正文确认的交易
+                          {(stateAudit.deterministicMoney.added ?? 0) > 0 ? <> · 应用自动补充 <b style={{ color: 'var(--mint)' }}>{stateAudit.deterministicMoney.added}</b> 变动 ({(stateAudit.deterministicMoney.deltas ?? []).map((value) => `${value > 0 ? '+' : ''}${value}`).join(', ')})</> : ' · 无需补充'}
                         </div>
                         {(stateAudit.deterministicMoney.transactions ?? []).map((tx, index) => (
                           <div key={`money-${index}-${tx.delta}`} style={{ marginTop: 4, paddingLeft: 9, borderLeft: '2px solid var(--line)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
                             <b style={{ color: tx.delta >= 0 ? 'var(--mint)' : '#e9a06b' }}>{tx.delta > 0 ? '+' : ''}{tx.delta}</b>
-                            {' · '}{tx.kind === 'balance' ? 'đối chiếu số dư' : tx.kind === 'linked' ? 'tổng + thanh toán' : tx.kind === 'incoming' ? 'tiền vào' : 'giao dịch trực tiếp'}
+                            {' · '}{tx.kind === 'balance' ? '余额核对' : tx.kind === 'linked' ? '总额 + 支付' : tx.kind === 'incoming' ? '资金收入' : '直接交易'}
                             {tx.evidence ? <> · “{tx.evidence}”</> : ''}
                           </div>
                         ))}
@@ -294,15 +291,15 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                         {auditPasses.map((pass, index) => (
                           <div key={`${index}-${pass.pass}-${pass.role}`} style={{ padding: '7px 9px', borderRadius: 8, background: 'var(--bg-deep)', border: '1px solid var(--line)', fontSize: 10.5, lineHeight: 1.55 }}>
-                            <span style={{ color: 'var(--text-hi)', fontWeight: 750 }}>AI {pass.pass} · {pass.role === 'auditor' ? 'Auditor' : 'Extractor'}{pass.focus ? ` · ${pass.focus}` : ''}{pass.reroll ? ' · quét lại' : ''}</span>
-                            <span style={{ color: 'var(--text-dim)' }}> · {pass.engine === 'semantic-events' ? 'semantic event' : pass.evidenceAnchored ? 'evidence nguyên văn' : 'legacy'}</span>
-                            {pass.salvaged ? <span style={{ color: '#e9c46a' }}> · đã cứu JSON lỗi</span> : null}
-                            {pass.repaired ? <span style={{ color: '#e9c46a' }}> · đã tự sửa format</span> : null}
-                            {pass.explicitNoChange && !pass.error ? <span style={{ color: 'var(--mint)' }}> · hợp lệ: không có thay đổi</span> : null}
+                            <span style={{ color: 'var(--text-hi)', fontWeight: 750 }}>AI {pass.pass} · {pass.role === 'auditor' ? '审核器' : '提取器'}{pass.focus ? ` · ${pass.focus}` : ''}{pass.reroll ? ' · 重新扫描' : ''}</span>
+                            <span style={{ color: 'var(--text-dim)' }}> · {pass.engine === 'semantic-events' ? '语义事件' : pass.evidenceAnchored ? '原文证据' : '旧版'}</span>
+                            {pass.salvaged ? <span style={{ color: '#e9c46a' }}> · 已从损坏 JSON 中恢复</span> : null}
+                            {pass.repaired ? <span style={{ color: '#e9c46a' }}> · 已自动修复格式</span> : null}
+                            {pass.explicitNoChange && !pass.error ? <span style={{ color: 'var(--mint)' }}> · 有效：无需更新</span> : null}
                             {pass.error ? (
-                              <span style={{ color: '#e9a06b' }}> · lỗi: {pass.error}</span>
+                              <span style={{ color: '#e9a06b' }}> · 错误： {pass.error}</span>
                             ) : (
-                              <span style={{ color: 'var(--text-mid)' }}> · đề xuất {pass.proposed ?? 0} → nhận {pass.accepted ?? 0}{(pass.rejected ?? 0) > 0 ? ` · bác ${pass.rejected}` : ''}</span>
+                              <span style={{ color: 'var(--text-mid)' }}> · 提议 {pass.proposed ?? 0} → 接受 {pass.accepted ?? 0}{(pass.rejected ?? 0) > 0 ? ` · 驳回 ${pass.rejected}` : ''}</span>
                             )}
                           </div>
                         ))}
@@ -314,8 +311,8 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                 {changes.length === 0 ? (
                   <div style={{ padding: 22, border: '1px dashed var(--line)', borderRadius: 11, textAlign: 'center' }}>
                     <div style={{ fontSize: 24 }}>○</div>
-                    <div style={{ color: 'var(--text-mid)', fontSize: 12, marginTop: 5 }}>Lượt này không có thay đổi biến</div>
-                    <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 4 }}>Bình thường với hội thoại hoặc miêu tả thuần túy.</div>
+                    <div style={{ color: 'var(--text-mid)', fontSize: 12, marginTop: 5 }}>本回合没有变量变化</div>
+                    <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 4 }}>对于纯对话或纯描述回合，这是正常情况。</div>
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -328,19 +325,19 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
             {tab === 'preset' && (
               <div>
                 <div style={{ padding: 12, borderRadius: 10, border: '1px solid #9a7bd4', background: 'rgba(154,123,212,.07)', marginBottom: 12 }}>
-                  <div style={{ color: '#c5a9f2', fontWeight: 800, fontSize: 12 }}>Biến trang trí của preset</div>
+                  <div style={{ color: '#c5a9f2', fontWeight: 800, fontSize: 12 }}>预设的展示变量</div>
                   <div style={{ color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65, marginTop: 4 }}>
-                    Bạn có thể sửa để bảng trông đúng ý. Các ô này chỉ lưu trong giao diện của lượt, không được phép sửa tiền, Pokémon, vật phẩm hay save thật. Muốn sửa state thật hãy dùng “Quét lại biến thật”.
+                    你可以修改这些字段让表格显示更符合需要。这些内容只保存在本回合界面中，不能修改真实的金钱、宝可梦、道具或存档。若要修复真实状态，请使用“重新扫描真实变量”。
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                  <button className="btn" onClick={() => setPresetVariables(extractPresetUiVariables(meta.raw ?? ''))}>⟳ Tự điền từ văn gốc</button>
-                  <button className="btn" onClick={() => setPresetVariables((current) => [...current, { key: 'Biến mới', value: '', group: 'Tự nhập' }])}>+ Thêm ô</button>
-                  <button className="btn btn--primary" onClick={() => onSavePresetVariables?.(presetVariables)}>Lưu giao diện</button>
+                  <button className="btn" onClick={() => setPresetVariables(extractPresetUiVariables(meta.raw ?? ''))}>⟳ 从原文自动填入</button>
+                  <button className="btn" onClick={() => setPresetVariables((current) => [...current, { key: '新变量', value: '', group: '自定义' }])}>+ 添加字段</button>
+                  <button className="btn btn--primary" onClick={() => onSavePresetVariables?.(presetVariables)}>保存界面</button>
                 </div>
                 {presetVariables.length === 0 ? (
                   <div style={{ padding: 22, border: '1px dashed var(--line)', borderRadius: 11, textAlign: 'center', color: 'var(--text-dim)', fontSize: 11.5 }}>
-                    Preset không xuất bảng biến riêng trong lượt này. Điều này không ảnh hưởng hệ thống tự cập nhật state.
+                    本回合预设没有输出独立变量表。这不会影响系统自动更新状态。
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -348,7 +345,7 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
                       <div key={`${index}-${entry.key}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(110px,.7fr) minmax(150px,1.3fr) auto', gap: 7 }}>
                         <input value={entry.key} onChange={(event) => setPresetVariables((current) => current.map((item, at) => at === index ? { ...item, key: event.target.value } : item))} />
                         <input value={entry.value} onChange={(event) => setPresetVariables((current) => current.map((item, at) => at === index ? { ...item, value: event.target.value } : item))} />
-                        <button className="btn" title="Xoá ô giao diện" onClick={() => setPresetVariables((current) => current.filter((_, at) => at !== index))}>×</button>
+                        <button className="btn" title="删除界面字段" onClick={() => setPresetVariables((current) => current.filter((_, at) => at !== index))}>×</button>
                       </div>
                     ))}
                   </div>
@@ -358,13 +355,13 @@ export default function TurnInfoModal({ uiLanguage, message, onClose, onRerollSt
 
             {tab === 'thinking' && (
               <pre style={{ margin: 0, padding: 13, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--bg-deep)', color: 'var(--text-mid)', whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.7, minHeight: 240 }}>
-                {meta.thinking || '(Lượt này không bóc được phần suy nghĩ — model không xuất phần thinking hoặc preset không dùng thẻ tương ứng.)'}
+                {meta.thinking || '（本回合无法提取思考内容——模型没有输出 thinking，或预设未使用对应标签。）'}
               </pre>
             )}
 
             {tab === 'raw' && (
               <pre style={{ margin: 0, padding: 13, borderRadius: 11, border: '1px solid var(--line)', background: 'var(--bg-deep)', color: 'var(--text-mid)', whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.7, minHeight: 240 }}>
-                {meta.raw || '(Không lưu văn gốc cho tin này — tin được tạo trước đợt 48.)'}
+                {meta.raw || '（该消息未保存原始文本——它创建于第 48 轮更新之前。）'}
               </pre>
             )}
           </main>

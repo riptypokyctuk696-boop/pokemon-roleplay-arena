@@ -1,11 +1,9 @@
-# Cấu hình Netlify (đợt 56)
+# Netlify 构建配置（第 56 版）
 [build]
   command = "npm run build"
   publish = "dist"
 
-# Edge Function làm CẦU NỐI CORS cho các proxy AI không gửi header
-# Access-Control-Allow-Origin (VD gcli.*). Chạy phía máy chủ nên không bị
-# trình duyệt chặn; app tự dùng khi gọi thẳng thất bại.
+# 部分 AI 代理缺少跨域响应头，浏览器直连失败时通过边缘函数转发。
 [[edge_functions]]
   path = "/api-bridge"
   function = "api-bridge"

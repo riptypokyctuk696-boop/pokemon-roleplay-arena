@@ -20,9 +20,9 @@ function parseMeta(raw) {
       try { obj = JSON.parse(match[0]) } catch { /* ignore */ }
     }
   }
-  if (!obj || typeof obj !== 'object') throw new Error('Item Description API trả metadata không hợp lệ.')
+  if (!obj || typeof obj !== 'object') throw new Error('物品描述接口返回的元数据无效。')
   const description = cleanText(obj.description ?? obj.desc)
-  if (!description) throw new Error('Item Description API không trả mô tả.')
+  if (!description) throw new Error('物品描述接口未返回说明。')
   const categoryRaw = cleanText(obj.category).toLowerCase()
   return {
     description: description.slice(0, 280),
@@ -31,15 +31,15 @@ function parseMeta(raw) {
 }
 
 export function safePendingItemDescription(name) {
-  const label = cleanText(name) || 'Vật phẩm'
-  return `${label} đã được xác lập trong chính văn. Đang hoàn thiện mô tả từ ngữ cảnh canon…`
+  const label = cleanText(name) || '物品'
+  return `${label} 已在正文中出现，正在根据上下文补全说明…`
 }
 
 export function itemDescriptionNeedsEnrichment(item) {
   if (!item || !item.name) return false
   if (item.descriptionSource === 'ai-canon-v1' && item.descriptionStatus === 'ready') return false
   if (item.custom || item.descriptionStatus === 'pending' || item.descriptionStatus === 'needs-enrichment') return true
-  // Sửa save đợt cũ bị heuristic -ite/-z gắn nhầm mô tả Mega/Z cho item lạ.
+  // 修复旧存档中因 -ite 或 -z 后缀而误用超级石或 Z 纯晶说明的物品。
   const desc = cleanText(item.desc)
   const fakeMega = Boolean(item.megaStone) && !isCanonicalMegaStoneId(item.id ?? item.name)
   const fakeZ = Boolean(item.zCrystal || item.zType) && !isCanonicalZCrystalId(item.id ?? item.name)
@@ -52,12 +52,23 @@ export async function enrichItemDescription(config, {
   canonContext = '',
   categoryHint = '',
 } = {}) {
-  if (!config?.baseUrl || !config?.model) throw new Error('Không có API/model để tạo mô tả vật phẩm.')
+  if (!config?.baseUrl || !config?.model) throw new Error('未配置生成物品说明的 API 或模型。')
   const name = cleanText(item?.name)
-  if (!name) throw new Error('Vật phẩm không có tên.')
-  const system = `Bạn là ITEM METADATA CURATOR của game nhập vai Pokémon.\n\nNhiệm vụ: viết mô tả đúng cho MỘT vật phẩm dựa trên TÊN + NGỮ CẢNH CANON được cung cấp.\n\nQUY TẮC BẮT BUỘC:\n1. Không được mượn/copy mô tả của vật phẩm khác. Không suy vật phẩm là Mega Stone/Z-Crystal/chìa khóa/thuốc chỉ vì tên có hậu tố giống.\n2. Chỉ nêu công dụng/cơ chế mà tên hoặc ngữ cảnh canon thực sự hỗ trợ. Nếu chưa biết hiệu ứng số, KHÔNG tự bịa số HP/PP/EV, hệ, loài tương thích hay cơ chế battle.\n3. Với item fan-made, mô tả tự nhiên 1-2 câu, đủ để người chơi hiểu nó là gì/được dùng vào việc gì trong truyện.\n4. Không thêm lore mới, không đổi tên item.\n5. Chọn category gần nhất trong: ball, heal, status, human, misc, special, food, pokefood, daily, held, accessory. accessory dành cho trang sức/phụ kiện Pokémon đeo ngoài battle slot; KHÔNG dùng held cho Leaf Stone hay nguyên liệu tiến hóa đã được chế thành đồ trang sức. Nếu không chắc chọn misc.\n6. Trả đúng JSON trong <ITEM_META>, không markdown/giải thích.\n\nVí dụ:\n<ITEM_META>{"description":"Hộp thức ăn Pokémon cao cấp được bán tại Poké Mart, dành làm khẩu phần dinh dưỡng cho Pokémon.","category":"pokefood"}</ITEM_META>`
-  const itemState = item?.customAttributes && typeof item.customAttributes === 'object' ? JSON.stringify(item.customAttributes, null, 2) : '(chưa có thuộc tính riêng)'
-  const user = `TÊN VẬT PHẨM: ${name}\nCATEGORY GỢI Ý HIỆN TẠI: ${cleanText(categoryHint || item?.category || 'misc')}\n\nSTATE VẬT PHẨM ĐÃ ĐƯỢC CANON HÓA:\n${itemState.slice(0, 1800)}\n\nNGỮ CẢNH CANON LIÊN QUAN:\n${cleanText(canonContext).slice(0, 2400) || '(không còn đoạn canon đầy đủ; hãy mô tả bảo thủ chỉ từ tên và state vật phẩm, không bịa cơ chế)'}`
+  if (!name) throw new Error('物品缺少名称。')
+  const system = `你负责宝可梦角色扮演游戏的物品元数据。请根据提供的名称和已确认的剧情上下文，为一件物品撰写准确的简体中文说明。
+
+必须遵守以下规则。
+1. 不得套用其他物品的描述。不能仅因后缀相似就认定为超级石、Z 纯晶、钥匙或药品。
+2. 只描述名称或剧情支持的功能和机制。数值不明时不得编造 HP、PP、努力值、属性、适用物种或对战机制。
+3. 对于原创物品，用一两句自然的文字说明它是什么，以及它在故事中的用途。
+4. 不补写设定，不改物品名称。
+5. category 选最接近的一项，取值为 ball, heal, status, human, misc, special, food, pokefood, daily, held, accessory。对战携带栏以外的宝可梦饰品用 accessory，不能把叶之石或其他进化材料制成的饰品归入 held。无法判断时用 misc。
+6. 只在 <ITEM_META> 中返回合法 JSON，不加 Markdown 或解释。
+
+示例
+<ITEM_META>{"description":"友好商店出售的高级宝可梦食品，可作为宝可梦的营养口粮。","category":"pokefood"}</ITEM_META>`
+  const itemState = item?.customAttributes && typeof item.customAttributes === 'object' ? JSON.stringify(item.customAttributes, null, 2) : '（没有自定义属性）'
+  const user = `物品名称： ${name}\n当前建议分类：${cleanText(categoryHint || item?.category || 'misc')}\n\n正文已确认的物品状态：\n${itemState.slice(0, 1800)}\n\n相关剧情上下文：\n${cleanText(canonContext).slice(0, 2400) || '（完整正文已不可用。仅根据名称和物品状态谨慎描述，不编造机制。）'}`
   const raw = await chatCompletion(config, [
     { role: 'system', content: system },
     { role: 'user', content: user },
@@ -84,8 +95,7 @@ export function applyEnrichedItemMetadata(item, meta = {}) {
     delete next.ignoreKlutz
     if (next.category !== 'held') delete next.holdable
   }
-  // Nếu item do bug -ite cũ bị nhét vào pocket held, metadata mới được phép
-  // đưa nó về đúng pocket; chỉ giữ holdable khi curator thực sự chọn held.
+  // 旧版可能把后缀为 -ite 的物品放错口袋。更新分类时，只有确认为 held 才保留可携带属性。
   if (next.category !== 'held' && next.custom) delete next.holdable
   if (next.category === 'accessory') { next.wearable = true; next.pokemonAccessory = true; delete next.holdable }
   return next
@@ -106,10 +116,7 @@ export function prepareItemForDescriptionEnrichment(item) {
     delete next.holdable
   }
   if (itemDescriptionNeedsEnrichment(next)) {
-    // Item từng enrich xong nhưng vừa nhận item_patch phải được xếp lại queue.
-    // Giữ mô tả AI cũ trong lúc chờ để UI không nhấp nháy; item mới/fake
-    // metadata thì dùng mô tả pending bảo thủ. Luôn chuyển status/source về
-    // pending để useEffect không setInventory lặp vô hạn.
+    // 已补全描述的物品收到 item_patch 后重新排队，等待期间沿用原描述以避免闪烁，新物品或错误元数据则显示等待提示。
     if (next.descriptionSource !== 'ai-canon-v1' || !cleanText(next.desc) || /mega stone|z-crystal/i.test(cleanText(next.desc))) {
       next.desc = safePendingItemDescription(next.name)
     }

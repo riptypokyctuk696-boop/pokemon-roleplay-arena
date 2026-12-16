@@ -1,3 +1,4 @@
+import { calendarLabel } from '../i18n/calendar.js'
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import SaveModal from './SaveModal.jsx'
@@ -18,19 +19,15 @@ import LlmDebugModal from './LlmDebugModal.jsx'
 import { isLlmDebugEnabled, subscribeLlmDebug } from '../services/llmDebug.js'
 import { translateUiText } from '../i18n/uiLanguage.js'
 
-// ============ CỘT HUD BÊN PHẢI (đợt 26) ============
-// Theo yêu cầu chuyển Cài đặt / Màn hình chính / Bản đồ sang PHẢI (bố cục
-// giống cột phải của giao diện Phàm Nhân Tu Tiên): trên cùng là MINI MAP —
-// bấm vào mở modal bản đồ thật với vị trí hiện tại; dưới là 2 nút hệ thống.
+// 第 26 版，右侧状态栏
+// 顶部小地图可打开标出当前位置的完整地图，下方提供设置和返回主界面等操作。
 
 export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
   const [saveOpen, setSaveOpen] = useState(false)
-  // Dot132: keep HUD language access defensive and scoped.  Do not reference a
-  // free `uiLanguage` identifier: older/stale bundles crashed with
-  // `ReferenceError: uiLanguage is not defined` before the HUD could mount.
+  // 第 132 版，从当前上下文安全读取 uiLanguage，防止旧版本因变量未定义而在挂载前崩溃。
   const game = useGame()
   const { adminMode, playerLocation, setPlayerLocation, storyDate, pokedexRecords, pokedexSpecies, worldProgress, pokemonLife, storyTone } = game
-  const hudLanguage = game?.uiLanguage || 'vi'
+  const hudLanguage = game?.uiLanguage || 'zh'
   const [mapOpen, setMapOpen] = useState(false)
   const [notebookOpen, setNotebookOpen] = useState(false)
   const [pokedexOpen, setPokedexOpen] = useState(false)
@@ -51,8 +48,7 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
     <>
     <aside className="tv-rail tv-right"
       style={{
-        // Đợt 53: mobile → panel tràn ngang, cao tự nhiên, KHÔNG sticky/100vh
-        // (điện thoại không đủ chỗ cho 2 cột dọc hai bên).
+        // 第 53 版，移动端面板横向铺满并采用自然高度，取消固定定位和全屏高度限制。
         width: mobile ? '100%' : 200,
         flexShrink: 0,
         borderLeft: mobile ? 'none' : '1px solid var(--line)',
@@ -69,10 +65,10 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
         gap: 12,
       }}
     >
-      {/* MINI MAP — góc trên bên phải, bấm để mở bản đồ thật */}
+      {/* 点击右上角小地图查看完整地图。 */}
       <button className="tv-map"
         onClick={() => setMapOpen(true)}
-        title="Bấm để mở bản đồ đầy đủ"
+        title="点击打开完整地图"
         style={{
           border: '1px solid var(--line)',
           borderRadius: 10,
@@ -84,15 +80,15 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
         }}
       >
         <div style={{ fontSize: 10, letterSpacing: '0.1em', fontWeight: 700, color: 'var(--amber)', marginBottom: 6 }}>
-          🗺 BẢN ĐỒ
+          🗺 地图
         </div>
         {area ? (
           <>
             <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--mint)' }}>{area.name}</div>
             <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 8 }}>
-              {region.name} (Gen {region.gen}) · wild Lv{area.level[0]}-{area.level[1]}
+              {region.name} （第 {region.gen} 世代） · 野生 Lv{area.level[0]}-{area.level[1]}
             </div>
-            {/* Lộ trình vùng thu nhỏ: mỗi khu 1 chấm, khu hiện tại sáng xanh */}
+            {/* 每个区域用一个点表示，当前区域高亮显示。 */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
               {region.areas.map((a, i) => (
                 <React.Fragment key={a.key}>
@@ -112,18 +108,18 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
             </div>
           </>
         ) : (
-          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Chưa xác định vị trí — bấm để chọn trên bản đồ.</div>
+          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>位置尚未确定——点击可在地图上选择。</div>
         )}
       </button>
 
-      {/* Điều khiển nhạc nền (đợt 28) */}
+      {/* 第 28 版，背景音乐控件 */}
       <MusicWidget compact />
 
-      {/* Ngày giờ trong truyện (đợt 32) */}
+      {/* 第 32 版，剧情日期和时间 */}
       <div style={{ fontSize: 10.5, color: 'var(--text-mid)', fontFamily: 'var(--font-mono)', textAlign: 'center', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 8px' }}>
-        📅 {translateUiText(`Buổi ${storyDate.part} · ${storyDate.day}/${storyDate.month}/${storyDate.year}`, hudLanguage)}
+        📅 {translateUiText(`时段 ${calendarLabel(storyDate.part)} · ${storyDate.day}/${storyDate.month}/${storyDate.year}`, hudLanguage)}
         <div style={{ marginTop: 3, color: 'var(--text-dim)' }} title={translateUiText(getWeather(storyDate, playerLocation).label, hudLanguage)}>
-          {getWeather(storyDate, playerLocation).icon} {translateUiText(`Mùa ${getWeather(storyDate, playerLocation).season} · ${getWeather(storyDate, playerLocation).label.split(',')[0].split(' — ')[0]}`, hudLanguage)}
+          {getWeather(storyDate, playerLocation).icon} {translateUiText(`季节 ${calendarLabel(getWeather(storyDate, playerLocation).season)} · ${getWeather(storyDate, playerLocation).label.split(',')[0].split(' — ')[0]}`, hudLanguage)}
         </div>
       </div>
 
@@ -131,53 +127,52 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
         className="btn"
         style={{ width: '100%', borderColor: storyTone.genres?.length ? '#9a7bd4' : 'var(--line)' }}
         onClick={() => setStoryTagsOpen(true)}
-        title="Đổi tag văn phong dùng cho các lượt kể tiếp theo"
+        title="更改后续叙事使用的风格标签"
       >
-        🎭 Tag truyện · {storyTone.genres?.length ?? 0}
+        🎭 故事标签 · {storyTone.genres?.length ?? 0}
       </button>
 
-      {/* Sổ tay cốt truyện (đợt 30): tóm tắt + NPC + fact */}
+      {/* 第 30 版，剧情笔记包含摘要、NPC 和事实记录。 */}
       <button className="btn" style={{ width: '100%' }} onClick={() => setNotebookOpen(true)}>
-        📓 Sổ tay cốt truyện
+        📓 剧情笔记
       </button>
 
       <button className="btn" style={{ width: '100%' }} onClick={() => setPokedexOpen(true)}>
-        📘 Pokédex · thấy {dexProgress.seen} / bắt {dexProgress.caught}
+        📘 图鉴 · 已见 {dexProgress.seen} / 捕获 {dexProgress.caught}
       </button>
 
       <button className="btn" style={{ width: '100%' }} onClick={() => setProgressOpen(true)}>
-        🏅 Nhật ký · {worldProgress.badges.length} huy hiệu / {worldProgress.quests.filter((q) => q.status === 'active').length} việc
+        🏅 日志 · {worldProgress.badges.length} 徽章 / {worldProgress.quests.filter((q) => q.status === 'active').length} 任务
       </button>
 
       <button className="btn" style={{ width: '100%' }} onClick={() => setLifeOpen(true)}>
-        ⛺ Đời sống · {pokemonLife.eggs.length} trứng
+        ⛺ 生活 · {pokemonLife.eggs.length} 蛋
       </button>
 
       {modeAllowsTrading(storyTone, adminMode) && <button className="btn" style={{ width: '100%', borderColor: 'var(--amber)' }} onClick={() => setTradeOpen(true)}>
-        {adminMode && !modeAllowsTrading(storyTone) ? '⇄ Trao đổi (Admin test)' : '⇄ Trao đổi (Thực tế)'}
+        {adminMode && !modeAllowsTrading(storyTone) ? '⇄ 交换（管理员测试）' : '⇄ 交换（现实模式）'}
       </button>}
 
       <div style={{ flex: 1 }} />
 
-      {/* Nút hệ thống */}
-      {llmDebugEnabled && <button className="btn" style={{ width: '100%', borderColor: '#c66cff' }} onClick={() => setLlmDebugOpen(true)} title="Xem payload gửi/nhận của các request LLM trong phiên debug">
-        🐞 LLM Debug
+      {/* 系统按钮 */}
+      {llmDebugEnabled && <button className="btn" style={{ width: '100%', borderColor: '#c66cff' }} onClick={() => setLlmDebugOpen(true)} title="查看本次调试会话中的大模型请求和响应">
+        🐞 LLM 调试
       </button>}
       <button className="btn" style={{ width: '100%' }} onClick={onOpenSettings}>
-        ⚙ Cài đặt
+        ⚙ 设置
       </button>
-      {/* Đợt 69: Lưu/Tải game như Pokémon gốc. */}
+      {/* 第 69 版，存档和读档 */}
       <button className="btn" style={{ width: '100%', marginBottom: 8 }} onClick={() => setSaveOpen(true)}>
-        💾 Lưu / Tải game
+        💾 保存 / 读取游戏
       </button>
 
       <button className="btn" style={{ width: '100%' }} onClick={onHome}>
-        ⌂ Màn hình chính
+        ⌂ 主界面
       </button>
     </aside>
 
-    {/* Các modal không được nằm trong stacking context của HUD sticky. Đưa
-        chúng lên document.body để chính văn và lựa chọn hành động luôn ở dưới. */}
+    {/* 将弹窗挂载到 document.body，脱离固定状态栏的层叠上下文，防止正文和行动选项遮挡。 */}
     {typeof document !== 'undefined' && createPortal(<>
       {saveOpen && <SaveModal onClose={() => setSaveOpen(false)} />}
       {notebookOpen && <NotebookModal onClose={() => setNotebookOpen(false)} />}
@@ -188,7 +183,7 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
       {storyTagsOpen && <StoryTagsModal onClose={() => setStoryTagsOpen(false)} />}
       {llmDebugOpen && <LlmDebugModal onClose={() => setLlmDebugOpen(false)} />}
 
-      {/* Modal bản đồ đầy đủ */}
+      {/* 完整地图弹窗 */}
       {mapOpen && (
         <div
           onClick={() => setMapOpen(false)}
@@ -216,11 +211,11 @@ export default function RightHUD({ onOpenSettings, onHome, mobile = false }) {
               }}
             >
               <div>
-                <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.14em' }}>ĐIỀU HƯỚNG THẾ GIỚI</div>
-                <span className="page-title" style={{ margin: '2px 0 0', display: 'block' }}>Bản đồ khu vực</span>
+                <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.14em' }}>世界导航</div>
+                <span className="page-title" style={{ margin: '2px 0 0', display: 'block' }}>地区地图</span>
               </div>
               <button className="btn" style={{ padding: '7px 12px' }} onClick={() => setMapOpen(false)}>
-                ✕ Đóng
+                ✕ 关闭
               </button>
             </div>
             <div style={{ padding: 16 }}>

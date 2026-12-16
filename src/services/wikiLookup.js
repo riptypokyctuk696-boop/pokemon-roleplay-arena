@@ -7,11 +7,11 @@ const SETTINGS_KEY = 'trainer-arena:wiki-settings'
 const TTL_MS = 7 * 24 * 3600 * 1000
 const MAX_CACHE = 60
 const MAX_EXTRACT_CHARS = 900
-const REINJECT_GAP = 10 // lượt
+const REINJECT_GAP = 10 // 回合
 
 let settings = null
 let cache = null
-const injectedAtTurn = new Map() // title → turn đã bơm gần nhất (RAM, theo phiên)
+const injectedAtTurn = new Map() // 本次会话中每个词条上次注入的回合
 const listeners = new Set()
 
 function loadSettings() {
@@ -23,7 +23,7 @@ function loadSettings() {
       settings = { enabled: value.enabled !== false, online: value.online !== false }
       return settings
     }
-  } catch { /* làm mới */ }
+  } catch { /** 刷新 */ }
   settings = { enabled: true, online: true }
   return settings
 }
@@ -60,7 +60,7 @@ function loadCache() {
       cache = JSON.parse(saved)
       if (cache && typeof cache === 'object' && !Array.isArray(cache)) return cache
     }
-  } catch { /* làm mới */ }
+  } catch { /** 刷新 */ }
   cache = {}
   return cache
 }
@@ -85,10 +85,7 @@ export function getWikiCacheCount() {
   return Object.values(loadCache()).filter(isFresh).length
 }
 
-/**
- * Parse response MediaWiki extracts → text tóm tắt (null nếu trang không có).
- * Tách riêng để unit test được với dữ liệu mock.
- */
+/** 解析 MediaWiki 摘要，页面不存在时返回 null。单独封装以支持模拟响应测试。 */
 export function parseWikiExtract(json) {
   const pages = json?.query?.pages
   if (!pages) return null

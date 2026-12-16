@@ -1,32 +1,30 @@
+import { localizeShopItem } from '../i18n/shopLocalization.js'
 import React, { useState, useMemo } from 'react'
 import { SHOP_ITEMS } from '../data/shopItems.js'
 import { resolveHeldItemByName } from '../data/pokemonHeldItems.js'
 
-// ============ TÚI ĐỒ THEO NHÓM (đợt 69) ============
-// Yêu cầu người chơi: "đại tu túi đồ theo giao diện như tính năng chiến đấu
-// Mega — bấm vào túi đồ ra biểu tượng bóng Poké, bấm tiếp mới ra bảng các
-// loại bóng". Trước đây mọi vật phẩm nhét thẳng thành một danh sách dài,
-// đi bộ mãi mới tới thứ cần dùng.
+// 第 69 版，分类背包
+// 先选精灵球等分类，再展开具体道具，避免在单个长列表中查找。
 //
-// Dùng CHUNG cho cả trong trận (dùng được đồ) lẫn ngoài trận (chỉ xem).
+// 对战内外共用。对战中可以使用道具，其他场景仅查看。
 
 export const BAG_POCKETS = [
-  { key: 'ball', icon: '◓', label: 'Poké Ball', desc: 'Bóng bắt Pokémon' },
-  { key: 'heal', icon: '✚', label: 'Hồi phục', desc: 'Hồi HP / hồi sinh' },
-  { key: 'status', icon: '✦', label: 'Chữa trạng thái', desc: 'Độc, tê, ngủ, bỏng' },
-  { key: 'pokefood', icon: '🍖', label: 'Thức ăn Pokémon', desc: 'Độ no cho Pokémon' },
-  { key: 'food', icon: '🍙', label: 'Đồ ăn người', desc: 'Độ no cho người chơi' },
-  { key: 'human', icon: '🩹', label: 'Y tế cho người', desc: 'Băng gạc, cứu thương' },
-  { key: 'held', icon: '◆', label: 'Trang bị Pokémon', desc: 'Vật phẩm Pokémon cầm trong trận' },
-  { key: 'accessory', icon: '✧', label: 'Trang sức / phụ kiện', desc: 'Đồ đeo riêng cho Pokémon, không chiếm held item' },
-  { key: 'gimmick', icon: '💠', label: 'Thiết bị huấn luyện viên', desc: 'Key Stone, Z-Ring, Tera Orb…' },
-  { key: 'misc', icon: '🎒', label: 'Linh tinh', desc: 'Vật phẩm khác' },
+  { key: 'ball', icon: '◓', label: '精灵球', desc: '用于捕获宝可梦' },
+  { key: 'heal', icon: '✚', label: '回复道具', desc: '回复 HP / 复活' },
+  { key: 'status', icon: '✦', label: '治疗异常状态', desc: '中毒、麻痹、睡眠、灼伤' },
+  { key: 'pokefood', icon: '🍖', label: '宝可梦食物', desc: '提高宝可梦饱食度' },
+  { key: 'food', icon: '🍙', label: '人类食物', desc: '提高玩家饱食度' },
+  { key: 'human', icon: '🩹', label: '人类医疗用品', desc: '绷带、急救用品' },
+  { key: 'held', icon: '◆', label: '宝可梦携带道具', desc: '宝可梦在对战中携带的道具' },
+  { key: 'accessory', icon: '✧', label: '饰品 / 配件', desc: '宝可梦专用饰品，不占携带道具槽' },
+  { key: 'gimmick', icon: '💠', label: '训练家设备', desc: '钥石、Ｚ手环、太晶珠等' },
+  { key: 'misc', icon: '🎒', label: '杂物', desc: '其他物品' },
 ]
 
-// Vật phẩm kích hoạt Mega/Z/Dynamax/Terastal — gom riêng 1 ngăn cho dễ thấy.
+// 超级进化、Ｚ招式、极巨化与太晶化设备单独归类。
 const GIMMICK_IDS = /key-?stone|mega-?(ring|bracelet|stone)|z-?(ring|crystal|power)|dynamax-?band|tera-?orb/i
 
-/** Xếp 1 vật phẩm vào ngăn nào. */
+/* 确定道具所属的背包分类。 */
 export function pocketOf(item) {
   if (!item) return 'misc'
   const equipment = resolveHeldItemByName(item)
@@ -37,7 +35,7 @@ export function pocketOf(item) {
   return BAG_POCKETS.some((p) => p.key === cat) ? cat : 'misc'
 }
 
-/** Gom túi đồ thành {pocketKey: [item...]}, bỏ ngăn rỗng. */
+/* 按分类键整理背包，忽略空分类。 */
 export function groupByPocket(inventory) {
   const out = {}
   for (const it of inventory ?? []) {
@@ -49,8 +47,8 @@ export function groupByPocket(inventory) {
 
 /**
  * @param {object[]} inventory
- * @param {(item)=>void} [onUse]      bấm dùng (chỉ trong trận). Không truyền = chỉ xem.
- * @param {(item)=>boolean} [canUse]  item nào dùng được trong bối cảnh hiện tại
+ * @param {(item)=>void} [onUse]      战斗中点击使用。不传时只能查看。
+ * @param {(item)=>boolean} [canUse]  判断当前场景能否使用该物品
  * @param {boolean} [busy]
  * @param {()=>void} [onBack]
  */
@@ -63,16 +61,16 @@ export default function BagPanel({ inventory, onUse, canUse, busy = false, onBac
     return (
       <div>
         <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: '4px 0 12px' }}>
-          Túi đồ trống — mua vật phẩm tại các cửa hàng trong truyện.
+          背包为空——可在故事中的商店购买物品。
         </p>
         {onBack && (
-          <button className="btn" style={{ width: '100%' }} onClick={onBack}>← Quay lại</button>
+          <button className="btn" style={{ width: '100%' }} onClick={onBack}>← 返回</button>
         )}
       </div>
     )
   }
 
-  // --- Màn 1: các NGĂN (biểu tượng lớn) ---
+  // 第一步，显示分类图标。
   if (!pocket) {
     return (
       <div>
@@ -95,20 +93,20 @@ export default function BagPanel({ inventory, onUse, canUse, busy = false, onBac
                 <span style={{ fontSize: 22, lineHeight: 1 }}>{p.icon}</span>
                 <span style={{ fontSize: 11, textAlign: 'center' }}>{p.label}</span>
                 <span style={{ fontSize: 10, color: 'var(--text-dim)', fontFamily: 'var(--font-mono)' }}>
-                  {hasInfinite ? '∞' : count} món
+                  {hasInfinite ? '∞' : count} 件
                 </span>
               </button>
             )
           })}
         </div>
         {onBack && (
-          <button className="btn" style={{ width: '100%' }} onClick={onBack}>← Quay lại</button>
+          <button className="btn" style={{ width: '100%' }} onClick={onBack}>← 返回</button>
         )}
       </div>
     )
   }
 
-  // --- Màn 2: vật phẩm TRONG ngăn đã chọn ---
+  // 第二步，显示选中分类的道具。
   const info = BAG_POCKETS.find((p) => p.key === pocket)
   const items = groups[pocket] ?? []
   return (
@@ -127,7 +125,7 @@ export default function BagPanel({ inventory, onUse, canUse, busy = false, onBac
               key={it.id}
               onClick={() => usable && onUse?.(it)}
               disabled={busy || !usable}
-              title={known?.desc ?? it.name}
+              title={localizeShopItem(it, 'zh').desc || known?.desc || it.name}
               style={{
                 display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center',
                 gap: 8, padding: '7px 10px', marginBottom: 4, border: '1px solid var(--line)',
@@ -137,14 +135,14 @@ export default function BagPanel({ inventory, onUse, canUse, busy = false, onBac
                 cursor: usable && !busy ? 'pointer' : 'default', fontSize: 12.5, textAlign: 'left',
               }}
             >
-              <span>{it.name}</span>
+              <span data-ui-no-translate="true">{localizeShopItem(it, 'zh').name}</span>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>{it.infinite ? 'x∞' : `x${it.qty ?? 1}`}</span>
             </button>
           )
         })}
       </div>
       <button className="btn" style={{ width: '100%' }} onClick={() => setPocket(null)}>
-        ← Các ngăn khác
+        ← 其他分类
       </button>
     </div>
   )

@@ -9,29 +9,22 @@ import {
   TITLE_TRACK_KEYS,
 } from '../data/musicTracks.js'
 
-// ============ ĐIỀU PHỐI NHẠC NỀN (đợt 28) — component "vô hình" ============
-// Mount 1 lần trong App, theo dõi state trung tâm và dịch sang lệnh cho
-// musicManager:
-// - Chưa vào truyện (title screen / Dev / Settings) → nhạc title.
-// - Đang chơi → nhạc theo VỊ TRÍ bản đồ (đổi khu là đổi nhạc, cùng "chất"
-//   nhạc thì giữ nguyên không cắt).
-// - BattleModal mở → override nhạc trận theo độ hoành tráng của đối thủ
-//   (huyền thoại bậc cao / boss / hoang dã). enemyMon đổi HP mỗi lượt nhưng
-//   pushOverride idempotent theo danh sách key nên nhạc KHÔNG bị restart.
-// Shop + combat anime tự push/pop override riêng trong component của chúng.
+// 第 28 版，后台音乐控制组件
+// 在 App 中挂载一次，根据全局状态调用 musicManager。
+// 主界面、开发者页面和设置页播放标题音乐。
+// 游戏中按位置选择音乐，曲目相同时不中断播放。
+// 进入对战后按对手等级和类型覆盖音乐。pushOverride 按曲目键去重，敌方 HP 改变不会重启播放。
+// 商店和动画式对战在各自组件中管理临时音乐。
 
 export default function MusicController() {
   const { gameStarted, battleOpen, enemyMon, playerLocation, messages, storyDate } = useGame()
 
-  // Nhạc nền chính: title ↔ khu vực bản đồ.
+  // 默认音乐在主界面和地图区域之间切换。
   useEffect(() => {
     musicManager.setBase(gameStarted ? resolveAreaTrackKeys(playerLocation) : TITLE_TRACK_KEYS)
   }, [gameStarted, playerLocation])
 
-  // NHẠC THEO NGỮ CẢNH CHÍNH VĂN (đợt 67): quét lượt AI mới nhất — vào
-  // Trung tâm Pokémon, cắm trại nghỉ đêm, đấu Gym/Champion... đều đổi nhạc
-  // cho khớp. Không nhận ra cảnh gì thì lùi về nhạc theo BUỔI (đêm dịu hơn),
-  // rồi mới tới nhạc theo vị trí bản đồ.
+  // 第 67 版，根据最新剧情切换宝可梦中心、露营、道馆和冠军战音乐。无法识别场景时先按时段选择，再按地点选择。
   const lastAiText = (() => {
     for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
       if (messages[i].role === 'assistant') return messages[i].content ?? ''
@@ -49,17 +42,17 @@ export default function MusicController() {
     else musicManager.popOverride('scene')
   }, [gameStarted, battleOpen, lastAiText, storyDate?.part])
 
-  // Trận theo lượt (BattleModal): override khi mở, pop khi đóng.
+  // 回合制对战打开时切换战斗音乐，关闭时恢复。
   useEffect(() => {
     if (battleOpen && enemyMon) {
-      // Truyền chính văn để trận Gym/Champion dùng đúng nhạc thay vì nhạc hoang dã.
+      // 传入正文以区分道馆战、冠军战和野外对战。
       musicManager.pushOverride('turn-battle', resolveBattleTrackKeys(enemyMon, lastAiText))
     } else {
       musicManager.popOverride('turn-battle')
     }
   }, [battleOpen, enemyMon, lastAiText])
 
-  // Unmount toàn app (hot reload...) — dọn override trận cho sạch.
+  // 整个应用卸载或热更新时清除对战音乐覆盖。
   useEffect(() => () => { musicManager.popOverride('turn-battle'); musicManager.popOverride('scene') }, [])
 
   return null

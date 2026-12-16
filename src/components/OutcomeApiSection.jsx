@@ -10,7 +10,7 @@ function OutcomeApiField({ label, value, onChange }) {
 
   async function handleLoadModels() {
     if (!value?.baseUrl) {
-      setModelsError('Điền Base URL trước đã.')
+      setModelsError('请先填写基础地址。')
       return
     }
     setLoadingModels(true)
@@ -18,9 +18,9 @@ function OutcomeApiField({ label, value, onChange }) {
     try {
       const ids = await listModels({ baseUrl: value.baseUrl, apiKey: value.apiKey })
       setModels(ids)
-      if (ids.length === 0) setModelsError('Provider trả về danh sách rỗng.')
+      if (ids.length === 0) setModelsError('服务商返回了空列表。')
     } catch (err) {
-      setModelsError(`${err.message} (vẫn gõ tay được tên model)`)
+      setModelsError(`${err.message} （仍可手动输入模型名称）`)
       setModels(null)
     } finally {
       setLoadingModels(false)
@@ -33,35 +33,35 @@ function OutcomeApiField({ label, value, onChange }) {
         checked={enabled}
         onChange={(next) => onChange(next ? { baseUrl: '', apiKey: '', model: '' } : null)}
         label={label}
-        hint={enabled ? 'Đang dùng cấu hình riêng cho tuyến này.' : 'Tắt = tuyến này quay về dùng API chính.'}
+        hint={enabled ? '当前正在使用此分支的独立配置。' : '关闭后，此分支恢复使用主 API。'}
       />
       {enabled && (
         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <input
             value={value.baseUrl}
             onChange={(e) => onChange({ ...value, baseUrl: e.target.value })}
-            placeholder="Base URL"
+            placeholder="基础地址（Base URL）"
           />
           <input
             value={value.apiKey}
             onChange={(e) => onChange({ ...value, apiKey: e.target.value })}
-            placeholder="API Key"
+            placeholder="API 密钥"
             type="password"
           />
           <div style={{ display: 'flex', gap: 6 }}>
             <input
               value={value.model}
               onChange={(e) => onChange({ ...value, model: e.target.value })}
-              placeholder="Model"
+              placeholder="模型"
               style={{ flex: 1 }}
             />
             <button className="btn" onClick={handleLoadModels} disabled={loadingModels} style={{ whiteSpace: 'nowrap' }}>
-              {loadingModels ? 'Đang tải...' : 'Tải model'}
+              {loadingModels ? '正在加载…' : '加载模型'}
             </button>
           </div>
           {models && models.length > 0 && (
             <select value={value.model} onChange={(e) => onChange({ ...value, model: e.target.value })}>
-              <option value="">— Chọn từ {models.length} model —</option>
+              <option value="">— 从 {models.length} 个模型中选择 —</option>
               {models.map((id) => (
                 <option key={id} value={id}>
                   {id}
@@ -76,25 +76,24 @@ function OutcomeApiField({ label, value, onChange }) {
   )
 }
 
-// Cấu hình API phụ 1 (tuyến chạy thoát) và API phụ 2 (tuyến thua cuộc) theo
-// kiến trúc nhiều API đã bàn — để trống thì tự dùng API chính như bình thường.
+// 逃跑和战败分支分别使用辅助 API 1 和 2，未配置时沿用主 API。
 export default function OutcomeApiSection({ outcomeApiConfig, animeApiConfig, setOutcomeApiConfig, setAnimeApiConfig }) {
   return (
     <div className="field">
-      <label>API phụ cho tuyến kết quả trận đấu (tuỳ chọn)</label>
-      <small>Để trống = dùng API chính cho mọi tuyến. Điền vào nếu muốn tách riêng model/endpoint.</small>
+      <label>战斗结果分支辅助 API（可选）</label>
+      <small>留空则所有分支都使用主 API。若要为该分支使用独立模型/端点，请填写。</small>
       <OutcomeApiField
-        label="API phụ 1: tuyến chạy thoát"
+        label="辅助 API 1：逃跑分支"
         value={outcomeApiConfig.escaped}
         onChange={(v) => setOutcomeApiConfig({ ...outcomeApiConfig, escaped: v })}
       />
       <OutcomeApiField
-        label="API phụ 2: tuyến thua cuộc"
+        label="辅助 API 2：失败分支"
         value={outcomeApiConfig.lose}
         onChange={(v) => setOutcomeApiConfig({ ...outcomeApiConfig, lose: v })}
       />
       <OutcomeApiField
-        label="API chau chuốt văn phong — đánh bóng câu chữ theo tông truyện (tuỳ chọn)"
+        label="文风润色 API——按故事基调优化措辞（可选）"
         value={animeApiConfig}
         onChange={setAnimeApiConfig}
       />

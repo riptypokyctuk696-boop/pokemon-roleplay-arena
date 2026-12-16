@@ -1,9 +1,4 @@
-// ============ TOẠ ĐỘ PIN TRÊN ẢNH BẢN ĐỒ (đợt 36) ============
-// Vị trí [x%, y%] của từng khu trên ảnh public/maps/<vùng>.* — dùng để vẽ
-// CHẤM ĐỎ vị trí người chơi. Toạ độ đặt theo địa lý canonical của từng vùng
-// (ảnh người dùng vẽ bám layout gốc — đã đối chiếu ảnh Kanto); lệch chỗ nào
-// thì CHỈNH TAY con số % ngay tại đây, lưu là thấy ngay (x: 0 trái → 100
-// phải, y: 0 trên → 100 dưới). Khu gộp nhiều địa danh lấy điểm đại diện.
+// 第 36 版。用 public/maps 下每幅地区地图的横纵百分比坐标绘制玩家位置红点。
 
 export const MAP_PINS = {
   kanto: {
@@ -62,15 +57,12 @@ export const MAP_PINS = {
   },
 }
 
-/** Toạ độ pin [x%, y%] của 1 khu — null nếu chưa khai. */
+/** 返回区域图钉的百分比坐标，未配置时返回 null。 */
 export function getMapPin(regionKey, areaKey) {
   return MAP_PINS[regionKey]?.[areaKey] ?? null
 }
 
-// ============ TOẠ ĐỘ NGƯỜI CHƠI (đợt 75) ============
-// `playerLocation` từ save cũ chỉ có regionKey/areaKey. Từ đợt này lưu thêm
-// x/y theo phần trăm ảnh (0..100) để pin không bị buộc cứng vào đúng tâm khu
-// đại diện. Nếu save/tag chưa có x/y thì tự rơi về MAP_PINS để tương thích.
+// 第 75 版起，玩家位置除 regionKey 和 areaKey 外也支持 x、y 百分比。缺失坐标的旧存档继续使用区域图钉。
 export function clampMapCoord(value) {
   const n = Number(value)
   if (!Number.isFinite(n)) return null
@@ -100,7 +92,7 @@ export function findNearestMapArea(regionKey, x, y) {
   return best
 }
 
-/** Chuẩn hoá location trước khi persist; giữ nguyên field tương lai. */
+/** 保存前规范化位置，保留未知的扩展字段。 */
 export function normalizeMapLocation(location) {
   if (!location?.regionKey) return location ?? null
   const explicitX = clampMapCoord(location.x)

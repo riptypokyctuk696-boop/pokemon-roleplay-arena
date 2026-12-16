@@ -1,3 +1,4 @@
+import { calendarLabel } from '../i18n/calendar.js'
 import React, { useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { chatCompletion } from '../services/aiClient.js'
@@ -23,11 +24,8 @@ import { REGIONS, getArea } from '../data/regions.js'
 import { getWeather } from '../data/weather.js'
 import { REGION_VILLAINS } from '../data/storyDirector.js'
 
-// Tool test 1 lượt gọi API CHÍNH độc lập, không đụng tới lịch sử/tiến trình
-// truyện thật — dùng để test nhanh mà không phải tạo lại nhân vật mỗi lần.
-// Dùng chung cho cả tab "Test chính văn" lẫn "Test NSFW" vì về kỹ thuật đây
-// là cùng 1 pipeline (API chính + preset nếu có) — khác nhau chỉ ở nội dung
-// bạn gõ vào để test.
+// 单独测试一次主 API 请求，无需重建角色，也不影响真实剧情和历史记录。
+// 正文和 NSFW 测试共用主 API 与预设，只有输入内容不同。
 function SinglePromptTester({ placeholder }) {
   const { apiConfig, character, playerName, stylePreset, mainPreset, assistantPrefill, uiLanguage } = useGame()
   const [input, setInput] = useState('')
@@ -71,7 +69,7 @@ function SinglePromptTester({ placeholder }) {
   return (
     <div className="panel">
       <div className="field">
-        <label>Tin nhắn test</label>
+        <label>测试消息</label>
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -80,7 +78,7 @@ function SinglePromptTester({ placeholder }) {
         />
       </div>
       <button className="btn btn--primary" onClick={handleTest} disabled={loading}>
-        {loading ? 'Đang gọi API...' : 'Gửi test'}
+        {loading ? '正在调用 API……' : '发送测试'}
       </button>
 
       {error && (
@@ -91,7 +89,7 @@ function SinglePromptTester({ placeholder }) {
 
       {result && (
         <div style={{ marginTop: 16 }}>
-          <label>Kết quả (đã lọc <code>{'<thinking>'}</code>/thẻ phụ trợ) — {result.charCount} ký tự</label>
+          <label>结果（已过滤 <code>{'<thinking>'}</code>和辅助标签）— {result.charCount} 个字符</label>
           <div
             style={{
               border: '1px solid var(--line)',
@@ -105,18 +103,18 @@ function SinglePromptTester({ placeholder }) {
               overflowY: 'auto',
             }}
           >
-            {result.cleaned || '(rỗng sau khi lọc)'}
+            {result.cleaned || '（过滤后为空）'}
           </div>
 
           <button className="btn" style={{ marginTop: 10, fontSize: 11, padding: '4px 10px' }} onClick={() => setShowRaw((v) => !v)}>
-            {showRaw ? 'Ẩn' : 'Xem raw output + prompt đã gửi'}
+            {showRaw ? '隐藏' : '查看原始输出和已发送的提示词'}
           </button>
 
           {showRaw && (
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
                 <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
-                  raw output (trước khi lọc) — {result.raw.length} ký tự
+                  原始输出（过滤前）— {result.raw.length} 个字符
                 </div>
                 <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto', margin: 0, fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
                   {result.raw}
@@ -125,10 +123,10 @@ function SinglePromptTester({ placeholder }) {
               {result.systemMessages.map((m, i) => (
                 <div key={i} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 10 }}>
                   <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
-                    system message #{i + 1} ({m.content.length} ký tự)
+                    系统消息 #{i + 1} ({m.content.length} 个字符）
                   </div>
                   <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto', margin: 0, fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
-                    {m.content || '(rỗng)'}
+                    {m.content || '（空）'}
                   </pre>
                 </div>
               ))}
@@ -143,13 +141,13 @@ function SinglePromptTester({ placeholder }) {
 function BattleTester() {
   const { setPlayerMon, setEnemyMon, pokedexSpecies, movesDb } = useGame()
   const [open, setOpen] = useState(false)
-  const [safariOpen, setSafariOpen] = useState(false) // đợt 37
+  const [safariOpen, setSafariOpen] = useState(false) // 第 37 版
   const [lastOutcome, setLastOutcome] = useState(null)
   const [playerSpecies, setPlayerSpecies] = useState(null)
   const [enemySpecies, setEnemySpecies] = useState(null)
   const [playerLevel, setPlayerLevel] = useState(12)
   const [enemyLevel, setEnemyLevel] = useState(12)
-  const [envKey, setEnvKey] = useState('none') // môi trường trận (đợt 35, khôi phục đợt 42)
+  const [envKey, setEnvKey] = useState('none') // 对战环境（第 35 版添加，第 42 版恢复）
 
   const ready = playerSpecies && enemySpecies
 
@@ -161,7 +159,7 @@ function BattleTester() {
     setOpen(true)
   }
   function startSafari() {
-    // Safari chỉ cần Pokémon PHE ĐỊCH (con để bắt); phe mình tuỳ chọn.
+    // 狩猎地带只需设置待捕获的敌方宝可梦，我方可选。
     if (!enemySpecies) return
     setEnemyMon(buildMonSmart(enemySpecies, enemyLevel, movesDb))
     setLastOutcome(null)
@@ -170,15 +168,14 @@ function BattleTester() {
 
   return (
     <div className="panel">
-      <h2 className="page-title">Test Battle</h2>
+      <h2 className="page-title">对战测试</h2>
       <p className="page-subtitle">
-        Tự chọn 2 Pokémon (từ danh sách pokedex đầy đủ) + level cho mỗi bên, không cần đi qua
-        truyện thật.
+        从完整图鉴中为双方各选一只宝可梦，并设置各自的等级。无需进入剧情。
       </p>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <SidePicker
-          label="Phe mình"
+          label="我方"
           species={playerSpecies}
           onChangeSpecies={setPlayerSpecies}
           level={playerLevel}
@@ -186,7 +183,7 @@ function BattleTester() {
           pokedexSpecies={pokedexSpecies}
         />
         <SidePicker
-          label="Phe địch"
+          label="敌方"
           species={enemySpecies}
           onChangeSpecies={setEnemySpecies}
           level={enemyLevel}
@@ -195,10 +192,9 @@ function BattleTester() {
         />
       </div>
 
-      {/* Môi trường trận (đợt 35): thử hiệu ứng thời tiết/địa hình lên sát
-          thương — trận trong truyện tự lấy từ thời tiết theo lịch. */}
+      {/* 第 35 版，对战环境用于测试天气和地形对伤害的影响。正式对战按故事日历读取天气。 */}
       <div className="field">
-        <label>Môi trường trận đấu</label>
+        <label>对战环境</label>
         <select value={envKey} onChange={(e) => setEnvKey(e.target.value)}>
           {BATTLE_ENVS.map((en) => (
             <option key={en.key} value={en.key}>{en.label}</option>
@@ -209,16 +205,16 @@ function BattleTester() {
 
       <div className="btn-row" style={{ gap: 8 }}>
         <button className="btn btn--primary" onClick={startBattle} disabled={!ready}>
-          Bắt đầu trận
+          开始对战
         </button>
-        <button className="btn" onClick={startSafari} disabled={!enemySpecies} title="Thử chế độ Safari với Pokémon phe địch">
-          🌿 Thử Safari (bắt Pokémon phe địch)
+        <button className="btn" onClick={startSafari} disabled={!enemySpecies} title="用敌方宝可梦测试狩猎地带">
+          🌿 测试狩猎地带（捕获敌方宝可梦）
         </button>
       </div>
 
       {lastOutcome && (
         <div className="status-pill status-pill--ok" style={{ marginTop: 12 }}>
-          Kết quả trận vừa rồi: {lastOutcome}
+          上一场对战结果： {lastOutcome}
         </div>
       )}
       {open && (
@@ -236,7 +232,7 @@ function BattleTester() {
         <SafariModal
           onClose={() => setSafariOpen(false)}
           onSafariEnd={(outcome) => {
-            setLastOutcome('safari: ' + outcome)
+            setLastOutcome('狩猎地带： ' + outcome)
             setSafariOpen(false)
           }}
         />
@@ -245,9 +241,8 @@ function BattleTester() {
   )
 }
 
-// ============ TEST NHẠC NỀN (đợt 35) ============
-// Nghe thử từng track key ngay trong Dev — khỏi phải tạo nhân vật/vào truyện.
-// Bấm track = đè override 'dev-music'; jingle phát 1 lần; Dừng = pop override.
+// 第 35 版，背景音乐测试
+// 可直接试听各曲目。播放时覆盖 dev-music，短曲只播放一次，停止时撤销覆盖。
 const DEV_TRACK_KEYS = [
   'title', 'exploration', 'shop', 'battle', 'battle-wild', 'battle-boss', 'battle-legendary', 'battle-legendary-high',
   'region-kanto', 'region-johto', 'region-hoenn', 'region-sinnoh', 'region-unova', 'region-kalos', 'region-alola', 'region-galar', 'region-paldea',
@@ -265,10 +260,9 @@ function MusicTester() {
   }
   return (
     <div className="panel">
-      <h2 className="page-title">Test nhạc nền</h2>
+      <h2 className="page-title">背景音乐测试</h2>
       <p className="page-subtitle">
-        Bấm 1 track để phát thử file trong <code>public/music/</code> (thiếu file → im lặng, xem tên
-        đang phát trong widget). Jingle phát 1 lần rồi trả lại track đang thử.
+        点击曲目试听 <code>public/music/</code> 中的文件。文件缺失时不会播放声音，可以在音乐控件中查看曲目名。短曲播放一次后，会继续播放当前测试曲目。
       </p>
       <MusicWidget />
       <div className="btn-row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
@@ -284,21 +278,19 @@ function MusicTester() {
         ))}
       </div>
       <div className="btn-row" style={{ marginTop: 12, gap: 8 }}>
-        <button className="btn" onClick={() => musicManager.playJingle(['victory'])}>▶ Jingle victory</button>
-        <button className="btn" onClick={() => musicManager.playJingle(['defeat'])}>▶ Jingle defeat</button>
-        <button className="btn" onClick={stop}>■ Dừng test</button>
+        <button className="btn" onClick={() => musicManager.playJingle(['victory'])}>▶ 胜利短曲</button>
+        <button className="btn" onClick={() => musicManager.playJingle(['defeat'])}>▶ 失败短曲</button>
+        <button className="btn" onClick={stop}>■ 停止测试</button>
       </div>
       <small style={{ display: 'block', marginTop: 10, color: 'var(--text-dim)' }}>
-        Danh sách tên file chuẩn + fallback: public/music/README.txt. Nhớ click vào trang 1 lần nếu
-        trình duyệt chặn autoplay.
+        标准文件名和备用曲目请参阅 public/music/README.txt。如果浏览器阻止自动播放，请先点击页面任意位置。
       </small>
     </div>
   )
 }
 
-// ============ TEST GIAO THỨC LEVEL (đợt 40) ============
-// Xem engine level đa yếu tố cho ra gì theo khu / vai trò cá thể / thân phận
-// trainer — khỏi phải vào truyện thử.
+// 第 40 版，等级规则测试
+// 直接查看区域、个体角色和训练家身份等因素如何影响等级。
 function LevelTester() {
   const { pokedexSpecies } = useGame()
   const [regionKey, setRegionKey] = useState('kanto')
@@ -314,94 +306,89 @@ function LevelTester() {
     const a = []
     for (let i = 0; i < n; i++) a.push(fn())
     a.sort((x, y) => x - y)
-    return `${a[0]}–${a[n >> 1]}–${a[n - 1]} (min–median–max)`
+    return `${a[0]}–${a[n >> 1]}–${a[n - 1]} （最小值–中位数–最大值）`
   }
   return (
     <div className="panel">
-      <h2 className="page-title">Test giao thức Level</h2>
+      <h2 className="page-title">等级规则测试</h2>
       <p className="page-subtitle">
-        Level không theo sức người chơi mà theo hoàn cảnh thế giới: khu an toàn/hiểm, có champion canh
-        không, con non/đầu đàn, giai đoạn tiến hoá; NPC trainer thì theo thân phận + tuổi + kinh nghiệm.
+        等级取决于世界环境，和玩家的实力无关。野生宝可梦的等级受区域危险程度、有无冠军守护、幼崽或首领身份及进化阶段影响。NPC 训练家的队伍等级取决于其身份、年龄和经验。
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <div className="field">
-          <label>Vùng</label>
+          <label>地区</label>
           <select value={regionKey} onChange={(e) => { setRegionKey(e.target.value); setAreaKey(REGIONS.find((r) => r.key === e.target.value).areas[0].key) }}>
             {REGIONS.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Khu</label>
+          <label>区域</label>
           <select value={areaKey} onChange={(e) => setAreaKey(e.target.value)}>
-            {region.areas.map((a) => <option key={a.key} value={a.key}>{a.name} (nền {a.level?.[0]}-{a.level?.[1]})</option>)}
+            {region.areas.map((a) => <option key={a.key} value={a.key}>{a.name} (基础等级 {a.level?.[0]}-{a.level?.[1]})</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Loài (hoang dã)</label>
-          <input value={speciesName} onChange={(e) => setSpeciesName(e.target.value)} placeholder="VD Charmander" />
+          <label>野生宝可梦种类</label>
+          <input value={speciesName} onChange={(e) => setSpeciesName(e.target.value)} placeholder="例如 Charmander" />
         </div>
         <div className="field">
-          <label>Vai trò cá thể</label>
+          <label>个体角色</label>
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             {Object.entries(WILD_ROLES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </div>
       </div>
       <div className="status-pill status-pill--ok" style={{ marginTop: 8 }}>
-        Hoang dã {speciesName} @ {getArea(regionKey, areaKey)?.name} ({WILD_ROLES[role].label}):{' '}
-        {entry ? sample(() => wildLevel({ location: loc, entry, role }).level) : '⚠ chưa khớp loài trong pokedex'}
+        野生 {speciesName} @ {getArea(regionKey, areaKey)?.name} ({WILD_ROLES[role].label}):{' '}
+        {entry ? sample(() => wildLevel({ location: loc, entry, role }).level) : '⚠ 图鉴中没有匹配的种类'}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
         <div className="field">
-          <label>Thân phận trainer NPC</label>
+          <label>NPC 训练家身份</label>
           <select value={tier} onChange={(e) => setTier(e.target.value)}>
             {Object.entries(TRAINER_TIERS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Tuổi trainer</label>
+          <label>训练家年龄</label>
           <input type="number" value={age} onChange={(e) => setAge(Number(e.target.value))} />
         </div>
       </div>
       <div className="status-pill status-pill--ok">
-        Đội NPC {TRAINER_TIERS[tier].label} ({age}t) @ {region.name}: quân đầu Lv
-        {trainerMonLevel({ tier, age, slot: 0, teamSize: 6, location: loc })} → quân chủ lực Lv
+        NPC 队伍 {TRAINER_TIERS[tier].label} ({age}岁) @ {region.name}：首发 Lv
+        {trainerMonLevel({ tier, age, slot: 0, teamSize: 6, location: loc })} → 主力 Lv
         {trainerMonLevel({ tier, age, slot: 5, teamSize: 6, location: loc })}
       </div>
     </div>
   )
 }
 
-// ============ TEST SHOP (đợt 36) ============
-// Mở thẳng giỏ hàng như khi truyện chạm tag [[SHOP]] — đủ hàng trainer lẫn
-// dân sự (đồ ăn, sinh hoạt, thức ăn Pokémon). Mua thử trừ tiền/cộng túi đồ
-// THẬT của người chơi hiện tại.
+// 第 36 版，商店测试
+// 直接打开 [[SHOP]] 对应购物车，涵盖训练家道具和日用品。试购会实际更新玩家的钱包和背包。
 function ShopTester() {
   const { playerProfile, setPlayerProfile, setInventory } = useGame()
   const [open, setOpen] = useState(false)
   const [lastBuy, setLastBuy] = useState(null)
-  const [shopName, setShopName] = useState('Cửa hàng bách hoá Ánh Dương')
-  const [shopType, setShopType] = useState('bách hoá')
-  const [shopSize, setShopSize] = useState('vừa')
+  const [shopName, setShopName] = useState('阳光百货商店')
+  const [shopType, setShopType] = useState('百货')
+  const [shopSize, setShopSize] = useState('中型')
   return (
     <div className="panel">
-      <h2 className="page-title">Test Shop</h2>
+      <h2 className="page-title">商店测试</h2>
       <p className="page-subtitle">
-        Giỏ hàng động: đổi loại/quy mô để xem hàng tự sinh (trainer = bóng/thuốc như game; dân dụng
-        sinh 30-300 món có thương hiệu). Hỏi/mặc cả với chủ quán ngay trong modal. Tiền hiện tại:
-        ₽{playerProfile.money.toLocaleString('vi-VN')} (mua thử trừ thật).
+        更换店铺类型和规模，查看自动生成的库存。训练家商店出售精灵球和药品，普通商店生成 30–300 件带品牌的商品。可在窗口中询价或砍价。当前余额 ₽{playerProfile.money.toLocaleString('zh-CN')} （试购会实际扣款）。
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
-        <input value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="Tên cửa hàng" />
+        <input value={shopName} onChange={(e) => setShopName(e.target.value)} placeholder="商店名称" />
         <select value={shopType} onChange={(e) => setShopType(e.target.value)}>
-          {['trainer', 'tạp hoá', 'quần áo', 'dã ngoại', 'leo núi', 'bách hoá'].map((t) => <option key={t} value={t}>{t}</option>)}
+          {['友好商店', '杂货', '服装', '户外', '登山', '百货'].map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <select value={shopSize} onChange={(e) => setShopSize(e.target.value)}>
-          {['nhỏ', 'vừa', 'lớn'].map((t) => <option key={t} value={t}>{t}</option>)}
+          {['小型', '中型', '大型'].map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
-      <button className="btn btn--primary" onClick={() => setOpen(true)}>🛒 Mở cửa hàng test</button>
+      <button className="btn btn--primary" onClick={() => setOpen(true)}>🛒 打开测试商店</button>
       {lastBuy && (
         <div className="status-pill status-pill--ok" style={{ marginTop: 12 }}>{lastBuy}</div>
       )}
@@ -424,7 +411,7 @@ function ShopTester() {
               }
               return next
             })
-            setLastBuy(`Đã mua ${bought.map((b) => b.name + ' x' + b.qty).join(', ')} — tổng ₽${total.toLocaleString('vi-VN')}`)
+            setLastBuy(`已购买 ${bought.map((b) => b.name + ' x' + b.qty).join(', ')} — 合计 ₽${total.toLocaleString('zh-CN')}`)
           }}
         />
       )}
@@ -432,37 +419,33 @@ function ShopTester() {
   )
 }
 
-// ============ TEST MAP (đợt 35) ============
-// Xem bản đồ 9 vùng + ảnh public/maps/ + thời tiết hôm nay của từng khu —
-// khỏi phải tạo nhân vật. Vị trí chọn ở đây KHÔNG ảnh hưởng truyện đang chơi
-// (state cục bộ), trừ khi bấm nút "Đặt làm vị trí người chơi".
+// 第 35 版，地图测试
+// 可预览九个地区、public/maps/ 图片和各地当日天气。点击“设为玩家位置”前，选择仅在本地生效。
 function MapTester() {
   const { playerLocation, setPlayerLocation, storyDate } = useGame()
   const [loc, setLoc] = useState(playerLocation ?? { regionKey: 'kanto', areaKey: 'pallet' })
   const w = getWeather(storyDate, loc)
   return (
     <div className="panel">
-      <h2 className="page-title">Test map</h2>
+      <h2 className="page-title">地图测试</h2>
       <p className="page-subtitle">
-        Duyệt 9 vùng, xem ảnh bản đồ (nếu đã bỏ file vào <code>public/maps/</code>), thời tiết hôm
-        nay ({storyDate.day}/{storyDate.month}/{storyDate.year}) và tổ chức phản diện của vùng.
+        浏览 9 个地区，查看地图（请先将图片放入 <code>public/maps/</code>）、今日天气（{storyDate.day}/{storyDate.month}/{storyDate.year}）和当地反派组织。
       </p>
       <RegionMap location={loc} onSetLocation={setLoc} />
       <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-mid)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span>{w.icon} Thời tiết hôm nay tại khu đang chọn (mùa {w.season}): {w.label}</span>
-        <span>🕵️ Phản diện vùng: {REGION_VILLAINS[loc.regionKey] ?? '—'}</span>
+        <span>{w.icon} 当前区域今日天气（季节 {calendarLabel(w.season)}): {w.label}</span>
+        <span>🕵️ 当地反派组织： {REGION_VILLAINS[loc.regionKey] ?? '—'}</span>
       </div>
       <div className="btn-row" style={{ marginTop: 10 }}>
         <button className="btn" onClick={() => setPlayerLocation(loc)}>
-          Đặt làm vị trí người chơi (ảnh hưởng truyện + nhạc khu vực)
+          设为玩家位置（影响剧情和区域音乐）
         </button>
       </div>
     </div>
   )
 }
 
-// Test nhanh xem sprite Pokémon Showdown có load được cho từng loài không —
-// lọc theo tên, xem cả 2 hướng (trước/sau lưng) cùng lúc.
+// 按名称筛选，检查 Pokémon Showdown 各种类正面和背面精灵图能否加载。
 function SpeciesTester() {
   const { pokedexSpecies, pokedexStatus, pokedexError } = useGame()
   const [search, setSearch] = useState('')
@@ -473,30 +456,29 @@ function SpeciesTester() {
 
   return (
     <div className="panel">
-      <h2 className="page-title">Test model Pokémon</h2>
+      <h2 className="page-title">宝可梦精灵图测试</h2>
       <p className="page-subtitle">
-        Kiểm tra sprite Showdown cho từng loài trong danh sách {pokedexSpecies.length} loài hiện
-        có (mọi Gen + Mega + Gigantamax). Sprite lỗi sẽ tự rơi về icon tròn chữ cái đầu (fallback).
+        检查 Showdown 精灵图，共有 {pokedexSpecies.length} 个种类及形态，涵盖各世代、超级进化和超极巨化。图片加载失败时会显示带首字母的圆形图标。
       </p>
       {pokedexStatus === 'loading' && (
         <div className="status-pill" style={{ display: 'block', width: 'fit-content', marginBottom: 12 }}>
-          Đang tải pokedex đầy đủ từ Showdown...
+          正在从 Showdown 加载完整图鉴……
         </div>
       )}
       {pokedexStatus === 'error' && (
         <div className="status-pill status-pill--error" style={{ display: 'block', width: 'fit-content', marginBottom: 12 }}>
-          Tải pokedex đầy đủ thất bại ({pokedexError}) — đang dùng danh sách dự phòng 151 loài Gen 1.
+          完整图鉴加载失败（{pokedexError}），已改用第一世代 151 种宝可梦的备用列表。
         </div>
       )}
       {pokedexStatus === 'ready' && (
         <div className="status-pill status-pill--ok" style={{ display: 'block', width: 'fit-content', marginBottom: 12 }}>
-          Đã tải xong {pokedexSpecies.length} loài từ Showdown.
+          已从 Showdown 加载 {pokedexSpecies.length} 种宝可梦。
         </div>
       )}
       <input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Tìm theo tên (VD: char, pika, dragon...)"
+        placeholder="按名称搜索（如 char、pika、dragon 等）"
         style={{ display: 'block', marginBottom: 14 }}
       />
       <div
@@ -537,14 +519,12 @@ function SpeciesTester() {
           )
         })}
       </div>
-      {filtered.length === 0 && <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Không tìm thấy loài nào khớp.</p>}
+      {filtered.length === 0 && <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>没有匹配的宝可梦。</p>}
     </div>
   )
 }
 
-// Test đấu Boss: chọn 1 bậc (thấp/huyền ảo/đại diện game) → chọn 1 loài
-// trong đúng bậc đó → chọn level (giới hạn theo trần của bậc) → chọn Pokémon
-// phe mình + level → vào trận, boss có nhiều thanh máu theo đúng bậc.
+// 首领测试按级别选择种类和等级，再配置我方。首领的等级上限及体力槽数量由级别决定。
 function BossTester() {
   const { setPlayerMon, setEnemyMon, pokedexSpecies, movesDb } = useGame()
   const [tierKey, setTierKey] = useState('low')
@@ -569,7 +549,7 @@ function BossTester() {
     const entry = pokedexSpecies.find((s) => s.name === bossSpeciesName)
     if (!entry) {
       setNotFoundWarning(
-        `Không tìm thấy "${bossSpeciesName}" trong pokedex đã tải — có thể tên chưa khớp đúng dữ liệu Showdown.`,
+        `找不到“${bossSpeciesName}”，请核对名称是否与 Showdown 图鉴一致。`,
       )
       return
     }
@@ -582,14 +562,13 @@ function BossTester() {
 
   return (
     <div className="panel">
-      <h2 className="page-title">Test Boss</h2>
+      <h2 className="page-title">首领测试</h2>
       <p className="page-subtitle">
-        Chọn 1 bậc, 1 loài huyền thoại/huyền ảo trong đúng bậc đó, boss sẽ có nhiều thanh máu +
-        trần level cao hơn Pokémon thường.
+        选择首领级别，再从该级别中选择传说的宝可梦或幻之宝可梦。首领拥有多条体力槽，等级上限也高于普通宝可梦。
       </p>
 
       <div className="field">
-        <label>Bậc Boss</label>
+        <label>首领级别</label>
         <div className="btn-row">
           {Object.values(BOSS_TIERS).map((t) => (
             <button
@@ -598,16 +577,16 @@ function BossTester() {
               style={tierKey === t.key ? { borderColor: 'var(--amber)', color: 'var(--amber)' } : undefined}
               onClick={() => handleTierChange(t.key)}
             >
-              {t.label} (Lv≤{t.maxLevel}, {t.hpBars} thanh)
+              {t.label} (Lv≤{t.maxLevel}, {t.hpBars} 条体力槽)
             </button>
           ))}
         </div>
       </div>
 
       <div className="field">
-        <label>Chọn loài (trong bậc "{tier.label}")</label>
+        <label>选择种类 (级别 "{tier.label}")</label>
         <select value={bossSpeciesName} onChange={(e) => setBossSpeciesName(e.target.value)}>
-          <option value="">— Chọn loài —</option>
+          <option value="">— 选择种类 —</option>
           {tier.species.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -616,7 +595,7 @@ function BossTester() {
         </select>
         <div style={{ marginTop: 8 }}>
           <label style={{ fontSize: 11.5 }}>
-            Level Boss: {bossLevel} (tối đa {tier.maxLevel})
+            首领等级： {bossLevel} （最多 {tier.maxLevel})
           </label>
           <input
             type="range"
@@ -629,7 +608,7 @@ function BossTester() {
       </div>
 
       <SidePicker
-        label="Pokémon phe mình"
+        label="我方宝可梦"
         species={playerSpecies}
         onChangeSpecies={setPlayerSpecies}
         level={playerLevel}
@@ -644,12 +623,12 @@ function BossTester() {
       )}
 
       <button className="btn btn--primary" onClick={startBoss} disabled={!bossSpeciesName || !playerSpecies}>
-        Triệu hồi Boss
+        召唤首领
       </button>
 
       {lastOutcome && (
         <div className="status-pill status-pill--ok" style={{ marginTop: 12 }}>
-          Kết quả trận vừa rồi: {lastOutcome}
+          上一场对战结果： {lastOutcome}
         </div>
       )}
       {open && (
@@ -666,18 +645,18 @@ function BossTester() {
 }
 
 const TABS = [
-  { id: 'text', label: 'Test chính văn' },
-  { id: 'nsfw', label: 'Test NSFW' },
-  { id: 'battle', label: 'Test Battle' },
-  { id: 'boss', label: 'Test Boss' },
-  { id: 'anime', label: 'Test Combat Anime (BETA)' },
-  { id: 'ui', label: 'Test giao diện' },
-  { id: 'species', label: 'Test model Pokémon' },
-  { id: 'music', label: 'Test nhạc' },
-  { id: 'map', label: 'Test map' },
-  { id: 'shop', label: 'Test Shop' },
-  { id: 'level', label: 'Test Level' },
-  { id: 'sim', label: '🎮 Giả lập chơi' },
+  { id: 'text', label: '正文测试' },
+  { id: 'nsfw', label: 'NSFW 测试' },
+  { id: 'battle', label: '对战测试' },
+  { id: 'boss', label: '首领测试' },
+  { id: 'anime', label: '动画式对战测试（测试版）' },
+  { id: 'ui', label: '界面测试' },
+  { id: 'species', label: '宝可梦精灵图测试' },
+  { id: 'music', label: '音乐测试' },
+  { id: 'map', label: '地图测试' },
+  { id: 'shop', label: '商店测试' },
+  { id: 'level', label: '等级测试' },
+  { id: 'sim', label: '🎮 模拟游玩' },
 ]
 
 export default function DevPage({ onBack, onEnterGame }) {
@@ -687,28 +666,27 @@ export default function DevPage({ onBack, onEnterGame }) {
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: '24px 20px' }}>
       <button className="btn" style={{ marginBottom: 16 }} onClick={onBack}>
-        ← Quay lại
+        ← 返回
       </button>
 
       <div className="panel" style={{ marginBottom: 16 }}>
-        <h2 className="page-title">Chế độ Dev</h2>
+        <h2 className="page-title">开发者模式</h2>
         <p className="page-subtitle" style={{ marginBottom: 14 }}>
-          Test nhanh từng phần riêng lẻ, không cần tạo lại nhân vật mỗi lần. Dùng chung cấu hình
-          API/preset/character card hiện tại của bạn.
+          无需重复创建角色，即可单独测试各项功能。测试沿用当前的 API 配置、预设和角色卡。
         </p>
         <div className="btn-row" style={{ marginBottom: 14 }}>
           <span className={`status-pill ${pokedexStatus === 'ready' ? 'status-pill--ok' : ''}`}>
-            Pokedex: {pokedexStatus === 'ready' ? 'đã tải xong' : pokedexStatus === 'loading' ? 'đang tải...' : pokedexStatus === 'error' ? 'lỗi, dùng fallback' : 'chưa tải'}
+            图鉴： {pokedexStatus === 'ready' ? '已加载' : pokedexStatus === 'loading' ? '加载中……' : pokedexStatus === 'error' ? '加载出错，已改用备用数据' : '尚未加载'}
           </span>
           <span className={`status-pill ${movesDbStatus === 'ready' ? 'status-pill--ok' : movesDbStatus === 'error' ? 'status-pill--error' : ''}`}>
-            Chiêu thức thật:{' '}
+            原版招式：{' '}
             {movesDbStatus === 'ready'
-              ? 'đã tải xong'
+              ? '已加载'
               : movesDbStatus === 'loading'
-                ? 'đang tải...'
+                ? '加载中……'
                 : movesDbStatus === 'error'
-                  ? `lỗi (${movesDbError}) — dùng chiêu STAB mặc định`
-                  : 'chưa tải'}
+                  ? `加载出错（${movesDbError}），改用默认的属性一致招式`
+                  : '尚未加载'}
           </span>
         </div>
         <div className="btn-row">
@@ -726,17 +704,17 @@ export default function DevPage({ onBack, onEnterGame }) {
       </div>
 
       {tab === 'text' && (
-        <SinglePromptTester placeholder="Gõ 1 tin nhắn bất kỳ để test API chính viết chính văn, VD: 'Elira dẫn tôi đi dạo quanh trạm dừng chân.'" />
+        <SinglePromptTester placeholder="输入任意消息，测试主 API 的正文生成效果。例如“Elira 带我在休息站附近散步”。" />
       )}
       {tab === 'nsfw' && (
-        <SinglePromptTester placeholder="Gõ nội dung test NSFW của riêng bạn ở đây — dùng cùng pipeline với Test chính văn." />
+        <SinglePromptTester placeholder="在这里输入自己的 NSFW 测试内容，处理流程与正文测试相同。" />
       )}
       {tab === 'battle' && <BattleTester />}
       {tab === 'boss' && <BossTester />}
       {tab === 'anime' && (
         <>
           <div className="status-pill" style={{ marginBottom: 12, background: 'rgba(232,184,74,0.12)', border: '1px solid var(--amber)', color: 'var(--amber)' }}>
-            ⚠ Chế độ combat Anime đang BETA — chỉ thử nghiệm trong Dev, CHƯA đưa vào lối chơi chính (khi chơi thật, trận đấu dùng chế độ game gốc theo lượt).
+            ⚠ 动画式对战仍在测试中，仅限开发者模式体验。正式游玩时使用原版回合制对战。
           </div>
           <AnimeBattleTester />
         </>

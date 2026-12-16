@@ -1,9 +1,6 @@
 import { readLargeCache, writeLargeCache } from './browserCache.js'
 
-// Tên loài Pokémon bản địa hoá cho detector chính văn (đợt 143).
-// Khác với tên chiêu UI, dữ liệu này KHÔNG thay name/species canonical bên trong
-// battle engine. Nó chỉ thêm alias khi đọc câu chuyện tiếng Trung để "肯泰罗"
-// được nối về Tauros thay vì rơi xuống encounter random.
+// 正文检测器使用的物种本地化名称（第 143 次更新）。保留对战引擎中的标准 name 和 species，仅在读取中文剧情时用别名将“肯泰罗”对应到 Tauros，避免随机生成对手。
 const CACHE_KEY = 'trainer-arena:pokemon-species-names-zh-hans-v1'
 const CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 90
 const ZH_HANS_LANGUAGE_ID = '12'
@@ -14,10 +11,7 @@ const SOURCES = [
   'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/pokemon_species_names.csv',
 ]
 
-// Dot144: lõi alias offline cho các loài dễ gặp + các chuỗi tên Trung lồng
-// nhau đã gây lỗi thật. Catalog mạng vẫn bổ sung đầy đủ 1025 loài, nhưng khi
-// GitHub/jsDelivr chập chờn (đặc biệt ở Trung Quốc) battle không được rơi
-// thẳng sang AI/random nữa.
+// 第 144 次更新。离线表收录常见物种和名称互相包含的易误判物种。在线目录补齐 1025 个物种，GitHub 或 jsDelivr 不可用时仍可确定性匹配。
 const BUILTIN_ZH_SPECIES = [
   [1, '妙蛙种子', 'Bulbasaur'], [4, '小火龙', 'Charmander'], [7, '杰尼龟', 'Squirtle'],
   [152, '菊草叶', 'Chikorita'], [155, '火球鼠', 'Cyndaquil'], [158, '小锯鳄', 'Totodile'],
@@ -97,11 +91,7 @@ export function normalizeLocalizedPokemonName(value) {
     .trim()
 }
 
-/**
- * pokemon_species_names.csv: pokemon_species_id, local_language_id, name, genus.
- * Trả cả byId (dex num -> tên giản thể) và byName (tên chuẩn hoá -> dex num)
- * để detector có thể chạy hoàn toàn deterministic, không cần AI đoán tên.
- */
+/** pokemon_species_names.csv 包含 pokemon_species_id、local_language_id、name、genus。|返回 byId（图鉴编号到简体中文名）和 byName（规范名称到图鉴编号），使检测器无需 AI 猜测。 */
 export function buildZhPokemonSpeciesNameMap(csvText) {
   const byId = {}
   const byName = {}
@@ -122,8 +112,7 @@ export function buildZhPokemonSpeciesNameMap(csvText) {
     const key = normalizeLocalizedPokemonName(name)
     if (key) byName[key] = speciesId
   }
-  // Fallback cho Pokédex tĩnh 151 loài: các entry cũ không có field `num`.
-  // Nối English canonical -> 简体中文 ngay từ cùng CSV để detector vẫn chạy.
+  // 静态的 151 种图鉴可能缺少 num。用同一份 CSV 直接将标准英文名关联到简体中文名。
   for (const [id, english] of Object.entries(englishById)) {
     const localized = byId[id]
     if (!localized) continue
@@ -173,7 +162,7 @@ export async function loadZhPokemonSpeciesNames() {
       try {
         const csv = await fetchText(url)
         const remote = buildZhPokemonSpeciesNameMap(csv)
-        if (Object.keys(remote.byId).length < 500) throw new Error('Catalog tên Pokémon Trung không đầy đủ')
+        if (Object.keys(remote.byId).length < 500) throw new Error('中文宝可梦名称表不完整')
         const data = mergeCatalog(offline, remote)
         memoryCache = data
         await writeLargeCache(CACHE_KEY, { savedAt: Date.now(), data })
@@ -183,10 +172,9 @@ export async function loadZhPokemonSpeciesNames() {
       }
     }
 
-    // Stale cache hoặc lõi offline vẫn deterministic hơn AI/random. Không
-    // ném lỗi chỉ vì CDN Trung Quốc chặn GitHub/jsDelivr.
+    // CDN 无法访问 GitHub 或 jsDelivr 时优先用旧缓存或离线别名，不因此抛错。
     memoryCache = mergeCatalog(offline, cachedData)
-    if (lastError && typeof console !== 'undefined') console.warn('[pokemon-name-zh] remote catalog unavailable; using offline aliases', lastError)
+    if (lastError && typeof console !== 'undefined') console.warn('[pokemon-name-zh] 在线名称表不可用，改用离线别名', lastError)
     return memoryCache
   })()
 

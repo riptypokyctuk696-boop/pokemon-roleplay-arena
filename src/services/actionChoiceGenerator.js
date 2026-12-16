@@ -33,7 +33,6 @@ export async function generateActionChoices(cfg, args) {
   const first = await generateOnce(cfg, args, false)
   if (first.length === 4) return first
 
-  // Fail closed ở parser có thể khiến model/preset cũ trả 0 lựa chọn. Retry
-  // đúng một lần bằng prompt chặt hơn thay vì đưa scaffold rác lên giao diện.
+  // 旧模型或预设可能无法返回有效选项。仅用更严格的指令重试一次，不把模板残片显示给玩家。
   return generateOnce(cfg, args, true)
 }

@@ -1,7 +1,4 @@
-// Giới tính cá thể dùng dữ liệu loài chuẩn (cùng tỉ lệ được Pokémon Database
-// công bố). Pokédex runtime truyền `gender` M/F/N hoặc `genderRatio` M/F.
-// Save cũ được bốc bằng seed ổn định để cùng một uid không đổi giới tính giữa
-// playerMon, đội hình, PC và snapshot chiến đấu trong lúc migration.
+// 物种性别来自图鉴 gender 的 M、F、N 或 genderRatio 中的 M、F。迁移旧存档时使用稳定种子，确保出战个体、队伍、电脑和对战快照中的性别一致。
 
 export const GENDER_DATA_VERSION = 2
 
@@ -23,10 +20,10 @@ export function genderSymbol(value) {
 
 export function genderLabel(value) {
   const gender = normalizePokemonGender(value)
-  if (gender === 'male') return 'Đực'
-  if (gender === 'female') return 'Cái'
-  if (gender === 'unknown') return 'Vô giới tính'
-  return 'Chưa xác định'
+  if (gender === 'male') return '雄性'
+  if (gender === 'female') return '雌性'
+  if (gender === 'unknown') return '无性别'
+  return '尚未确定'
 }
 
 function normalizedRatio(speciesEntry) {
@@ -38,9 +35,7 @@ function normalizedRatio(speciesEntry) {
 
   const male = Number(speciesEntry?.genderRatio?.M)
   const female = Number(speciesEntry?.genderRatio?.F)
-  // Trong Pokédex nguồn, 50/50 là mặc định nên nhiều loài không ghi field
-  // genderRatio. Có entry loài nhưng thiếu field phải hiểu là 0.5/0.5; chỉ
-  // khi hoàn toàn chưa tìm thấy entry mới được xem là chưa có dữ liệu.
+  // 图鉴已有物种条目但未写比例时按雌雄各半处理。完全找不到条目才视为缺少数据。
   if (!Number.isFinite(male) && !Number.isFinite(female)) return { M: 0.5, F: 0.5 }
   const m = Number.isFinite(male) ? Math.max(0, male) : Math.max(0, 1 - female)
   const f = Number.isFinite(female) ? Math.max(0, female) : Math.max(0, 1 - male)
@@ -59,12 +54,7 @@ function foldStory(value) {
     .replace(/[^\p{L}\p{N}♂♀]+/gu, ' ').replace(/\s+/g, ' ').trim()
 }
 
-/**
- * Tìm evidence giới tính trong CHÍNH VĂN. Quét từ cuối về đầu để nếu cùng
- * một lượt có thông tin cũ rồi được sửa/khẳng định lại, câu mới nhất thắng.
- * Chỉ xét câu chứa đúng target và câu liền sau để đại từ của NPC khác không
- * vô tình đổi giới tính Pokémon của người chơi.
- */
+/** 从后往前查找正文性别证据，同一回合以最新更正为准。只检查包含目标的句子及紧随其后的一句，减少其他 NPC 代词造成的误判。 */
 function findPokemonGenderEvidence(storyText, target) {
   if (!storyText || !target) return null
   const targetKey = foldStory(target)
@@ -88,10 +78,7 @@ export function inferPokemonGenderFromStory(storyText, target) {
   return findPokemonGenderEvidence(storyText, target)?.gender ?? null
 }
 
-/**
- * Quét nhiều bí danh của cùng cá thể (tên hiện tại, species, dạng trước tiến
- * hoá...). Evidence xuất hiện muộn nhất trong chính văn thắng.
- */
+/** 按当前名称、物种名、进化前名称等别名查找，采用正文中最后出现的证据。 */
 export function inferPokemonGenderForMonFromStory(storyText, mon, aliases = []) {
   if (!mon) return null
   const targets = [...new Set([
@@ -144,12 +131,7 @@ function ratioEqual(a, b) {
     && Math.abs(Number(a.F) - Number(b.F)) < 1e-9
 }
 
-/**
- * Nâng một Pokémon trong save cũ lên dữ liệu giới tính hiện tại.
- * - Cá thể đã có male/female hợp lệ được giữ nguyên.
- * - Loài chỉ đực/chỉ cái/vô giới tính luôn được sửa về đúng canon.
- * - Cá thể thiếu giới tính được bốc theo đúng tỉ lệ loài bằng seed ổn định.
- */
+/** 迁移旧个体时保留有效性别，优先修正仅雄、仅雌或无性别的物种，其余缺失值按物种比例和稳定种子补全。 */
 export function ensurePokemonGender(mon, speciesEntry) {
   if (!mon) return mon
   const ratio = normalizedRatio(speciesEntry)
@@ -173,11 +155,7 @@ export function ensurePokemonGender(mon, speciesEntry) {
   return { ...mon, gender, genderRatio: nextRatio, genderDataVersion: GENDER_DATA_VERSION }
 }
 
-/**
- * Áp evidence giới tính của chính văn lên một cá thể rồi chạy lại canon ratio.
- * Với loài chỉ đực/chỉ cái/vô giới tính, canon species vẫn có quyền cao hơn
- * một câu văn bất khả thi. Với loài có cả hai giới, evidence story thắng roll.
- */
+/** 将正文性别证据写入个体并复查物种规则。固定性别或无性别的物种遵从图鉴，其余物种的正文证据优先于随机结果。 */
 export function applyNarrativeGenderEvidence(mon, storyText, speciesEntry, aliases = [], sourceMessageId = '') {
   if (!mon) return mon
   const inferred = inferPokemonGenderForMonFromStory(storyText, mon, [
@@ -199,13 +177,13 @@ export function applyNarrativeGenderEvidence(mon, storyText, speciesEntry, alias
 
 export function genderRatioLabel(monOrEntry) {
   const ratio = normalizedRatio(monOrEntry)
-  if (!ratio) return 'Tỉ lệ loài chưa tải'
-  if (ratio.M === 0 && ratio.F === 0) return 'Loài vô giới tính'
-  if (ratio.M >= 1) return 'Loài chỉ có cá thể đực'
-  if (ratio.F >= 1) return 'Loài chỉ có cá thể cái'
+  if (!ratio) return '尚未加载该物种的性别比例'
+  if (ratio.M === 0 && ratio.F === 0) return '该物种无性别'
+  if (ratio.M >= 1) return '该物种只有雄性'
+  if (ratio.F >= 1) return '该物种只有雌性'
   const percent = (value) => {
     const n = value * 100
     return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '')
   }
-  return `Tỉ lệ loài: ${percent(ratio.M)}% đực · ${percent(ratio.F)}% cái`
+  return `性别比例：${percent(ratio.M)}% 雄性 · ${percent(ratio.F)}% 雌性`
 }

@@ -7,10 +7,8 @@ import {
   normalizeMapLocation,
 } from '../data/mapPins.js'
 
-// ============ BẢN ĐỒ TƯƠNG TÁC (đợt 74-75) ============
-// Đợt 75 bổ sung hệ toạ độ x/y 0..100. Người chơi có thể bấm trực tiếp lên
-// bản đồ để đặt pin chính xác; app tự gắn pin đó với khu gần nhất để những
-// hệ thống đang dùng areaKey (wild level, Safari, nhạc...) vẫn hoạt động.
+// 第 74–75 版，交互式地图
+// X/Y 坐标范围为 0–100。点击地图放置标记后关联最近的区域，保留依赖 areaKey 的野生等级、狩猎地带和音乐逻辑。
 
 const MAP_EXTS = ['png', 'jpg', 'webp']
 const MIN_ZOOM = 1
@@ -141,18 +139,18 @@ function MapCanvas({ regionKey, location, onSetLocation }) {
     <div style={{ minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
         <div>
-          <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.13em' }}>GÓC NHÌN + TRỤC X/Y</div>
+          <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.13em' }}>视角 + X/Y 坐标</div>
           <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 2 }}>
-            Bấm để đặt pin · lăn chuột để zoom · kéo ảnh khi đã phóng to
+            点击放置标记 · 滚轮缩放 · 放大后拖动地图
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <IconButton title="Thu nhỏ" disabled={zoom <= MIN_ZOOM} onClick={() => updateZoom(zoom - ZOOM_STEP)}>−</IconButton>
-          <button type="button" className="btn" onClick={resetView} title="Đặt lại góc nhìn" style={{ minWidth: 66, height: 32, padding: '0 9px', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+          <IconButton title="缩小" disabled={zoom <= MIN_ZOOM} onClick={() => updateZoom(zoom - ZOOM_STEP)}>−</IconButton>
+          <button type="button" className="btn" onClick={resetView} title="重置视角" style={{ minWidth: 66, height: 32, padding: '0 9px', borderRadius: 8, fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             {Math.round(zoom * 100)}%
           </button>
-          <IconButton title="Phóng to" disabled={zoom >= MAX_ZOOM} onClick={() => updateZoom(zoom + ZOOM_STEP)}>+</IconButton>
-          <IconButton title="Đặt lại góc nhìn" onClick={resetView}>⌂</IconButton>
+          <IconButton title="放大" disabled={zoom >= MAX_ZOOM} onClick={() => updateZoom(zoom + ZOOM_STEP)}>+</IconButton>
+          <IconButton title="重置视角" onClick={resetView}>⌂</IconButton>
         </div>
       </div>
 
@@ -175,7 +173,7 @@ function MapCanvas({ regionKey, location, onSetLocation }) {
           <div style={{ position: 'absolute', inset: 0, transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`, transformOrigin: 'center center', transition: dragRef.current ? 'none' : 'transform .18s ease', willChange: 'transform' }}>
             <img
               src={mapUrl(regionKey, MAP_EXTS[extIdx])}
-              alt={`Bản đồ vùng ${regionKey}`}
+              alt={`地区地图 ${regionKey}`}
               draggable={false}
               onError={() => {
                 if (extIdx < MAP_EXTS.length - 1) setExtIdx((i) => i + 1)
@@ -189,7 +187,7 @@ function MapCanvas({ regionKey, location, onSetLocation }) {
                 <span style={{ position: 'absolute', left: `${pin[0]}%`, top: 0, bottom: 0, borderLeft: '1px dashed rgba(233,91,85,.7)', pointerEvents: 'none' }} />
                 <span style={{ position: 'absolute', top: `${pin[1]}%`, left: 0, right: 0, borderTop: '1px dashed rgba(233,91,85,.7)', pointerEvents: 'none' }} />
                 <div
-                  title={`Vị trí của bạn — X ${pin[0]}, Y ${pin[1]}`}
+                  title={`你的位置 — X ${pin[0]}, Y ${pin[1]}`}
                   style={{
                     position: 'absolute', left: `${pin[0]}%`, top: `${pin[1]}%`, width: 16, height: 16, borderRadius: '50%',
                     background: '#e95b55', border: '3px solid #fff', transform: 'translate(-50%, -50%)',
@@ -208,16 +206,15 @@ function MapCanvas({ regionKey, location, onSetLocation }) {
           <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28, textAlign: 'center' }}>
             <div style={{ maxWidth: 420 }}>
               <div style={{ fontSize: 34, marginBottom: 9 }}>🗺</div>
-              <div style={{ color: 'var(--text-hi)', fontWeight: 750, fontSize: 14 }}>Chưa có ảnh bản đồ vùng này</div>
+              <div style={{ color: 'var(--text-hi)', fontWeight: 750, fontSize: 14 }}>该地区暂无地图图片</div>
               <div style={{ color: 'var(--text-dim)', fontSize: 11, lineHeight: 1.7, marginTop: 6 }}>
-                Bỏ file <code>{regionKey}.png</code>, <code>.jpg</code> hoặc <code>.webp</code> vào <code>public/maps/</code>.
-                Danh sách địa điểm và toạ độ vẫn hoạt động bình thường.
+                请将图片 <code>{regionKey}.png</code>, <code>.jpg</code> 或 <code>.webp</code> 放入 <code>public/maps/</code>。地点列表和坐标仍可正常使用。
               </div>
             </div>
           </div>
         )}
         <div style={{ position: 'absolute', left: 10, bottom: 10, padding: '6px 9px', borderRadius: 8, background: 'rgba(4,10,14,.76)', backdropFilter: 'blur(7px)', border: '1px solid rgba(255,255,255,.08)', color: 'var(--text-dim)', fontSize: 9.5, pointerEvents: 'none' }}>
-          Trục: X trái→phải · Y trên→dưới · nhấp đúp 100%/200%
+          坐标轴：X 左→右 · Y 上→下 · 双击切换 100%/200%
         </div>
       </div>
     </div>
@@ -228,8 +225,8 @@ function AreaList({ region, location, onSetLocation }) {
   return (
     <div style={{ minWidth: 0 }}>
       <div style={{ marginBottom: 8 }}>
-        <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.13em' }}>ĐỊA ĐIỂM</div>
-        <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 2 }}>Chọn khu để đưa pin về toạ độ đại diện</div>
+        <div style={{ fontSize: 9.5, color: 'var(--amber)', fontWeight: 800, letterSpacing: '.13em' }}>地点</div>
+        <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 2 }}>选择区域，将标记移动到代表坐标</div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 'clamp(300px, 54vh, 560px)', overflowY: 'auto', paddingRight: 4 }}>
         {region.areas.map((area, index) => {
@@ -240,7 +237,7 @@ function AreaList({ region, location, onSetLocation }) {
               key={area.key}
               type="button"
               onClick={() => onSetLocation(normalizeMapLocation({ regionKey: region.key, areaKey: area.key, x: coords?.[0], y: coords?.[1], source: 'area-list' }))}
-              title={`Wild Lv${area.level[0]}-${area.level[1]}${coords ? ` · X${coords[0]} Y${coords[1]}` : ''}`}
+              title={`野生 Lv${area.level[0]}-${area.level[1]}${coords ? ` · X${coords[0]} Y${coords[1]}` : ''}`}
               style={{
                 display: 'grid', gridTemplateColumns: '28px minmax(0,1fr) auto', alignItems: 'center', gap: 9,
                 width: '100%', textAlign: 'left', padding: '9px 10px', borderRadius: 10, cursor: 'pointer',
@@ -254,10 +251,10 @@ function AreaList({ region, location, onSetLocation }) {
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', color: isHere ? 'var(--mint)' : 'var(--text-hi)', fontSize: 11.5, fontWeight: isHere ? 750 : 600 }}>{area.name}</span>
                 <span style={{ display: 'block', color: 'var(--text-dim)', fontSize: 9.5, marginTop: 2 }}>
-                  Wild Lv{area.level[0]}–{area.level[1]}{coords ? ` · X${coords[0]} Y${coords[1]}` : ''}
+                  野生 Lv{area.level[0]}–{area.level[1]}{coords ? ` · X${coords[0]} Y${coords[1]}` : ''}
                 </span>
               </span>
-              <span style={{ color: isHere ? 'var(--mint)' : 'var(--text-dim)', fontSize: 13 }}>{isHere ? 'Đang ở' : '›'}</span>
+              <span style={{ color: isHere ? 'var(--mint)' : 'var(--text-dim)', fontSize: 13 }}>{isHere ? '当前位置' : '›'}</span>
             </button>
           )
         })}
@@ -287,7 +284,7 @@ function CoordinateEditor({ location, regionKey, onSetLocation }) {
       <input type="number" min="0" max="100" step="0.1" value={x} onChange={(e) => setX(e.target.value)} style={{ width: 70, height: 32, fontFamily: 'var(--font-mono)', fontSize: 11 }} />
       <label style={{ fontSize: 10, color: 'var(--text-dim)' }}>Y</label>
       <input type="number" min="0" max="100" step="0.1" value={y} onChange={(e) => setY(e.target.value)} style={{ width: 70, height: 32, fontFamily: 'var(--font-mono)', fontSize: 11 }} />
-      <button type="button" className="btn" onClick={apply} style={{ height: 32, padding: '0 10px', fontSize: 10.5 }}>Đặt toạ độ</button>
+      <button type="button" className="btn" onClick={apply} style={{ height: 32, padding: '0 10px', fontSize: 10.5 }}>设置坐标</button>
     </div>
   )
 }
@@ -314,25 +311,25 @@ export default function RegionMap({ location, onSetLocation, fixedRegion = false
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 12px', marginBottom: 12, borderRadius: 11, border: '1px solid var(--line)', background: 'linear-gradient(135deg, rgba(120,200,170,.065), rgba(232,184,74,.035))' }}>
         <div>
-          <div style={{ fontSize: 9.5, color: 'var(--text-dim)', letterSpacing: '.11em', fontWeight: 750 }}>VỊ TRÍ HIỆN TẠI</div>
+          <div style={{ fontSize: 9.5, color: 'var(--text-dim)', letterSpacing: '.11em', fontWeight: 750 }}>当前位置</div>
           {currentArea ? (
             <div style={{ marginTop: 3 }}>
               <strong style={{ color: 'var(--mint)', fontSize: 13 }}>{currentArea.name}</strong>
-              <span style={{ color: 'var(--text-mid)', fontSize: 11 }}> · {currentRegion?.name} · wild Lv{currentArea.level[0]}–{currentArea.level[1]}</span>
+              <span style={{ color: 'var(--text-mid)', fontSize: 11 }}> · {currentRegion?.name} · 野生 Lv{currentArea.level[0]}–{currentArea.level[1]}</span>
               {currentCoords && <span style={{ color: 'var(--amber)', fontSize: 10.5, fontFamily: 'var(--font-mono)' }}> · X{currentCoords[0]} Y{currentCoords[1]}</span>}
             </div>
           ) : (
-            <div style={{ color: 'var(--text-dim)', fontSize: 11.5, marginTop: 3 }}>Chưa xác định · mặc định wild Lv8–15</div>
+            <div style={{ color: 'var(--text-dim)', fontSize: 11.5, marginTop: 3 }}>尚未确定 · 默认野生 Lv8–15</div>
           )}
         </div>
 
         {fixedRegion ? (
           <div style={{ padding: '7px 10px', borderRadius: 9, background: 'var(--bg-deep)', border: '1px solid var(--line)', color: 'var(--text-hi)', fontSize: 11.5, fontWeight: 700 }}>
-            {region.name} <span style={{ color: 'var(--text-dim)', fontWeight: 500 }}>(Gen {region.gen})</span>
+            {region.name} <span style={{ color: 'var(--text-dim)', fontWeight: 500 }}>（第 {region.gen} 世代）</span>
           </div>
         ) : (
           <select value={regionKey} onChange={(e) => setRegionKey(e.target.value)} style={{ minWidth: 170, fontSize: 12 }}>
-            {REGIONS.map((r) => <option key={r.key} value={r.key}>{r.name} (Gen {r.gen})</option>)}
+            {REGIONS.map((r) => <option key={r.key} value={r.key}>{r.name} （第 {r.gen} 世代）</option>)}
           </select>
         )}
         <CoordinateEditor location={location} regionKey={region.key} onSetLocation={onSetLocation} />
@@ -344,7 +341,7 @@ export default function RegionMap({ location, onSetLocation, fixedRegion = false
       </div>
 
       <div style={{ marginTop: 11, color: 'var(--text-dim)', fontSize: 10.5, lineHeight: 1.65 }}>
-        App vẫn tự dò địa danh trong chính văn. Toạ độ X/Y giúp giữ vị trí cụ thể bên trong cùng một khu; bấm bản đồ hoặc nhập số để sửa khi AI khai thiếu.
+        应用仍会从正文自动识别地名。X/Y 坐标用于记录同一区域内的具体位置；AI 信息不足时可点击地图或输入数值修正。
       </div>
     </div>
   )

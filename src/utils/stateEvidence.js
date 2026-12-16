@@ -1,15 +1,13 @@
 import { inferPokemonGenderFromStory, normalizePokemonGender } from '../data/pokemonGender.js'
 import { getBuiltInZhPokemonSpeciesNames, getCachedZhPokemonSpeciesNames, normalizeLocalizedPokemonName } from './pokemonNameTranslations.js'
 
-// ============ ĐỐI CHIẾU TAG VỚI CHÍNH VĂN (đợt 77) ============
-// Tag chỉ là dữ liệu máy đọc, KHÔNG phải bằng chứng. Mọi thay đổi save phải
-// được một câu người chơi thực sự nhìn thấy xác nhận là đã xảy ra.
+// 核对状态标签与正文（第 77 次更新）。标签仅供机器读取。每次修改存档，都要有玩家可见的正文证明事件已发生。
 
 function fold(value) {
   return String(value ?? '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/đ/g, 'd')
-    // Đợt 121: giữ Unicode letter/number để target tiếng Trung không biến mất.
+    // 第 121 次更新。保留 Unicode 字母和数字，防止中文目标被过滤掉。
     .replace(/[^\p{L}\p{N}+\- ]+/gu, ' ')
     .replace(/\s+/g, ' ').trim()
 }
@@ -42,9 +40,7 @@ function hasAny(text, patterns) {
     : pattern.test(normalized))
 }
 
-// Phủ định/tương lai phải giữ dấu tiếng Việt. Dùng fold() ở đây từng làm
-// “chứa” = “chưa”, “dính” = “định”, “hay” = “hãy”, khiến bằng chứng đã xảy
-// ra bị bác oan. Biên Unicode giữ đúng ranh giới từ cả khi có dấu.
+// 判断否定或未来时须保留越南语声调。去音标会把“包含”和“尚未”、“沾上”和“打算”等不同含义混淆。用 Unicode 边界保证带音标的词也能完整匹配。
 function hasExactAny(text, patterns) {
   const raw = String(text ?? '').normalize('NFC').toLocaleLowerCase('vi')
   return patterns.some((pattern) => {
@@ -68,9 +64,7 @@ function mentions(text, value) {
   return tokens.length > 0 && tokens.every((token) => phraseRegex(token)?.test(hay))
 }
 
-// Văn chương thường gọi rút gọn “Bảo vệ Cổng” thành “gã bảo vệ”, hoặc
-// “Viện Nghiên Cứu Oak” thành “khuôn viên Viện”. Với biến phi định danh,
-// khớp quá nửa các từ có nghĩa đã đủ; tên Pokémon vẫn dùng mentions() chặt.
+// 正文常把“守门卫兵”简称为“卫兵”，把“大木研究所”简称为“研究所”。不涉及身份的变量只需匹配过半有效词，宝可梦名称仍由 mentions() 严格检查。
 const LOOSE_STOP_WORDS = new Set(['cua', 'tai', 'thuoc', 'mot', 'cac', 'khu', 'noi', 'ten'])
 function mentionsLoose(text, value) {
   if (mentions(text, value)) return true
@@ -85,21 +79,17 @@ function legendaryContextIsValid(entry, prose, options) {
   if (options.adminMode || String(options.mode ?? '').toLowerCase() !== 'realistic') return true
   const evidence = fold(`${entry.reason ?? ''} ${prose}`)
   if (!String(entry.reason ?? '').trim()) return false
-  // Chỉ coi đây là nhánh triệu hồi khi lý do hoặc chính câu nói về loài đó
-  // mô tả nghi thức. Một di vật được nhắc ở đoạn khác không được vô tình biến
-  // cuộc gặp tự nhiên thành nghi thức rồi làm nó trượt kiểm tra địa điểm.
+  // 只有理由或提及该物种的句子描述了召唤仪式，才按召唤处理。其他段落提到遗物不能让自然遭遇误入召唤地点检查。
   const speciesLines = storySentences(prose).filter((line) => mentions(line, entry.species)).join(' ')
   const triggerEvidence = fold(`${entry.reason ?? ''} ${speciesLines}`)
   const summons = /\b(trieu hoi|goi den|danh thuc|nghi thuc|di vat|stone)\b/.test(triggerEvidence)
-  if (!summons) return true // một cuộc gặp tự nhiên cực hiếm do chính văn phân xử
+  if (!summons) return true // 极为罕见的自然遭遇由正文判定。
 
   const species = fold(entry.species).replace(/\s/g, '')
   const inventoryText = fold((options.inventory ?? []).filter((item) => item?.infinite || (item?.qty ?? 0) > 0)
     .map((item) => `${item.id} ${item.name}`).join(' '))
   const place = `${String(options.location?.regionKey ?? '').toLowerCase()}:${String(options.location?.areaKey ?? '').toLowerCase()}`
-  // Các nghi thức canon có điều kiện máy có thể xác minh. Không biến chúng
-  // thành khóa badge/quest; chỉ đối chiếu đúng di vật + đúng nơi nếu chính
-  // văn chọn con đường TRIỆU HỒI này. Gặp tự nhiên vẫn là nhánh riêng ở trên.
+  // 设定中的仪式有可验证的条件。仅在正文选择召唤时检查遗物和场所，不额外要求徽章或任务。自然遭遇单独处理。
   if (species === 'reshiram') {
     const hasStone = /\b(light stone|white stone|da trang|bach thach)\b/.test(inventoryText)
     return hasStone && place === 'unova:opelucid' && /dragonspiral/.test(evidence)
@@ -146,9 +136,7 @@ function hasNegation(line) {
   return hasExactAny(line, NEGATION_MARKERS)
 }
 
-// “Không do dự, cô nhận lấy bóng” là một hành động đã hoàn tất, không phải
-// “không nhận”. Chỉ xét phủ định/tương lai trong MỆNH ĐỀ chứa động từ thay vì
-// quét cả câu; đồng thời gỡ vài cụm “không” mô tả thái độ thường gặp.
+// “毫不犹豫，她接过球”属于已经完成的动作。只在动词所在分句判断否定和将来时，排除描述态度的常见否定短语。
 function completedActionClause(line, patterns, { allowNegativeCompletion = [] } = {}) {
   for (const rawClause of storyClauses(line)) {
     if (!hasAny(rawClause, patterns)) continue
@@ -176,9 +164,7 @@ function linkedSentenceEvidence(text, targets, patterns, {
       allowGeneric && genericMonTarget(target) ? true : mentionsLoose(targetLine, target)
     ))
     if (!hasAnchor) continue
-    // Nếu câu neo có “không/sẽ” nhưng cũng chứa một mệnh đề hành động hoàn
-    // tất (“không do dự, nhận lấy”), để bộ xét mệnh đề quyết định. Nếu chỉ là
-    // “ngày mai sẽ trao Eevee”, không có mệnh đề hoàn tất nên phải bác.
+    // 包含“不”或“将要”的句子仍可能有完成的动作，交由分句判断。若只有“明天将送出伊布”等未来意图，则应拒绝。
     if ((hasFutureOrConditional(targetLine) || hasNegation(targetLine))
       && !completedActionClause(targetLine, patterns, { allowNegativeCompletion })) continue
     const start = Math.max(0, index - maxDistance)
@@ -230,7 +216,7 @@ function parseVietnameseUnderThousand(tokens) {
       value += digit
       i += 1
     } else {
-      // “linh/lẻ” chỉ nối hàng trăm với hàng đơn vị.
+      // 越南语的补零连接词只用于连接百位与个位。
       i += 1
     }
   }
@@ -315,7 +301,7 @@ function containsFormattedNumber(text, value) {
     || containsChineseNumber(text, n)
 }
 
-/** Một câu phải chứa đúng target và hành động đã xảy ra. */
+/** 同一句中须同时出现正确的目标与已发生的动作。 */
 function sentenceEvidence(text, target, patterns, { allowGeneric = false, allowNegation = false } = {}) {
   if (allowNegation) {
     return storySentences(text).some((line) => {
@@ -333,16 +319,13 @@ const ACQUIRE = [
   'đồng ý theo', 'chấp nhận đi cùng',
   'caught', 'joined the team', 'joined your team', 'became your pokemon', 'became your pokémon', 'became your partner', 'became your companion',
   '捕获成功', '成功捕捉', '抓到了', '收服', '给了', '送给', '交给', '赠送', '赠送给', '领取', '领到', '收下', '接过', '加入队伍', '加入了队伍', '进入队伍', '成为我的宝可梦', '成为玩家的宝可梦', '成为伙伴', '成为同伴', '同意同行', '跟随玩家',
-  // Dot135: tiếng Trung tự nhiên thường chen 了/你的/第一只 giữa động từ và
-  // danh từ, nên chuỗi cố định "成为伙伴" hoặc "加入队伍" không bắt được.
+  // 第 135 次更新。中文动词和名词之间常有“了”“你的”“第一只”等成分，不能只匹配“成为伙伴”或“加入队伍”。
   /(?:正式)?成为(?:了)?(?:你|玩家|我)?(?:的)?(?:第一只|首只|初始)?宝可梦/u,
   /(?:正式)?成为(?:了)?(?:你|玩家|我)?(?:的)?(?:伙伴|同伴|搭档)/u,
   /(?:正式)?(?:加入|进入)(?:了)?(?:你|玩家|我)?(?:的)?队伍/u,
   /(?:选择|领取|领到|收下|接过|获得|得到)(?:了)?[^。！？；，]{0,18}(?:作为|成为)?(?:你|玩家|我)?(?:的)?(?:第一只|首只|初始)?宝可梦/u,
 ]
-// Mua/nhận qua PC không nhất thiết có câu máy móc “Ralts gia nhập đội”.
-// Tách riêng khỏi ACQUIRE để “Ralts đã nhận một đòn” không bị hiểu nhầm là
-// nhận Pokémon: nhánh này luôn đòi thêm ngữ cảnh sở hữu/giao dịch/ball.
+// 购买或经 PC 接收时可能没有“拉鲁拉丝加入队伍”的固定句式。单独检查归属、交易或精灵球上下文，避免把宝可梦受到攻击误判为获得宝可梦。
 const OWNERSHIP_ACQUIRE = [
   'đã mua', 'mua được', 'mua thành công', 'đã nhận', 'nhận được', 'nhận lấy', 'đón lấy',
   'đã tiếp nhận', 'tiếp nhận thành công', 'chuyển quyền sở hữu',
@@ -462,7 +445,7 @@ function dedupeEntries(entries, type, rejected) {
   for (const entry of entries ?? []) {
     const key = JSON.stringify(entry)
     if (seen.has(key)) {
-      reject(rejected, type, entry, 'tag bị lặp lại — chỉ áp một lần theo cùng một sự kiện trong chính văn')
+      reject(rejected, type, entry, '标签重复，同一剧情事件只应用一次')
       continue
     }
     seen.add(key)
@@ -481,7 +464,7 @@ function dedupeTurnTarget(entries, type, rejected, keyOf) {
       out.push(entry)
       continue
     }
-    reject(rejected, type, entry, 'cùng target đã có một thay đổi hợp lệ trong lượt này — bỏ candidate thứ hai để tránh AI chấm cùng sự kiện hai lần')
+    reject(rejected, type, entry, '本回合已对该目标应用过一次有效变更，跳过重复建议，避免同一事件被多次评分')
   }
   return out
 }
@@ -542,15 +525,11 @@ function containsMoneyAmount(text, value) {
   return extractMoneyNumbers(text).some((entry) => Math.abs(entry.value) === wanted)
 }
 
-// Một câu có thể chứa cả tổng giao dịch lẫn số dư sau giao dịch. Không được
-// lấy “con số cuối câu”: chọn số gần marker TOTAL nhất, ưu tiên số nằm ngay
-// sau marker. Ví dụ “tổng thanh toán 15.000₽, số dư còn 285.000₽” phải neo
-// vào 15.000 chứ tuyệt đối không phải 285.000.
+// 同一句可能既写交易总额又写余额。选距总额标记最近的数字，优先标记后的数字。例如“合计支付 15,000₽，余额 285,000₽”应取 15,000。
 function anchoredMoneyAmount(text, markers, amounts = extractMoneyNumbers(text)) {
   if (!amounts.length) return null
   const explicit = amounts.filter((entry) => entry.explicitMoney)
-  // Nếu trong cùng câu đã có token tiền tệ rõ (₽/Pokédollar/15k...), các
-  // con số trần như x3, Lv70, Route 5 không được cạnh tranh làm amount.
+  // 有明确货币标记（₽、Pokédollar、15k 等）时，x3、Lv70、5 号道路等裸数字不能作为金额。
   const candidates = explicit.length ? explicit : amounts
   const raw = String(text ?? '').normalize('NFKC').toLocaleLowerCase('vi')
   const ranges = []
@@ -570,15 +549,12 @@ function anchoredMoneyAmount(text, markers, amounts = extractMoneyNumbers(text))
     for (const range of ranges) {
       const amountStart = amount.index ?? 0
       const amountEnd = amountStart + String(amount.raw ?? '').length
-      // Số đứng sau marker được ưu tiên mạnh; số đứng trước vẫn hợp lệ cho
-      // kiểu “15.000₽ là tổng cộng”. Giới hạn khoảng cách để marker ở đầu
-      // đoạn không kéo nhầm số dư ở cuối câu.
+      // 优先选标记后方的数字，也兼容“15,000₽ 是合计金额”。限制距离以免把句尾余额错当成句首总额。
       const after = amountStart >= range.end
       const distance = after ? amountStart - range.end : range.start - amountEnd
       if (distance < -2 || distance > 80) continue
       const score = (after ? 0 : 25) + Math.max(0, distance)
-      // Nếu hai TOTAL cùng chất lượng (báo giá cũ → sửa giá mới trong cùng
-      // câu), marker xuất hiện sau thắng vì gần trạng thái chốt giao dịch hơn.
+      // 同一句可能先报价再改价。两个总额标记匹配程度相同时，取更接近最终成交的后一个。
       if (!best || score < best.score || (score === best.score && range.start > best.rangeStart)) {
         best = { amount, score, rangeStart: range.start }
       }
@@ -601,8 +577,7 @@ function completedMoneyClauseAmount(text, direction) {
     const actionAnchor = anchoredMoneyAmount(clause, actionMarkers, amounts)
     if (actionAnchor) return actionAnchor
     const explicit = amounts.filter((entry) => entry.explicitMoney)
-    // Nếu có currency/suffix thì chỉ số đó được quyền làm tiền. Số trần chỉ
-    // được dùng khi cả mệnh đề có đúng một số và là động tác tiền rõ ràng.
+    // 优先取带货币或后缀的数字。只有分句中恰好一个数字且有明确金钱动作时，才允许裸数字。
     if (explicit.length === 1) return explicit[0]
     if (!explicit.length && amounts.length === 1 && hasAny(clause, [
       'trả', 'đã trả', 'thanh toán', 'đã thanh toán', 'chi', 'nộp', 'đưa tiền',
@@ -626,18 +601,14 @@ function balanceClauseObservation(clause) {
   const amounts = explicit.length ? explicit : entries
   if (!amounts.length) return { before: null, after: null }
 
-  // Trường hợp mạnh nhất: “số dư từ 300k giảm còn 285k”. Chỉ đọc những
-  // con số nằm trong CHÍNH mệnh đề balance, không lấy số tiền giao dịch ở
-  // mệnh đề trước cùng câu (“trừ 600, số dư còn 99.400”).
+  // 最强证据为“余额从 300k 降至 285k”。只读取余额分句内部数字，避免在“扣除 600，余额为 99,400”中读入前一分句的金额。
   const hasFromBalance = /\b(?:so du|tai khoan|vi)(?: [\p{L}\p{N}]+){0,5} tu\b/u.test(normalized) || /(?:余额|账户|钱包).{0,16}(?:从|由)/u.test(raw)
   const hasAfterMarker = /\b(?:giam(?: xuong)?|xuong|con(?: lai)?|tang(?: len)?|len|so du moi|sau do)\b/.test(normalized) || /(?:降至|减少到|剩余|还剩|余额为|增至|增加到|变为)/u.test(raw)
   if (hasFromBalance && hasAfterMarker && amounts.length >= 2) {
     return { before: amounts[0].value, after: amounts[1].value }
   }
 
-  // BEFORE phải có neo balance rõ. Không dùng mỗi chữ “trước” vì đoạn văn
-  // sau giao dịch rất hay có “trước khi…”, từng khiến 600 và 99.400 bị lấy
-  // thành hai số dư rồi suy ra -98.800.
+  // 交易前余额必须有明确的余额标记。仅凭“之前”可能把 600 和 99,400 误当作两次余额，错误推算出 -98,800。
   const explicitBefore = /\b(?:truoc do|ban dau)\b.{0,45}\b(?:so du|tai khoan|vi)\b|\b(?:so du|tai khoan|vi)\b.{0,30}\b(?:truoc do|ban dau)\b/.test(normalized)
     || (/\b(?:truoc do|ban dau)\b.{0,45}\b(?:co|la|o muc)\b/.test(normalized) && /\b(?:so du|tai khoan|vi)\b/.test(normalized))
     || /(?:之前|原本|起初).{0,24}(?:余额|账户|钱包)|(?:余额|账户|钱包).{0,24}(?:之前|原本|起初)/u.test(raw)
@@ -650,9 +621,7 @@ function balanceClauseObservation(clause) {
 }
 
 function balanceDeltaFromWindow(text) {
-  // Tách CÂU trước rồi mới tách mệnh đề. storyClauses() cố ý không cắt dấu
-  // chấm; nếu dùng thẳng trên cả window, TOTAL ở câu trước có thể lọt vào
-  // mệnh đề balance ở câu sau và trở thành “số dư trước” giả.
+  // 先分句子，再切分句。storyClauses() 有意不按句点切分，直接处理整个窗口会把上句总额误当成下句交易前的余额。
   const clauses = storySentences(text).flatMap((sentence) => storyClauses(sentence))
   const observations = clauses.map(balanceClauseObservation)
 
@@ -663,9 +632,7 @@ function balanceDeltaFromWindow(text) {
       if (delta) return delta
     }
 
-    // Cho phép hai mệnh đề sát nhau: “Số dư còn 285k; trước đó tài khoản có
-    // 300k.” hoặc thứ tự BEFORE → AFTER. Không quét xa 2-3 câu nữa vì những
-    // chữ “trước/sau” thuộc diễn biến truyện không phải bằng chứng số dư.
+    // 允许交易前后余额分列相邻两个分句，顺序可颠倒。例如“余额为 285k，原先账户中有 300k”。不再跨越多句寻找与余额无关的“之前”或“之后”。
     const next = observations[i + 1]
     if (!next) continue
     if (Number.isFinite(current.after) && Number.isFinite(next.before)) {
@@ -685,9 +652,7 @@ function moneyCompletionDirection(text) {
     && !hasFutureOrConditional(text) && !hasNegation(text)
   const explicitOutgoing = hasAny(text, ['chuyển tiền cho', 'chuyển khoản đi', 'ghi nợ', 'số dư giảm', 'tài khoản giảm', '转账给', '汇款给', '扣款', '余额减少', '账户减少'])
     && !hasFutureOrConditional(text) && !hasNegation(text)
-  // “tổng thanh toán 15k / cần thanh toán 15k” là NHÃN số tiền phải trả,
-  // không phải động tác đã trả. Gỡ các cụm danh từ/điều kiện này trước khi
-  // tìm MONEY_LOSS; chỉ giao dịch hoàn tất/quẹt/trả thật mới cho direction -1.
+  // “总应付 15k”和“需要支付 15k”只是待付金额。查找 MONEY_LOSS 前先移除这些名词和条件短语，只有确实成交、刷卡或付款才记为支出。
   const actionText = String(text ?? '')
     .replace(/(?:tổng|tong)\s+(?:tiền\s+)?(?:thanh\s*toán|thanh\s*toan)/giu, ' ')
     .replace(/(?:cần|can|phải|phai)\s+(?:thanh\s*toán|thanh\s*toan|trả|tra)/giu, ' ')
@@ -702,11 +667,7 @@ function moneyCompletionDirection(text) {
   return 0
 }
 
-/**
- * Trích những giao dịch tiền có thể chứng minh hoàn toàn bằng chính văn.
- * Đây là parser bảo thủ của app, không phụ thuộc AI: chỉ nhận khi có số tiền
- * + dấu hiệu tiền tệ/tổng tiền + hành động hoàn tất, hoặc có số dư trước/sau.
- */
+/** 从正文提取可独立验证的交易。须同时有金额、货币或总额标记和已完成的交易动作，或明确给出交易前后的余额。此检查不依赖 AI。 */
 export function inferMoneyTransactions(text) {
   const lines = storySentences(text)
   const events = []
@@ -728,8 +689,7 @@ export function inferMoneyTransactions(text) {
 
     const amounts = extractMoneyNumbers(line)
     if (!amounts.length || !moneyish(line)) continue
-    // Chuyển tiền hỗ trợ vào tài khoản là incoming rõ ràng ngay cả khi câu
-    // không dùng động từ máy móc “nhận được”.
+    // 资助款转入账户即表明有收入，即使正文没有明确写“收到”。
     if (hasAny(line, ['gia đình gửi', 'gia tộc gửi', 'gửi khoản hỗ trợ', 'chuyển tiền vào', 'chuyển khoản vào', 'ghi có'])
       && !hasFutureOrConditional(line) && !hasNegation(line)) {
       const chosen = completedMoneyClauseAmount(line, 1)
@@ -740,12 +700,10 @@ export function inferMoneyTransactions(text) {
     }
     const sameDirection = moneyCompletionDirection(line)
     if (sameDirection) {
-      // Không tự lấy ĐƠN GIÁ làm tổng giao dịch. “Potion giá 500, mua ba chai”
-      // không đủ để app tự trừ 500; cần tổng tiền/biên lai/số dư rõ ràng.
+      // 不可把单价视作交易总额。“伤药单价 500，买了三瓶”不足以扣除 500，需要明确的总额、收据或余额记录。
       const priceOnly = hasAny(line, MONEY_PRICE_ONLY) && !hasAny(line, MONEY_TOTAL_MARKERS)
       if (priceOnly) continue
-      // Neo vào TOTAL hoặc chính mệnh đề giao dịch. Đây là chốt chống lấy
-      // nhầm “số dư còn lại”/mức tiền khác nằm cùng câu.
+      // 仅以总额标记或交易分句为准，避免带入同一句中的余额或其他金额。
       const chosen = anchoredMoneyAmount(line, MONEY_TOTAL_MARKERS, amounts)
         ?? completedMoneyClauseAmount(line, sameDirection)
         ?? (amounts.filter((entry) => entry.explicitMoney).length === 1 ? amounts.filter((entry) => entry.explicitMoney)[0] : null)
@@ -753,10 +711,7 @@ export function inferMoneyTransactions(text) {
       continue
     }
 
-    // “Tổng cộng 15.000₽.” rồi câu sau mới “Cô quẹt thẻ, giao dịch thành công.”
-    // Chỉ nối tối đa 3 câu và chốt đúng CÂU thanh toán đầu tiên. Nếu trước khi
-    // trả lại xuất hiện một TOTAL mới, coi invoice cũ đã bị thay thế — không
-    // ghép một lần quẹt thẻ vào hai báo giá khác nhau.
+    // 允许先写“合计 15,000₽”，再写“她刷卡，交易成功”。最多连续看三句，锁定第一句付款动作。若此前出现新总额，则旧报价已失效，不能把同一次刷卡匹配到两份报价。
     let completionIndex = -1
     let laterDirection = 0
     for (let j = i + 1; j <= localEnd; j++) {
@@ -777,8 +732,7 @@ export function inferMoneyTransactions(text) {
     if (chosen) push(laterDirection * Math.abs(chosen.value), i, completionIndex, 'linked')
   }
 
-  // Cùng một giao dịch có thể vừa có “tổng 15k” vừa có “số dư từ X→Y”.
-  // Gộp các event chồng lấn có cùng delta thành một giao dịch canon.
+  // 同一次交易可能既有总额又有余额变化。合并文本范围重叠且差额相同的事件。
   const deduped = []
   for (const event of events.sort((a, b) => a.start - b.start || a.end - b.end)) {
     const duplicate = deduped.find((old) => old.delta === event.delta && !(event.end < old.start || event.start > old.end))
@@ -793,7 +747,7 @@ function moneyEvidenceEvents(text, amount) {
   const inferred = inferMoneyTransactions(text).filter((event) => event.delta === wanted)
   if (inferred.length) return inferred
 
-  // Fallback cho văn diễn đạt lạ nhưng vẫn có đúng số + động tác hoàn tất.
+  // 措辞特殊时仍需有确切数字和已完成的动作。
   const lines = storySentences(text)
   const verbs = wanted > 0 ? MONEY_GAIN : MONEY_LOSS
   const events = []
@@ -806,8 +760,7 @@ function moneyEvidenceEvents(text, amount) {
     if (!completedActionClause(local, verbs) && !(wanted < 0 && completedActionClause(local, SHOP_PAYMENT_COMPLETE))) continue
     if (hasAny(amountLine, MONEY_PRICE_ONLY) && !hasAny(amountLine, MONEY_TOTAL_MARKERS) && !completedActionClause(amountLine, verbs)) continue
 
-    // Nếu câu có TOTAL, requested amount bắt buộc phải là số neo vào TOTAL;
-    // như vậy một tag sai bằng đúng “số dư còn lại” không thể lọt validator.
+    // 若有总额标记，候选金额必须与其对应，防止等于余额的错误标签通过校验。
     const amounts = extractMoneyNumbers(amountLine)
     const totalAnchor = anchoredMoneyAmount(amountLine, MONEY_TOTAL_MARKERS, amounts)
     if (totalAnchor && Math.abs(totalAnchor.value) !== Math.abs(wanted)) continue
@@ -823,16 +776,7 @@ function transactionEvidenceCount(text, amount) {
   return moneyEvidenceEvents(text, amount).length
 }
 
-/**
- * MONEY là biến có tác động phá save lớn nên semantic model không được tự
- * quyết số tiền nếu deterministic evidence không chứng minh được. Hàm này
- * nhận các delta AI đề xuất và chỉ giữ số lượng giao dịch mà chính văn thật
- * có đủ evidence, sau khi trừ những giao dịch đã commit trước đó.
- *
- * Ví dụ canon: “trừ đi 600 Poké, số dư còn 99.400 Poké”. Nếu model đoán
- * -98.800 vì lấy 600 và 99.400 làm hai số dư, delta đó có 0 evidence và bị
- * loại; -600 có đúng một evidence và được giữ.
- */
+/** 金钱改动对存档影响很大。根据正文能证明的交易次数扣除已经入账的次数，再过滤 AI 提出的差额。|例如“扣除 600，余额为 99,400”只支持一次 -600，不能把这两个数当作前后余额而接受 -98,800。 */
 export function filterMoneyEntriesAgainstCanon(entries, text, { alreadyApplied = null } = {}) {
   const candidates = (entries ?? []).map(Number).filter((value) => Number.isFinite(value) && value !== 0)
   const prior = alreadyApplied?.moneyEntries?.length
@@ -856,13 +800,7 @@ export function filterMoneyEntriesAgainstCanon(entries, text, { alreadyApplied =
   return { accepted, rejected }
 }
 
-/**
- * Dùng cho nút “Quét lại biến thật”: nếu một bản cũ đã commit MONEY sai,
- * rescan phải có khả năng SỬA ledger chứ không chỉ cộng thêm delta đúng lên
- * trên delta sai. Chỉ repair khi chính văn hiện tại có ít nhất một giao dịch
- * deterministic rõ ràng; nếu canon không đủ chắc thì giữ nguyên để tránh tự
- * hoàn tiền/xóa tiền theo phỏng đoán.
- */
+/** 重新扫描实际变量时可修复已写入的错误交易记录，避免在错误差额上叠加正确差额。当前正文至少须有一笔可确定的交易，证据不足时维持原状。 */
 export function reconcileAppliedMoneyLedger(applied, text) {
   const original = applied?.moneyEntries?.length
     ? applied.moneyEntries.map(Number)
@@ -905,12 +843,7 @@ export function reconcileAppliedMoneyLedger(applied, text) {
   }
 }
 
-/**
- * Nếu AI quên MONEY nhưng chính văn có giao dịch tuyệt đối rõ, app tự thêm
- * directive trước validator. alreadyApplied dùng để không áp lại Shop/UI hoặc
- * một pass trước. Candidate AI hiện có cũng tiêu thụ một evidence slot, vì
- * vậy app chỉ bổ sung đúng phần còn thiếu.
- */
+/** 正文明确写出交易但 AI 漏报 MONEY 时，在校验前补齐。先扣除商店界面或前次扫描已应用的交易及当前候选占用的证据，只补缺失部分。 */
 export function reconcileMoneyDirectives(parsed, text, { alreadyApplied = null } = {}) {
   const existing = parsed?.moneyEntries?.length ? parsed.moneyEntries.map(Number) : (parsed?.money ? [Number(parsed.money)] : [])
   const inferred = inferMoneyTransactions(text)
@@ -939,8 +872,7 @@ function proseSupportsItemChange(text, entry) {
       ? proseSupportsUnknownBallAcquisition(text, qty)
       : proseSupportsUnknownBallResolution(text, qty)
   }
-  // Không cho model biến một bóng đang chứa Pokémon chưa rõ loài thành bóng
-  // rỗng dùng để bắt chỉ vì nó xuất nhầm ITEM Poké Ball.
+  // 未知物种所在的精灵球不能因模型误发 ITEM Poké Ball 而变为可用于捕捉的空球。
   if (['poke ball', 'pokeball'].includes(fold(target))) {
     if (qty > 0 && proseSupportsUnknownBallResolution(text, qty, { requireUsable: true })) return true
     if (proseSupportsUnknownBallAcquisition(text, Math.max(1, qty))) return false
@@ -954,9 +886,7 @@ function proseSupportsItemChange(text, entry) {
       && !hasFutureOrConditional(line) && !hasNegation(line))
   return lines.some((line, index) => {
     if (!mentionsLoose(line, target)) return false
-    // Danh sách mua hàng trong hội thoại thường chỉ có động từ ở câu đầu,
-    // hoặc “Escape Rope đúng không? Đóng gói năm cuộn.” tách target và số
-    // lượng sang hai câu kề nhau.
+    // 购物清单可能只在首句出现动词，也可能用“离洞绳对吧？包五卷。”将物品和数量分写在相邻两句。
     const selection = lines.slice(Math.max(0, index - 2), index + 2).join(' ')
     if (!hasAny(selection, SHOP_SELECT_ITEM) && !wholeTransaction) return false
     const declarativeLine = line.replace(/đúng\s+không\s*[?？]?/giu, '')
@@ -971,19 +901,9 @@ function proseSupportsItemChange(text, entry) {
   })
 }
 
-/**
- * Xác nhận người chơi đã sở hữu Pokémon, kể cả giao dịch/PC được kể qua
- * nhiều câu. Nhánh liên câu cố ý yêu cầu ba mắt xích độc lập để không biến
- * lời hứa “sẽ gửi” hoặc một tin rao bán thành Pokémon thật trong save.
- */
+/** 确认玩家已获得宝可梦，包括跨句描述的交易或 PC 转交。跨句时必须同时满足三项独立条件，防止把寄送承诺或出售信息写进存档。 */
 
-/**
- * Cứu alias Pokémon khi Semantic Engine chuẩn hoá loài sang tên database
- * (English) nhưng chính văn/evidence dùng tên bản địa. Đây KHÔNG phải mapper
- * species: chỉ lấy lại cụm tên nằm sát một hành động sở hữu Pokémon đã hoàn tất,
- * để ownership firewall vẫn kiểm tra canon hiển thị thay vì phụ thuộc model nhớ
- * nhét details.storyName ở đúng field.
- */
+/** 语义引擎可能把物种统一成英文名，正文和证据却保留本地名。此处只找回紧邻已完成归属动作的称呼，不负责映射物种。即使模型遗漏 details.storyName，仍能按可见正文检查。 */
 export function inferPokemonAcquisitionStoryName(text, evidence = '') {
   const sources = [String(evidence ?? ''), String(text ?? '')].filter(Boolean)
   const patterns = [
@@ -998,7 +918,7 @@ export function inferPokemonAcquisitionStoryName(text, evidence = '') {
       let candidate = String(match?.[1] ?? '').trim()
       if (!candidate) continue
       candidate = candidate.replace(/(?:开心地|高兴地|主动地?|正式地?|终于|就此)$/u, '').trim()
-      // Loại đại từ/cụm quá chung. Tên Latin giữ nguyên; tên Han cần ít nhất 2 ký tự.
+      // 排除代词和泛称。保留拉丁字母名字，汉字名至少要有两个字。
       if (/^(?:它们?|他|她|这只|那只|宝可梦|精灵)$/u.test(candidate)) continue
       if (!String(text ?? '').includes(candidate) && String(text ?? '').trim()) continue
       if (proseSupportsPokemonAcquisition(text || source, candidate)) return candidate
@@ -1007,11 +927,7 @@ export function inferPokemonAcquisitionStoryName(text, evidence = '') {
   return ''
 }
 
-/**
- * Fallback cuối cho event semantic đã map species sang canonical English nhưng
- * không giữ alias bản địa. Vẫn đòi chính văn + evidence đều có hành động sở hữu
- * Pokémon đã hoàn tất và confidence cao; không mở cửa cho câu tương lai/phủ định.
- */
+/** 物种已转为标准英文名却没有保留本地别名时的最后检查。仍须有高置信度，正文和证据都须明确完成了归属变更，不接受将来或否定句。 */
 export function proseHasCompletedPokemonAcquisition(text) {
   return storySentences(text).some((line) => (
     (hasAny(line, ACQUIRE) || hasAny(line, EXPLICIT_POKEMON_RECEIVE)
@@ -1020,10 +936,7 @@ export function proseHasCompletedPokemonAcquisition(text) {
   ))
 }
 
-// Dot148: Canon ownership needs an *identified species* and the *recipient*,
-// not merely an AI evidence paraphrase mentioning that "some Pokémon" arrived.
-// English canonical + Chinese narrative must agree via the same bilingual
-// catalog used by the battle detector. Never infer a species from the AI alone.
+// 第 148 次更新。必须确认物种及接收者，仅称“有一只宝可梦到达”无法证明归属。用与对战检测器相同的双语表核对英文物种与中文正文，严禁单凭 AI 推断。
 function pokemonNarrativeAliases(entry) {
   const species = String(entry?.species ?? entry?.name ?? '').trim()
   const storyName = String(entry?.details?.storyName ?? entry?.storyName ?? entry?.localName ?? '').trim()
@@ -1033,8 +946,7 @@ function pokemonNarrativeAliases(entry) {
   const localized = cached?.byCanonical?.[canonicalKey] ?? builtIn.byCanonical?.[canonicalKey] ?? ''
   const aliases = [...new Set([species, localized].filter(Boolean))]
   if (storyName && normalizeLocalizedPokemonName(storyName) !== canonicalKey) {
-    // A claimed translation is not proof: verify that it resolves back to
-    // the same canonical species. This blocks Pikachu -> Mewtwo hallucinations.
+    // 译名必须能反查到相同的标准物种，以防把皮卡丘误认成超梦。
     const expectedZh = normalizeLocalizedPokemonName(localized)
     const suppliedZh = normalizeLocalizedPokemonName(storyName)
     if (expectedZh && suppliedZh === expectedZh) aliases.push(storyName)
@@ -1067,8 +979,7 @@ function linkedAcquisitionSegments(text, entry, { playerName = '' } = {}) {
   for (let i = 0; i < sentences.length; i++) {
     const sentence = sentences[i]
     if (!aliases.some((name) => mentions(sentence, name))) continue
-    // Actions must be in the same sentence (a short adjacent sentence can
-    // contain a completed transfer only when it refers to this exact monster).
+    // 动作应在同一句中。只有明确指向同一个体时，才允许用相邻短句确认转交。
     const sameSentence = OWNERSHIP_ACTION_ZH.test(sentence) || OWNERSHIP_ACTION_EN_VI.test(sentence)
     const linkedNext = i + 1 < sentences.length && /(?:它|这只|那只|精灵球|宝可梦|pok[eé]ball|quả\s+bóng|con\s+này)/iu.test(sentences[i + 1])
       && (OWNERSHIP_ACTION_ZH.test(sentences[i + 1]) || OWNERSHIP_ACTION_EN_VI.test(sentences[i + 1]))
@@ -1080,18 +991,15 @@ function linkedAcquisitionSegments(text, entry, { playerName = '' } = {}) {
       if (!completedActionClause(actionText, [...ACQUIRE, ...OWNERSHIP_ACQUIRE, ...EXPLICIT_POKEMON_RECEIVE])) continue
     }
     if (!pokemonAcquisitionActorMatches(actionText, playerName)) continue
-    // Receiving a reward, an attack or a held item is not receiving the mon.
+    // 获得奖励、受到攻击或收到携带物都不能证明获得了该宝可梦。
     if (/(?:was\s+given\s+(?:medicine|food|an?\s+item|a\s+potion)|被给予(?:药|道具)|nhận\s+(?:đồ|thuốc|thức ăn))/iu.test(actionText) && !/(?:vào\s+đội|加入队伍|team|party)/iu.test(actionText)) continue
-    // 'Pikachu attacked / received a blow' is not acquiring a Pokémon.
+    // 皮卡丘发起攻击或受到打击都不能证明玩家获得了它。
     if (/(?:受到|承受|遭受|received\s+(?:an?\s+)?(?:attack|blow|damage)|nhận\s+(?:một\s+)?(?:cú|đòn))/iu.test(actionText)
       && !/(?:队伍|宝可梦|宝可球|精灵球|party|team|trainer|huấn\s*luyện\s*viên)/iu.test(actionText)) continue
     matches.push({ sentence, index: i })
   }
   if (!matches.length) {
-    // One completed delivery may span two or three sentences: the first
-    // identifies the Pokémon inside a ball, the next has the player take it.
-    // Require the ball/PC reference AND a definite player handover, never a
-    // generic PC transfer or a mere NPC possession description.
+    // 交付可能分写两三句，例如先说明球中的物种，再写玩家接过球。必须同时出现球或 PC 的指代及明确交给玩家的动作，普通 PC 转移或 NPC 持有描述均不足为证。
     for (let i = 0; i < sentences.length; i++) {
       const named = sentences[i]
       if (!aliases.some((name) => mentions(named, name))) continue
@@ -1109,15 +1017,14 @@ function linkedAcquisitionSegments(text, entry, { playerName = '' } = {}) {
 export function countProvenPokemonAcquisitions(text, entry, options = {}) {
   const segments = linkedAcquisitionSegments(text, entry, options)
   if (!segments.length) return 0
-  // Explicit acquisition of two same-species specimens in one sentence is
-  // distinct from the state interpreter duplicating one event.
+  // 一句话明确获得两只同种个体，须与解释器重复报告同一事件区分开来。
   const double = segments.some(({ sentence }) => /(?:两只|兩隻|二只|二隻|2\s*只|two\s+(?:pokemon|pok[eé]mon)|hai\s+con)/iu.test(sentence))
   return segments.length + (double ? 1 : 0)
 }
 
 export function proseSupportsSemanticPokemonAcquisition(text, entry, options = {}) {
   if (entry?.owner && !['player', 'user', 'you', '玩家', '主角', '你', '我'].includes(String(entry.owner).trim().toLowerCase())) return false
-  // Confidence may guide retry scheduling, never substitute for grounding.
+  // 置信度只用于安排重试，不能代替正文证据。
   return countProvenPokemonAcquisitions(text, entry, options) > 0
 }
 
@@ -1130,8 +1037,7 @@ export function proseSupportsPokemonAcquisition(text, target) {
     ? Boolean(completedActionClause(line, actions))
     : !hasFutureOrConditional(line) && !hasNegation(line)
 
-  // Trường hợp cùng một câu: “An đã nhận quả Poké Ball chứa Ralts qua PC”
-  // hoặc “An đã mua Ralts và hoàn tất thanh toán”.
+  // 同句证据示例为“小安通过 PC 收到装着拉鲁拉丝的精灵球”或“小安买下拉鲁拉丝并完成付款”。
   const directOwnership = lines.some((line) => mentions(line, target)
     && ((hasAny(line, OWNERSHIP_ACQUIRE) && hasAny(line, OWNERSHIP_CONTEXT))
       || hasAny(line, EXPLICIT_POKEMON_RECEIVE))
@@ -1140,8 +1046,7 @@ export function proseSupportsPokemonAcquisition(text, target) {
 
   if (!mentions(text, target)) return false
 
-  // Gắn đúng loài với giao dịch/kiện hàng trong một cửa sổ nhỏ quanh câu
-  // nhắc tên. Tên loài chỉ xuất hiện đâu đó trong chương là chưa đủ.
+  // 在提及物种的句子附近查找对应交易或包裹。仅在同章其他地方提及物种还不够。
   const targetLinked = lines.some((line, index) => {
     if (!mentions(line, target)) return false
     const local = lines.slice(Math.max(0, index - 2), index + 3).join(' ')
@@ -1154,8 +1059,7 @@ export function proseSupportsPokemonAcquisition(text, target) {
     && completedLine(line))
   if (!transferCompleted) return false
 
-  // Cho phép vật thể và động tác nằm ở hai câu kề nhau: văn chương thường
-  // viết “quả Poké Ball trượt ra.” rồi mới “An vươn tay cầm lấy nó.”
+  // 允许物体与动作分处相邻两句，例如“精灵球滑了出来。小安伸手接住它。”
   const ballTaken = lines.some((line, index) => {
     const local = lines.slice(Math.max(0, index - 1), index + 2).join(' ')
     return hasAny(local, BALL_OBJECT) && hasAny(local, TAKE_POSSESSION)
@@ -1164,10 +1068,7 @@ export function proseSupportsPokemonAcquisition(text, target) {
   return ballTaken
 }
 
-/**
- * Một Poké Ball đang chứa Pokémon nhưng chưa biết loài là một VẬT CHỨA đã
- * sở hữu, chưa phải Pokémon đã xác định và cũng không phải bóng rỗng để bắt.
- */
+/** 内有宝可梦但物种未知的精灵球属于已持有的容器，既不能认定为具体物种，也不能用作捕捉用空球。 */
 export function proseSupportsUnknownBallAcquisition(text, quantity = 1) {
   const lines = storySentences(text)
   return lines.some((line, index) => {
@@ -1182,7 +1083,7 @@ export function proseSupportsUnknownBallAcquisition(text, quantity = 1) {
   })
 }
 
-/** Quả bóng đã được kiểm tra và không còn ở trạng thái “chưa xác định”. */
+/** 已检查精灵球并确认其内容不再处于未知状态。 */
 export function proseSupportsUnknownBallResolution(text, quantity = 1, { requireUsable = false } = {}) {
   const lines = storySentences(text)
   return lines.some((line, index) => {
@@ -1197,7 +1098,7 @@ export function proseSupportsUnknownBallResolution(text, quantity = 1, { require
   })
 }
 
-/** Xác minh loài trong một Poké Ball chưa xác định mà người chơi đang giữ. */
+/** 核实玩家持有的未鉴定精灵球内的物种。 */
 export function proseSupportsMysteryBallReveal(text, target, options = {}) {
   if (!target || !mentions(text, target)) return false
   const lines = storySentences(text)
@@ -1248,7 +1149,7 @@ export function proseSupportsMove(text, place = '') {
   return storySentences(text).some((line) => Boolean(completedActionClause(line, MOVE)))
 }
 
-/** Chỉ trả lại tag có bằng chứng trong CHÍNH VĂN người chơi nhìn thấy. */
+/** 只返回有玩家可见正文作为证据的状态标签。 */
 export function validateStateAgainstProse(parsed, storyText, options = {}) {
   const prose = String(storyText ?? '')
   const rejected = []
@@ -1258,33 +1159,32 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
 
   next.pokemons = (parsed?.pokemons ?? []).filter((entry) => {
     if (options.blockPokemonAcquisition) {
-      reject(rejected, 'pokemon', entry, 'lượt khởi tạo tìm kiếm ở chế độ Thực tế chỉ được có manh mối hoặc không tìm thấy; không thể nhận Pokémon ngay')
+      reject(rejected, 'pokemon', entry, '真实模式下，首次搜索只能获得线索或一无所获，不能立即获得宝可梦')
       return false
     }
     const ok = proseSupportsPokemonAcquisition(prose, entry.species)
       || proseSupportsMysteryBallReveal(prose, entry.species, options)
-    if (!ok) reject(rejected, 'pokemon', entry, `chính văn chưa xác nhận người chơi nhận ${entry.species}`)
+    if (!ok) reject(rejected, 'pokemon', entry, `正文未确认玩家已获得${entry.species}`)
     return ok
   }).map((entry) => ({
     ...entry,
-    // Chính văn là canon cao nhất; tag cũ không có gender vẫn được làm giàu,
-    // tag ghi sai cũng không thể lật “Espurr giống cái” thành giống đực.
+    // 以正文为最高依据。可给旧标签补全性别，也不能用错误标签把正文中的雌性妙喵改为雄性。
     gender: inferPokemonGenderFromStory(prose, entry.species)
       ?? normalizePokemonGender(entry.gender),
   }))
   next.levels = (parsed?.levels ?? []).filter((entry) => {
     const ok = sentenceEvidence(prose, entry.target, LEVEL_UP, { allowGeneric: true })
-    if (!ok) reject(rejected, 'level', entry, `chính văn chưa xác nhận ${entry.target} tăng cấp trực tiếp`)
+    if (!ok) reject(rejected, 'level', entry, `正文未确认${entry.target}直接升级`)
     return ok
   })
   next.evolutions = (parsed?.evolutions ?? []).filter((entry) => {
     const ok = linkedSentenceEvidence(prose, [entry.from, entry.to], EVOLVE)
-    if (!ok) reject(rejected, 'evolve', entry, `chính văn chưa xác nhận ${entry.from} đã tiến hoá thành ${entry.to}`)
+    if (!ok) reject(rejected, 'evolve', entry, `正文未确认${entry.from}已进化为${entry.to}`)
     return ok
   })
   next.items = (parsed?.items ?? []).filter((entry) => {
     const ok = proseSupportsItemChange(prose, entry)
-    if (!ok) reject(rejected, 'item', entry, `chính văn chưa xác nhận thay đổi vật phẩm ${entry.name}`)
+    if (!ok) reject(rejected, 'item', entry, `正文未确认以下物品发生变化：${entry.name}`)
     return ok
   })
   next.loots = (parsed?.loots ?? []).filter((entry) => {
@@ -1300,12 +1200,12 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
       && !hasFutureOrConditional(line) && !hasNegation(line))
     const typeOk = !type || type.includes('tong hop') || mentions(prose, entry.type) || hasAny(prose, typeAliases)
     const ok = actionOk && typeOk
-    if (!ok) reject(rejected, 'loot', entry, 'chính văn chưa xác nhận đã lấy được chiến lợi phẩm đúng loại')
+    if (!ok) reject(rejected, 'loot', entry, '正文未确认已获得对应类型的战利品')
     return ok
   })
   next.moveDirectives = (parsed?.moveDirectives ?? []).filter((entry) => {
     const ok = proseSupportsMove(prose, entry.place)
-    if (!ok) reject(rejected, 'move', entry, `chính văn chưa xác nhận đã di chuyển tới ${entry.place}`)
+    if (!ok) reject(rejected, 'move', entry, `正文未确认已移动至${entry.place}`)
     return ok
   })
   next.moves = next.moveDirectives.map((entry) => entry.place)
@@ -1315,7 +1215,7 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
       allowGeneric: true,
       allowNegativeCompletion: entry.mode === 'unequip' ? ['không còn cầm', 'không còn đeo', 'không còn giữ'] : [],
     })
-    if (!ok) reject(rejected, 'equipment', entry, `chính văn chưa xác nhận ${entry.mode === 'unequip' ? 'tháo trang bị khỏi' : 'trang bị cho'} ${entry.target}`)
+    if (!ok) reject(rejected, 'equipment', entry, `正文未确认已${entry.mode === 'unequip' ? '卸下装备，目标为' : '装上装备，目标为'}${entry.target}`)
     return ok
   })
   next.friendships = (parsed?.friendships ?? []).filter((entry) => {
@@ -1323,12 +1223,12 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
       allowGeneric: true,
       allowNegativeCompletion: entry.delta < 0 ? ['không còn tin'] : [],
     })
-    if (!ok) reject(rejected, 'friendship', entry, `chính văn chưa thể hiện rõ độ thân mật của ${entry.target} thay đổi`)
+    if (!ok) reject(rejected, 'friendship', entry, `正文未明确显示${entry.target}的亲密度发生变化`)
     return ok
   })
   next.rel = (parsed?.rel ?? []).filter((entry) => {
     const ok = linkedSentenceEvidence(prose, entry.name, entry.delta > 0 ? REL_POSITIVE : REL_NEGATIVE)
-    if (!ok) reject(rejected, 'rel', entry, `chính văn chưa thể hiện rõ hảo cảm của ${entry.name} thay đổi`)
+    if (!ok) reject(rejected, 'rel', entry, `正文未明确显示${entry.name}的好感度发生变化`)
     return ok
   })
   next.body = (parsed?.body ?? []).filter((entry) => {
@@ -1337,39 +1237,38 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
       allowNegativeCompletion: entry.delta < 0 ? ['không còn đau', 'không còn nhức', 'không còn chảy máu'] : [],
       matchAnyTarget: true,
     })
-    if (!ok) reject(rejected, 'body', entry, `chính văn chưa xác nhận thay đổi thương tích ${entry.part}`)
+    if (!ok) reject(rejected, 'body', entry, `正文未确认以下部位的伤势发生变化：${entry.part}`)
     return ok
   })
   next.hunger = (parsed?.hunger ?? []).filter((entry) => {
     const ok = storySentences(prose).some((line) => hungerEvidence(line, entry, playerName, partyNames))
-    if (!ok) reject(rejected, 'hunger', entry, 'chính văn chưa xác nhận ăn uống/đói hoặc lao lực rõ ràng')
+    if (!ok) reject(rejected, 'hunger', entry, '正文未明确写出饮食、饥饿或过度劳累')
     return ok
   })
 
   if (parsed?.dateAdvance && !proseSupportsDateAdvance(prose, parsed.dateAdvance)) {
-    reject(rejected, 'date', { value: parsed.dateAdvance }, 'chính văn chưa xác nhận đúng số ngày đã trôi qua')
+    reject(rejected, 'date', { value: parsed.dateAdvance }, '正文未确认经过的天数与记录相符')
     next.dateAdvance = 0
   }
   if (parsed?.datePart) {
-    // “gần trưa”, metadata “Buổi trưa”, “nắng trưa” đều đã xác lập buổi hiện
-    // tại; không bắt văn phải có đúng cụm máy móc “chuyển sang buổi trưa”.
+    // “快到中午”、元数据“中午”或“午间阳光”都可确定当前时段，无需正文逐字写出“进入中午”。
     const ok = mentionsLoose(prose, parsed.datePart)
       || linkedSentenceEvidence(prose, parsed.datePart, [...TIME_TRANSITION, ...TIME_PASS])
     if (!ok) {
-      reject(rejected, 'date', { part: parsed.datePart }, `chính văn chưa xác nhận đã chuyển sang buổi ${parsed.datePart}`)
+      reject(rejected, 'date', { part: parsed.datePart }, `正文未确认时段已变为${parsed.datePart}`)
       next.datePart = null
     }
   }
   if (parsed?.training) {
     const ok = storySentences(prose).some((line) => hasAny(line, TRAINING) && !hasFutureOrConditional(line) && !hasNegation(line))
     if (!ok) {
-      reject(rejected, 'training', { value: parsed.training }, 'chính văn chưa có cảnh luyện tập đã diễn ra')
+      reject(rejected, 'training', { value: parsed.training }, '正文中没有实际发生的训练场景')
       next.training = 0
     }
   }
   next.npcs = (parsed?.npcs ?? []).filter((entry) => {
     const ok = mentionsLoose(prose, entry.name)
-    if (!ok) reject(rejected, 'npc', entry, `NPC ${entry.name} không xuất hiện trong chính văn`)
+    if (!ok) reject(rejected, 'npc', entry, `NPC ${entry.name} 未在正文中出现`)
     return ok
   })
   next.facts = (parsed?.facts ?? []).filter((entry) => {
@@ -1377,13 +1276,13 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
     const contentTokens = words(entry.text).filter((token) => token.length >= 4)
     const overlap = contentTokens.filter((token) => phraseRegex(token)?.test(fold(prose))).length
     const ok = keys.some((key) => mentionsLoose(prose, key)) || overlap >= 1
-    if (!ok) reject(rejected, 'fact', entry, 'nội dung FACT chưa được chính văn xác nhận đủ rõ')
+    if (!ok) reject(rejected, 'fact', entry, '正文未充分证实 FACT 标签中的内容')
     return ok
   })
   next.badges = (parsed?.badges ?? []).filter((entry) => {
     if (entry?.semantic || entry?.canon) return true
     const ok = linkedSentenceEvidence(prose, entry.name, ['huy hiệu', 'badge', 'trao', 'nhận được', 'được tặng'])
-    if (!ok) reject(rejected, 'badge', entry, `chính văn chưa xác nhận đã được trao huy hiệu ${entry.name}`)
+    if (!ok) reject(rejected, 'badge', entry, `正文未确认已获颁徽章：${entry.name}`)
     return ok
   })
   next.quests = (parsed?.quests ?? []).filter((entry) => {
@@ -1392,19 +1291,19 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
       : entry.status === 'failed' ? ['thất bại', 'không kịp', 'nhiệm vụ hỏng']
         : ['nhiệm vụ', 'giao việc', 'nhờ', 'nhận lời', 'chấp nhận', 'mục tiêu']
     const ok = linkedSentenceEvidence(prose, target, actions)
-    if (!ok) reject(rejected, 'quest', entry, `chính văn chưa xác nhận cập nhật nhiệm vụ ${entry.title}`)
+    if (!ok) reject(rejected, 'quest', entry, `正文未确认任务更新：${entry.title}`)
     return ok
   })
   next.reputations = (parsed?.reputations ?? []).filter((entry) => {
     const ok = linkedSentenceEvidence(prose, entry.name, ['danh tiếng', 'uy tín', 'tin tưởng', 'kính trọng', 'căm ghét', 'thù địch', 'mất mặt', 'biết ơn'])
-    if (!ok) reject(rejected, 'rep', entry, `chính văn chưa thể hiện danh tiếng với ${entry.name} thay đổi`)
+    if (!ok) reject(rejected, 'rep', entry, `正文未显示玩家在${entry.name}处的声望发生变化`)
     return ok
   })
   next.wanted = (parsed?.wanted ?? []).filter((entry) => {
     const ok = storySentences(prose).some((line) => Boolean(completedActionClause(line, entry.delta > 0
       ? ['truy nã', 'phạm pháp', 'bị cảnh sát phát hiện', 'bị bắt', 'treo thưởng', 'ban hành lệnh bắt']
       : ['xoá truy nã', 'minh oan', 'nộp phạt', 'được tha', 'huỷ lệnh bắt'])))
-    if (!ok) reject(rejected, 'wanted', entry, 'chính văn chưa xác nhận mức truy nã thay đổi')
+    if (!ok) reject(rejected, 'wanted', entry, '正文未确认通缉等级发生变化')
     return ok
   })
   next.legendaryAccess = (parsed?.legendaryAccess ?? []).filter((entry) => {
@@ -1414,18 +1313,16 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
     const reasonOk = !entry.reason || words(entry.reason).filter((token) => token.length >= 4)
       .some((token) => phraseRegex(token)?.test(fold(prose)))
     const ok = Boolean(eventOk && reasonOk && legendaryContextIsValid(entry, prose, options))
-    if (!ok) reject(rejected, 'legendaryAccess', entry, `chính văn chưa xác nhận điều kiện triệu hồi/cuộc gặp ${entry.species}`)
+    if (!ok) reject(rejected, 'legendaryAccess', entry, `正文未确认满足召唤或遭遇条件：${entry.species}`)
     return ok
   })
   next.collectionAwards = (parsed?.collectionAwards ?? []).filter((entry) => {
     const ok = linkedSentenceEvidence(prose, [entry.target, entry.name], ['ribbon', 'ruy băng', 'mark', 'dấu ấn', 'trao', 'nhận được'], { allowGeneric: true })
-    if (!ok) reject(rejected, entry.kind, entry, `chính văn chưa xác nhận ${entry.target} nhận ${entry.name}`)
+    if (!ok) reject(rejected, entry.kind, entry, `正文未确认${entry.target}获得了${entry.name}`)
     return ok
   })
 
-  // Model chính và API phụ đôi lúc lặp nguyên một tag trong cùng câu trả
-  // lời. Cùng một bằng chứng chính văn chỉ được đổi biến một lần; nếu thật
-  // sự có hai sự kiện, model phải gộp delta/số lượng (VD ITEM x2, FRIEND +10).
+  // 主模型与辅助 API 可能在同一回复中重复同一标签。每份正文证据只应用一次。若确有多次事件，模型须合并差额或数量，如 ITEM x2、FRIEND +10。
   next.pokemons = dedupeEntries(next.pokemons, 'pokemon', rejected)
   next.levels = dedupeEntries(next.levels, 'level', rejected)
   next.evolutions = dedupeEntries(next.evolutions, 'evolve', rejected)
@@ -1447,11 +1344,7 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
   next.legendaryAccess = dedupeEntries(next.legendaryAccess, 'legendaryAccess', rejected)
   next.collectionAwards = dedupeEntries(next.collectionAwards, 'collection', rejected)
 
-  // Các thang điểm/chỉ số chủ quan rất dễ bị model chính + extractor/auditor
-  // “chấm lại” cùng một cảnh với hai con số khác nhau. Trong một lượt canon,
-  // mỗi target chỉ nhận một quyết định cho các nhóm này; model muốn phản ánh
-  // nhiều diễn biến phải xuất DELTA tổng. MONEY/ITEM không dùng luật này vì
-  // chúng có thể có nhiều giao dịch vật lý độc lập và có evidence-count riêng.
+  // 同一场景的主观评分可能被主模型、提取器与审核器重复评估。每回合每个目标在各评分组只接受一次决定，多次变化应取总差额。金钱与物品可有独立交易，另按证据次数计数。
   next.friendships = dedupeTurnTarget(next.friendships, 'friendship', rejected, (entry) => fold(entry.target))
   next.rel = dedupeTurnTarget(next.rel, 'rel', rejected, (entry) => fold(entry.name))
   next.body = dedupeTurnTarget(next.body, 'body', rejected, (entry) => entry.part)
@@ -1459,12 +1352,12 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
   next.reputations = dedupeTurnTarget(next.reputations, 'rep', rejected, (entry) => fold(entry.name))
 
   if (parsed?.pokecenter) {
-    const named = parsed.pokecenter.name && parsed.pokecenter.name !== 'Trung tâm Pokémon'
+    const named = parsed.pokecenter.name && !['宝可梦中心', 'Trung tâm Pokémon'].includes(parsed.pokecenter.name)
       ? mentions(prose, parsed.pokecenter.name) : true
     const insidePatterns = [...CENTER_INSIDE, 'qua cửa trung tâm pokemon', 'cửa trung tâm khép sau lưng', 'cửa kính khép sau lưng', 'tới quầy y tá', 'tiến đến quầy y tá', 'đứng trong sảnh']
     const inside = storySentences(prose).some((line) => Boolean(completedActionClause(line, insidePatterns)))
     if (!named || !inside) {
-      reject(rejected, 'pokecenter', parsed.pokecenter, 'chính văn chưa xác nhận nhân vật đang ở bên trong Trung tâm Pokémon')
+      reject(rejected, 'pokecenter', parsed.pokecenter, '正文未确认角色已进入宝可梦中心')
       next.pokecenter = null
     }
   }
@@ -1472,9 +1365,7 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
   const moneyEntries = parsed?.moneyEntries?.length
     ? parsed.moneyEntries
     : parsed?.money ? [parsed.money] : []
-  // API phụ xét cùng chính văn sau luồng chính. Khởi tạo số bằng chứng đã
-  // tiêu để một giao dịch không bị áp hai lần, nhưng hai lần trả cùng 500
-  // vẫn có thể dùng hai bằng chứng độc lập.
+  // 辅助 API 在主流程后再次检查同一正文。先记录已使用的证据次数，防止同一交易重复入账。若确有两次相同的 500 支出，仍可各用一份独立证据。
   const priorMoneyEntries = options.alreadyApplied?.moneyEntries?.length
     ? options.alreadyApplied.moneyEntries
     : options.alreadyApplied?.money ? [options.alreadyApplied.money] : []
@@ -1491,7 +1382,7 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
     if (ok) usedMoneyEvidence.set(key, used + 1)
     else {
       const detected = inferMoneyTransactions(prose).map((event) => `${event.delta > 0 ? '+' : ''}${event.delta}`).join(', ')
-      reject(rejected, 'money', { value }, `không tìm thấy giao dịch đã hoàn tất ${value > 0 ? '+' : ''}${value} trong canon${detected ? `; app đọc được các delta rõ ràng: ${detected}` : '; chỉ thấy giá/ý định hoặc thiếu số tiền xác nhận'}`)
+      reject(rejected, 'money', { value }, `正文中未找到已完成的交易，金额为 ${value > 0 ? '+' : ''}${value}${detected ? `。已识别的明确金额变动为 ${detected}` : '。只有价格或交易意向，或缺少已确认的金额'}`)
     }
     return ok
   })
@@ -1501,5 +1392,5 @@ export function validateStateAgainstProse(parsed, storyText, options = {}) {
 }
 
 export function describeRejectedState(rejected = []) {
-  return rejected.map((entry) => `⚠ KHÔNG ÁP ${entry.type.toUpperCase()}: ${entry.reason}`)
+  return rejected.map((entry) => `⚠ 未应用 ${entry.type.toUpperCase()}: ${entry.reason}`)
 }

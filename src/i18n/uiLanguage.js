@@ -2,18 +2,19 @@ import { hasZhStaticTranslation, translateZhStatic, ZH_STATIC_CATALOG } from './
 import { EN_UI_EXTRAS, ZH_UI_EXTRAS } from './uiStaticExtras.js'
 
 export const UI_LANGUAGE_STORAGE_KEY = 'trainer-arena:ui-language'
-export const DEFAULT_UI_LANGUAGE = 'vi'
+// 界面使用简体中文，沿用存档中的短键 zh，页面语言标记为 zh-CN。
+export const DEFAULT_UI_LANGUAGE = 'zh'
 
 export const UI_LANGUAGES = Object.freeze([
-  { key: 'vi', label: 'Tiếng Việt', short: 'VI', htmlLang: 'vi' },
-  { key: 'en', label: 'English', short: 'EN', htmlLang: 'en' },
   { key: 'zh', label: '简体中文', short: '中文', htmlLang: 'zh-CN' },
 ])
 
 export function normalizeUiLanguage(value) {
+  // 旧版 vi、en 界面偏好只在读取时回退，不改存档和预设。
   return UI_LANGUAGES.some((entry) => entry.key === value) ? value : DEFAULT_UI_LANGUAGE
 }
 
+// 以下旧界面字典保留既有键，供历史提示、旧版标签及导入的内置数据查表。
 const EN = {
   ...EN_UI_EXTRAS,
   'Thế giới nhập vai của huấn luyện viên Pokémon': 'A Pokémon Trainer roleplay world',
@@ -79,7 +80,7 @@ const EN = {
   'Thân phận quyết định cách thế giới nhìn bạn và những biến cố tự tìm tới bạn (Đạo diễn tình huống dùng đúng pool của thân phận này). Chọn một — hoặc tự viết ở cuối danh sách.': 'Identity determines how the world sees you and which events naturally find you. Choose one, or write a custom identity at the end.',
   'Quê nhà định hình giọng nói, mối quan hệ đầu đời — và tổ chức phản diện nào lảng vảng trong tin tức địa phương. Mỗi vùng một khí chất riêng.': 'Your home region shapes your accent, early relationships, and which villainous groups appear in local news. Every region has its own character.',
   'Mô tả cảnh mở màn bạn muốn — AI viết dựa theo ý này.': 'Describe the opening scene you want — AI will write from it.',
-  // Đợt 123: critical setup choices are local so they never depend on Google availability.
+  // 第 123 版将关键设置文案内置，离线也能显示。
   'Tiếp tục →': 'Continue →', '← Quay lại': '← Back',
   'Khởi đầu mở': 'Open start', 'Dân lao động': 'Working class', 'Gia tộc & quyền quý': 'Clans & nobility', 'Giới thi đấu': 'Competitive scene', 'Giới xám': 'Underworld', 'Thực thi pháp luật': 'Law enforcement', 'Kiểm lâm & tự nhiên': 'Rangers & nature', 'Học thuật': 'Academia', 'Y tế': 'Healthcare', 'Truyền thông': 'Media', 'Biểu diễn': 'Performance', 'Thương nghiệp': 'Commerce', 'Nhân giống': 'Breeding', 'Khác': 'Other',
   'Tính cách (chọn bao nhiêu nét tuỳ thích)': 'Personality (choose as many traits as you like)',
@@ -162,6 +163,10 @@ const ZH = {
 
   ...ZH_STATIC_CATALOG,
   ...ZH_UI_EXTRAS,
+  'Dấu Ấn Hiếu Kỳ': '好奇之证', 'Dấu Ấn Điềm Tĩnh': '冷静之证',
+  'Dấu Ấn Năng Động': '活力之证', 'Dấu Ấn Hay Đói': '贪吃之证', 'Dấu Ấn Lang Thang': '流浪之证',
+  'Vị trí truyện': '剧情位置', 'Sự kiện': '事件', 'Không rõ': '未知',
+  'Poké Ball chưa xác định': '未鉴定的精灵球', 'Vật phẩm chưa xác định': '未确认杂物',
 }
 
 const FALLBACK_EN = [

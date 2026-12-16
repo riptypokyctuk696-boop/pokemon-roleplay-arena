@@ -5,14 +5,14 @@ import { testConnection, listModels } from '../services/aiClient.js'
 const PRESETS = [
   { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
   { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
-  { label: 'LM Studio (local)', baseUrl: 'http://localhost:1234/v1', model: 'local-model' },
+  { label: 'LM Studio（本地）', baseUrl: 'http://localhost:1234/v1', model: 'local-model' },
 ]
 
 export default function ApiSetup() {
   const { apiConfig, setApiConfig } = useGame()
   const [form, setForm] = useState({
     temperature: 0.9,
-    maxTokens: 8192, // đợt 55: model thinking đốt token suy nghĩ vào hạn mức này
+    maxTokens: 8192, // 第 55 版，推理模型的思考令牌也计入此限额。
     ...apiConfig,
   })
   const [status, setStatus] = useState(null) // null | 'testing' | 'ok' | 'error'
@@ -36,17 +36,17 @@ export default function ApiSetup() {
 
   function handleSave() {
     setApiConfig(form)
-    setStatusMsg('Đã lưu cấu hình.')
+    setStatusMsg('配置已保存。')
     setStatus('ok')
   }
 
   async function handleTest() {
     setStatus('testing')
-    setStatusMsg('Đang kiểm tra kết nối...')
+    setStatusMsg('正在测试连接……')
     try {
       await testConnection(form)
       setStatus('ok')
-      setStatusMsg('Kết nối thành công!')
+      setStatusMsg('连接成功！')
     } catch (err) {
       setStatus('error')
       setStatusMsg(err.message)
@@ -55,12 +55,12 @@ export default function ApiSetup() {
 
   async function handleLoadModels() {
     setModelListState('loading')
-    setModelListMsg('Đang tải danh sách model...')
+    setModelListMsg('正在加载模型列表……')
     try {
       const ids = await listModels(form)
       setModelList(ids)
       setModelListState('ok')
-      setModelListMsg(`Tìm thấy ${ids.length} model.`)
+      setModelListMsg(`找到 ${ids.length} 个模型。`)
     } catch (err) {
       setModelListState('error')
       setModelListMsg(err.message)
@@ -69,10 +69,9 @@ export default function ApiSetup() {
 
   return (
     <div className="panel">
-      <h2 className="page-title">Cài đặt API</h2>
+      <h2 className="page-title">API 设置</h2>
       <p className="page-subtitle">
-        Nhập thông tin API tương thích OpenAI (OpenAI, OpenRouter, hoặc server/proxy local). Key
-        được lưu trong trình duyệt của bạn, không gửi đi đâu khác ngoài provider bạn chọn.
+        请输入兼容 OpenAI 的 API 信息，可使用 OpenAI、OpenRouter 或本地服务器及代理。密钥保存在浏览器中，只会发送给你选择的服务商。
       </p>
 
       <div className="btn-row" style={{ marginBottom: 18 }}>
@@ -84,22 +83,19 @@ export default function ApiSetup() {
       </div>
 
       <div className="field">
-        <label>Base URL</label>
+        <label>基础地址（Base URL）</label>
         <input
           value={form.baseUrl}
           onChange={(e) => updateField('baseUrl', e.target.value)}
           placeholder="https://api.openai.com/v1"
         />
         <small>
-          Endpoint gốc, không kèm /chat/completions ở cuối (VD https://.../v1 hoặc http://.../v1). HTTPS
-          được gọi trực tiếp; HTTP công khai trên bản web HTTPS sẽ tự đi qua cầu nối máy chủ để tránh
-          trình duyệt chặn mixed content. localhost/127.0.0.1/LAN luôn gọi trực tiếp từ trình duyệt và không
-          bao giờ đi qua server bridge. Nên ưu tiên HTTPS nếu provider hỗ trợ vì HTTP không mã hoá đoạn bridge → provider.
+          填写基础地址，例如 https://.../v1 或 http://.../v1，末尾不要加 /chat/completions。HTTPS 请求会直接发送。在 HTTPS 网页上，公网 HTTP 请求会经服务器中转，以免浏览器拦截混合内容。浏览器始终直连 localhost、127.0.0.1 和局域网，不经过服务器中转。HTTP 无法加密从中转服务器到服务商的通信，请优先使用 HTTPS。
         </small>
       </div>
 
       <div className="field">
-        <label>API Key</label>
+        <label>API 密钥</label>
         <input
           type="password"
           value={form.apiKey}
@@ -109,7 +105,7 @@ export default function ApiSetup() {
       </div>
 
       <div className="field">
-        <label>Model</label>
+        <label>模型</label>
         <input
           value={form.model}
           onChange={(e) => updateField('model', e.target.value)}
@@ -119,7 +115,7 @@ export default function ApiSetup() {
 
       <div className="btn-row" style={{ marginBottom: 8 }}>
         <button className="btn" onClick={handleLoadModels} disabled={modelListState === 'loading'}>
-          Tải danh sách model
+          加载模型列表
         </button>
         {modelListState && modelListState !== 'loading' && (
           <span className={`status-pill ${modelListState === 'ok' ? 'status-pill--ok' : 'status-pill--error'}`}>
@@ -131,7 +127,7 @@ export default function ApiSetup() {
 
       {modelList.length > 0 && (
         <div className="field">
-          <label>Chọn từ danh sách vừa tải</label>
+          <label>从刚加载的列表中选择</label>
           <select
             value={form.model}
             onChange={(e) => updateField('model', e.target.value)}
@@ -142,7 +138,7 @@ export default function ApiSetup() {
               </option>
             ))}
           </select>
-          <small>Chọn xong nhớ bấm "Lưu cấu hình" bên dưới.</small>
+          <small>选择完成后记得点击下方“保存配置”。</small>
         </div>
       )}
 
@@ -151,13 +147,13 @@ export default function ApiSetup() {
         style={{ marginBottom: advancedOpen ? 14 : 18 }}
         onClick={() => setAdvancedOpen((v) => !v)}
       >
-        {advancedOpen ? 'Ẩn cài đặt nâng cao' : 'Cài đặt nâng cao (temperature / max tokens)'}
+        {advancedOpen ? '隐藏高级设置' : '高级设置（温度 / 最大令牌数）'}
       </button>
 
       {advancedOpen && (
         <>
           <div className="field">
-            <label>Temperature ({form.temperature})</label>
+            <label>温度 ({form.temperature})</label>
             <input
               type="range"
               min="0"
@@ -166,10 +162,10 @@ export default function ApiSetup() {
               value={form.temperature}
               onChange={(e) => updateField('temperature', parseFloat(e.target.value))}
             />
-            <small>Càng cao càng ngẫu nhiên/sáng tạo. Roleplay thường hợp 0.8–1.1.</small>
+            <small>数值越高越随机/更有创造性。角色扮演通常适合 0.8–1.1。</small>
           </div>
           <div className="field">
-            <label>Max tokens</label>
+            <label>最大令牌数（Max tokens）</label>
             <input
               type="number"
               min="100"
@@ -178,9 +174,7 @@ export default function ApiSetup() {
               onChange={(e) => updateField('maxTokens', parseInt(e.target.value, 10) || 8192)}
             />
             <small>
-              Các model "thinking" (Gemini 2.5/3.x Pro, o-series, Claude thinking…) tính CẢ phần suy
-              nghĩ nội bộ vào giới hạn này — để thấp là phần trả lời bị rỗng. Mặc định 8192; nếu vẫn
-              báo "phản hồi rỗng (finish_reason: length)" thì đặt 30000-60000.
+              推理模型（如 Gemini 2.5/3.x Pro、o 系列和启用思考的 Claude）会将内部推理计入上限。数值过低可能导致回复为空。默认值为 8192。若仍提示“回复为空（finish_reason: length）”，请尝试设为 30000–60000。
             </small>
           </div>
         </>
@@ -188,10 +182,10 @@ export default function ApiSetup() {
 
       <div className="btn-row">
         <button className="btn btn--primary" onClick={handleSave}>
-          Lưu cấu hình
+          保存配置
         </button>
         <button className="btn" onClick={handleTest} disabled={status === 'testing'}>
-          Kiểm tra kết nối
+          测试连接
         </button>
         {status && status !== 'testing' && (
           <span className={`status-pill status-pill--${status === 'ok' ? 'ok' : 'error'}`}>

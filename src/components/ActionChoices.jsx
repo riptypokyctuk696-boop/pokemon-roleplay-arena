@@ -6,29 +6,29 @@ export default function ActionChoices({ choices = [], pending = false, disabled 
   const { uiLanguage } = useGame()
   if (!pending && !choices.length) return null
   return (
-    <section className="action-choices" aria-label="Lựa chọn hành động gợi ý">
+    <section className="action-choices" aria-label="建议行动选项">
       <div className="action-choices__head">
         <div>
-          <div className="action-choices__eyebrow">BƯỚC TIẾP THEO</div>
-          <div className="action-choices__title">✦ Lựa chọn hành động</div>
+          <div className="action-choices__eyebrow">下一步</div>
+          <div className="action-choices__title">✦ 行动选择</div>
         </div>
         <div className="action-choices__controls">
-          <span className="action-choices__hint">Bấm để điền · vẫn sửa được trước khi gửi</span>
+          <span className="action-choices__hint">点击填入 · 发送前仍可编辑</span>
           {onRefresh && (
             <button
               type="button"
               className="action-choices__refresh"
               disabled={disabled || pending}
               onClick={onRefresh}
-              title="Bỏ các gợi ý hiện tại và sinh lại từ đúng chính văn của lượt này"
+              title="丢弃当前建议，并根据本回合正文重新生成"
             >
-              {pending ? '↻ Đang tạo…' : '↻ Gợi ý lại'}
+              {pending ? '↻ 正在生成…' : '↻ 重新生成建议'}
             </button>
           )}
         </div>
       </div>
       {pending && !choices.length ? (
-        <div className="action-choices__loading"><span /> Đang đọc tình huống để chuẩn bị gợi ý…</div>
+        <div className="action-choices__loading"><span /> 正在读取情境并准备建议……</div>
       ) : (
         <div className="action-choices__grid">
           {choices.map((choice, index) => (
@@ -38,7 +38,7 @@ export default function ActionChoices({ choices = [], pending = false, disabled 
               className="action-choice"
               disabled={disabled}
               onClick={() => onChoose?.(choice)}
-              title="Đưa hành động này vào ô nhập"
+              title="将此行动填入输入框"
             >
               <span className="action-choice__badge">{choice.id ?? String.fromCharCode(65 + index)}</span>
               <span className="action-choice__body">

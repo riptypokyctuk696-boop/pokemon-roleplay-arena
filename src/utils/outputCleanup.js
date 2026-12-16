@@ -1,36 +1,24 @@
 import { applyPresetRegex, parseRegexLiteral } from './presetImport.js'
 import { stripActionChoiceBlocks } from './actionChoices.js'
 
-// Làm sạch nội dung AI trả về TRƯỚC khi hiển thị/lưu.
-//
-// Cấu trúc output của các preset đồng nhân (Tawa/AvarsiSkull...):
-//   <thinking>...CoT...</thinking>
-//   {tiêu đề}
-//   <content> ...CHÍNH VĂN... </content>
-//   <Thúc đẩy đồng nhân>...</...>  <schedule>  <theater>  <danmu> ... (hậu kỳ)
-//
-// NGUYÊN TẮC (đợt 43): nếu có <content>, CHÍNH VĂN = CHỈ phần trong
-// <content>, vứt sạch mọi thứ ngoài nó (thinking, tiêu đề, và MỌI block
-// hậu kỳ dù tên gì). Đây là cách chống triệt để việc lộ khối "Thúc đẩy
-// đồng nhân"/CoT ra màn hình.
+// 显示和保存前清理 AI 回复。Tawa、AvarsiSkull 等预设可能依次输出推理、标题、<content> 正文、剧情推进、日程、剧场与弹幕。第 43 次更新起，若存在 <content>，只取其内部正文，以免外层推理和后处理内容泄露到界面。
 
-/** Bóc phần trong <content>...</content>. */
+/** 提取 <content>...</content> 的内容。 */
 function extractContent(text) {
   const re = /<content>\s*([\s\S]*?)\s*<\/content>/gi
   const parts = []
   let m
   while ((m = re.exec(text)) !== null) parts.push(m[1])
   if (parts.length) return parts.join('\n\n')
-  // <content> mở mà chưa đóng (bị cắt stream) → lấy từ sau nó, rồi cắt ở
-  // block hậu kỳ đầu tiên nếu có.
+  // 流式输出中断时，从未闭合的 <content> 之后取到首个后处理区块。
   const openMatch = text.match(/<content>/i)
   if (openMatch) {
     let rest = text.slice(text.search(/<content>/i) + openMatch[0].length)
-    // cắt ở thẻ mở của bất kỳ block hậu kỳ nào (chữ cái/ gạch dưới/ khoảng trắng).
+    // 在后处理区块的起始标签处截断，标签名允许字母、下划线和空格。
     rest = rest.split(/<(?:\/?\s*)?(?:Thúc đẩy|thinking|Technical_Footer|danmu|disclaimer|schedule|theater|recap|parallel|actions?|action_choices?|actionchoices|player_actions?|status|Hậu Trường|Bảng)/i)[0]
     return rest
   }
-  return null // KHÔNG có content
+  return null // 没有正文标签
 }
 
 function extractStoryScene(text) {
@@ -41,8 +29,7 @@ function extractStoryScene(text) {
   return parts.length ? parts.join('\n\n') : null
 }
 
-// Khi KHÔNG có <content> (preset thường / không preset): chỉ gỡ các block CoT
-// + hậu kỳ đã biết, giữ phần còn lại.
+// 普通预设或无预设时可能没有 <content>，仅去除已知的推理和后处理区块。
 const STRIP_BLOCKS = [
   /<thinking>[\s\S]*?<\/thinking>/gi,
   /<Thúc đẩy đồng nhân>[\s\S]*?<\/Thúc đẩy đồng nhân>/gi,
@@ -67,12 +54,7 @@ const DEFAULT_SCRIPTS = [
 ]
 
 
-// ===== CoT trần khi provider không trả lại wrapper (Dot147) =====
-// Một số proxy/model coi assistant-prefill "<thinking>..." là phần đã có sẵn
-// nên response chỉ chứa PHẦN TIẾP NỐI. Tệ hơn, có model còn bỏ luôn
-// </thinking>/<content>. Khi đó regex chuẩn không thể bắt được dù preset đúng.
-// Ta nhận diện scaffold lập kế hoạch với ngưỡng bảo thủ rồi chỉ lấy phần prose
-// sau ranh giới xuất bản. Không dùng heuristic này cho văn bình thường.
+// 第 147 次更新。部分代理或模型把预填的 <thinking> 当作已有内容，仅返回续写，甚至会漏掉结束标签和 <content>。须同时出现明显规划特征时才按发布分界提取正文，避免误删普通叙述。
 const NAKED_COT_STAGE_RE = /^\s*(?:(?:GIAI\s*ĐOẠN|STAGE|阶段)\s*[0-9]+|STEP\.[0-9]+|\[[0-9]+(?:\.[0-9A-Za-z]+)?\s*[—-])/iu
 const NAKED_COT_SPEAKER_RE = /^\s*(?:AvarsiSkull|Tawa)\s*:/iu
 const NAKED_COT_BULLET_RE = /^\s*(?:[·•+*-]|\d+[.)])\s*(?:STEP|Kích hoạt|Kiểm tra|TÌM KIẾM|PHÁN QUYẾT|Triệu hồi|Neo giữ|Định vị|Suy diễn|Nhân vật|Thực thi|Lượt|Thời gian|Vị trí|Khoảng cách|Góc nhìn|Đánh giá|Điểm neo|Tín hiệu|Không áp dụng|Cần|BẮT BUỘC)/iu
@@ -90,7 +72,7 @@ function isNakedCotScaffoldLine(line) {
 function splitNakedThinkingScaffold(text) {
   const source = String(text ?? '')
   if (!source.trim()) return null
-  // Wrapper còn nguyên thì nhánh chuẩn phía trên xử lý chính xác hơn.
+  // 外层标签完整时，优先使用上面的标准处理流程。
   if (/<(?:thinking|suy_ngh[ĩi]|content|story_scene|main_text|正文)\b/i.test(source)) return null
 
   const lines = source.split(/\r?\n/)
@@ -103,13 +85,12 @@ function splitNakedThinkingScaffold(text) {
     if (NAKED_COT_SPEAKER_RE.test(line)) speakerHits += 1
     if (isNakedCotScaffoldLine(line)) scaffoldHits += 1
   }
-  // Cần nhiều dấu hiệu cùng lúc để không cắt nhầm truyện có chữ "stage/step".
+  // 必须有多项特征同时出现，避免误删含 stage 或 step 的正文。
   if (scaffoldHits < 7 || stageHits < 2 || speakerHits < 2) return null
 
   let boundary = inspect.findIndex((line) => NAKED_COT_PUBLISH_RE.test(line))
   if (boundary < 0) {
-    // Fallback cho preset tương tự nhưng thiếu dòng "Xuất thẻ...": sau Giai
-    // đoạn/Stage 7, tìm đoạn prose dài đầu tiên không còn hình dạng checklist.
+    // 类似预设缺少输出标签指令时，从第 7 阶段之后寻找第一个不再像检查清单的长段落。
     let finalStage = -1
     for (let i = 0; i < inspect.length; i++) {
       if (/(?:GIAI\s*ĐOẠN|STAGE|阶段)\s*7|Kết\s*thúc\s*CoT|Đóng\s*Gói\s*Tư\s*Duy/iu.test(inspect[i])) finalStage = i
@@ -137,18 +118,13 @@ function splitNakedThinkingScaffold(text) {
   return { thinking, story }
 }
 
-// ===== Pipeline dịch song ngữ (đợt 45) =====
-// Một số preset (bản mod dịch) bắt model viết nháp tiếng Nhật trong <jp>,
-// rồi dịch sang tiếng Việt trong <vn>, kèm comment HTML điều khiển vòng lặp
-// (<!-- Vòng lặp thứ: 2/∞ ... (Tiếp tục dịch) -->). TẤT CẢ scaffold đó là
-// hậu trường — người chơi chỉ được thấy phần <vn>.
+// 双语翻译流程（第 45 次更新）。旧预设可能先在 <jp> 中写日文草稿，再在 <vn> 中给出越南语译文，用 HTML 注释控制循环。只显示译文。
 function resolveDualLanguage(text) {
-  // 1) Vứt sạch comment HTML (kể cả comment mở mà chưa đóng do bị cắt stream).
+  // 第一步，移除所有 HTML 注释，包括因流式中断而未闭合的注释。
   let out = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<!--[\s\S]*$/g, '')
   if (!/<vn>/i.test(out) && !/<jp>/i.test(out)) return out
 
-  // 2) Có <vn>: chính văn = CHỈ các block <vn>. Block cuối chưa đóng (stream
-  //    bị cắt) → lấy tới trước <jp> kế tiếp hoặc hết chuỗi.
+  // 第二步，有 <vn> 时只取其中内容。最后一段未闭合时，截到下一个 <jp> 前或字符串末尾。
   if (/<vn>/i.test(out)) {
     const parts = []
     const re = /<vn>([\s\S]*?)(?:<\/vn>|(?=<jp>)|$)/gi
@@ -160,20 +136,12 @@ function resolveDualLanguage(text) {
     if (parts.length) return parts.join('\n\n')
   }
 
-  // 3) Chỉ có <jp> (chưa kịp dịch): vứt block Nhật, giữ phần còn lại — thà
-  //    thiếu còn hơn hiện tiếng Nhật lẫn scaffold ra màn hình.
+  // 第三步，若只有 <jp>，说明译文尚未完成。移除日文草稿，保留其他正文。
   out = out.replace(/<jp>[\s\S]*?<\/jp>/gi, '').replace(/<jp>[\s\S]*$/gi, '')
   return out
 }
 
-// ===== Scaffold hậu trường của preset lộ ra chính văn (đợt 47) =====
-// Khi model KHÔNG bọc (hoặc bọc hỏng) <thinking>/<content>, các khối giai
-// đoạn CoT kiểu "[7.X — Đóng Gói Tư Duy / Editor Pass]" + dòng
-// "[ChapterInfo| |Tiêu đề|Địa danh]" tuôn thẳng ra đầu chương. Cấu trúc
-// preset: mọi thứ TRƯỚC dòng ChapterInfo là hậu trường → cắt sạch tới hết
-// dòng ChapterInfo; nhưng model hay nhét tag trạng thái ([[MONEY]]...)
-// lẫn trong phần đó nên phải VỚT tag ra nối xuống cuối trước khi cắt,
-// không thì tiền/fact… mất theo scaffold.
+// 第 47 次更新。缺失或损坏的 <thinking>、<content> 标签可能让推理阶段和 [ChapterInfo] 标题直接出现在开头。清理到 ChapterInfo 行尾之前，先把误放在前面的 [[MONEY]] 等状态标签移到末尾，避免丢失金钱或事实记录。
 const CHAPTERINFO_LINE_RE = /^[ \t]*\[ChapterInfo[^\]\n]*\][ \t]*$/im
 const STATE_TAG_RE = /\[\[\s*(?:MONEY|REL|BODY|SHOP|LOOT|POKECENTER|NPC|FACT|POKEMON|EVOLVE|EVOLUTION|LEVEL|LV|FRIEND|FRIENDSHIP|ITEM|EQUIP|UNEQUIP|TRAIN|HUNGER|DATE|MOVE|BADGE|QUEST|REP|WANTED|RIBBON|MARK|LEGENDARY_ACCESS|BATTLE)[^\]]*\]\]/gi
 
@@ -188,21 +156,17 @@ function stripPresetScaffold(text) {
     if (salvaged.length) out = `${out}\n\n${salvaged.join('\n')}`
   }
   return out
-    // Dòng metadata/tiêu đề còn sót (kể cả nằm giữa bài): [ChapterInfo|...],
-    // [Metadata|...] — dò vị trí từ metadata đọc trên reply GỐC nên gỡ ở
-    // đây (chỉ ảnh hưởng hiển thị) là an toàn.
+    // 移除残留的 [ChapterInfo] 和 [Metadata] 行，包括正文中间的标头。位置检测使用原始回复，不受显示清理影响。
     .replace(/^[ \t]*\[(?:ChapterInfo|Metadata)[^\]\n]*\][ \t]*$/gim, '')
     .replace(/\[(?:ChapterInfo|Metadata)\|[^\]\n]*\]/gi, '')
-    // Header giai đoạn CoT đánh số: "[7.X — ...]", "[3.2 — ...]" đứng 1 mình
-    // trên dòng — vứt (chính văn thật không mở đầu đoạn bằng dạng này).
+    // 去除单独成行的 [7.X — ...]、[3.2 — ...] 等推理阶段标题。
     .replace(/^[ \t]*\[\d+(?:\.[\wXx]+)?\s*—[^\]\n]*\][ \t]*$/gim, '')
 }
 
 export function cleanAiOutput(text, customScripts) {
   if (!text) return text
 
-  // Regex của preset phải chạy đúng scope/depth. Chốt chống nuốt: nếu một
-  // script lỗi biến reply có chữ thành rỗng, bỏ kết quả script và giữ reply gốc.
+  // 按预设的适用范围和深度运行正则。如果有文字的回复被错误清空，则保留原文。
   const regexProcessed = applyPresetRegex(text, customScripts, {
     phase: 'display', role: 'assistant', depth: 0,
   })
@@ -215,42 +179,36 @@ export function cleanAiOutput(text, customScripts) {
   const nakedSplit = extracted === null ? splitNakedThinkingScaffold(working) : null
   let cleaned
   if (extracted !== null) {
-    // CÓ <content>: chính văn là phần trong đó. Vẫn gỡ nốt vài thẻ lồng
-    // (VD danmu bị AI nhét nhầm vào trong content).
+    // 有 <content> 时取其内部正文，再清理误嵌的弹幕等标签。
     cleaned = extracted
-    // FIX đợt 45: regex script của preset trước đây CHỈ chạy ở nhánh không
-    // có <content> → scaffold nằm TRONG content (jp/vn, comment vòng lặp...)
-    // không bao giờ được gỡ. Giờ chạy ở CẢ 2 nhánh.
+    // 第 45 次更新。两条路径都运行预设正则，确保正文内部的双语模板和循环注释也能清掉。
     for (const re of STRIP_BLOCKS) cleaned = cleaned.replace(re, '')
   } else {
-    // KHÔNG có <content>: nếu provider làm rơi wrapper nhưng scaffold CoT vẫn
-    // còn nguyên, lấy thẳng phần prose sau ranh giới xuất bản. Đây là lỗi thật
-    // của các preset prefill kiểu Tawa/AvarsiSkull trên một số proxy Gemini.
+    // 没有 <content> 但仍有推理框架时，从发布分界后提取正文。部分 Gemini 代理使用 Tawa 或 AvarsiSkull 预填时会出现这种情况。
     cleaned = nakedSplit?.story ?? working
     if (!(customScripts ?? []).some((script) => script.enabled)) {
       for (const s of DEFAULT_SCRIPTS) {
         const regex = parseRegexLiteral(s.findRegexRaw)
         if (!regex) continue
-        try { cleaned = cleaned.replace(regex, s.replaceString ?? '') } catch { /* bỏ qua */ }
+        try { cleaned = cleaned.replace(regex, s.replaceString ?? '') } catch { /** 忽略错误 */ }
       }
     }
     for (const re of STRIP_BLOCKS) cleaned = cleaned.replace(re, '')
   }
 
-  // Lựa chọn hành động là dữ liệu UI, không phải chính văn. Bóc riêng từ
-  // reply gốc trước khi gọi hàm này; ở đây gỡ mọi định dạng preset còn sót.
+  // 行动选项供界面使用，调用前从原始回复单独提取，此处移除预设残留格式。
   cleaned = stripActionChoiceBlocks(cleaned)
 
-  // Pipeline song ngữ jp/vn + comment HTML điều khiển (đợt 45).
+  // 第 45 次更新。处理 jp、vn 双语标签和 HTML 控制注释。
   cleaned = resolveDualLanguage(cleaned)
-  // Scaffold CoT/ChapterInfo/Metadata lộ ra chính văn (đợt 47).
+  // 第 47 次更新。清理漏入正文的推理框架、ChapterInfo 和 Metadata。
   cleaned = stripPresetScaffold(cleaned)
 
-  // Gỡ <safe> theo kiểu NỐI CHỮ (preset chèn giữa từ né lọc).
+  // 移除插入词中的 <safe> 标签，直接拼接两侧文字。
   cleaned = cleaned.replace(/<\/?safe>/gi, '')
-  // Gỡ mọi thẻ lẻ còn sót của các block đã biết (phòng lệch cặp / thẻ mở đơn).
+  // 清理已知区块残留的孤立标签和未配对标签。
   cleaned = cleaned
-    // Preset đôi khi làm model lặp input trong reply. Đây không phải chính văn.
+    // 移除预设导致的玩家输入回显。
     .replace(/<(?:user_input|interactive_input)\b[^>]*>[\s\S]*?<\/(?:user_input|interactive_input)\s*>/gi, '')
     .replace(/<\/?(?:content|thinking|Technical_Footer|danmu|disclaimer|parallel_world|recap|theater|jp|vn|story_scene|main_text|正文|user_input|interactive_input)>/gi, '')
     .replace(/<\/?\s*Thúc đẩy đồng nhân\s*>/gi, '')
@@ -268,9 +226,7 @@ export function extractStateTags(raw) {
 }
 
 
-// ===== Bóc phần SUY NGHĨ (CoT) từ reply gốc (đợt 48) =====
-// Dùng cho viewer "Biến cập nhật" trên từng tin — người chơi xem AI đã nghĩ
-// gì trước khi viết chính văn (học theo card Phàm Nhân Tu Tiên).
+// 第 48 次更新。从原始回复提取推理内容，供每条消息的变量更新面板查看。
 export function extractThinking(raw) {
   if (!raw) return ''
   const parts = []
@@ -282,17 +238,14 @@ export function extractThinking(raw) {
     }
   }
   if (parts.length) return parts.join('\n\n---\n\n')
-  // Không có thẻ thinking nhưng có <content>: phần trước <content> chính là
-  // hậu trường (CoT tuôn trần — đã gặp thực tế vụ Editor Pass).
+  // 有 <content> 但没有推理标签时，前置内容视作后台推理，例如编辑审校段落。
   const ci = raw.search(/<content>/i)
   if (ci > 0) return raw.slice(0, ci).trim()
-  // Dot147: provider có thể làm rơi CẢ wrapper. Vẫn giữ phần scaffold trong
-  // viewer debug, nhưng tuyệt đối không để nó lọt vào chính văn.
+  // 第 147 次更新。即使代理丢失所有外层标签，也只在调试面板保留推理框架，不能混入正文。
   return splitNakedThinkingScaffold(raw)?.thinking ?? ''
 }
 
-// Biến/trạng thái riêng của preset chỉ là lớp trình bày. Chúng KHÔNG được
-// quyền ghi vào save thật; state thật luôn đi qua giao thức [[...]] + validator.
+// 预设私有变量只用于显示。真实存档必须经 [[...]] 协议和校验器更新。
 export function extractPresetUiVariables(raw) {
   if (!raw) return []
   const results = []
@@ -301,7 +254,7 @@ export function extractPresetUiVariables(raw) {
     'content', 'thinking', 'story_scene', 'main_text', 'user_input', 'interactive_input',
     'jp', 'vn', 'safe', 'details', 'summary', 'style', 'script',
   ])
-  const push = (key, value, group = 'Preset') => {
+  const push = (key, value, group = '预设') => {
     const cleanKey = String(key ?? '').replace(/[_-]+/g, ' ').trim()
     const cleanValue = String(value ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     if (!cleanKey || !cleanValue || cleanValue.length > 300 || blocked.has(cleanKey.toLowerCase())) return
@@ -311,43 +264,32 @@ export function extractPresetUiVariables(raw) {
     results.push({ key: cleanKey, value: cleanValue, group })
   }
 
-  // XML leaf phổ biến của Tawa/Mie/Minh Nguyệt/Ako.
+  // 匹配 Tawa、Mie、Minh Nguyệt 和 Ako 常见的 XML 叶节点。
   const leaf = /<([\p{L}][\p{L}\p{N}_-]{1,50})\b[^>]*>\s*([^<>\r\n]{1,300})\s*<\/\1\s*>/gu
   let match
-  while ((match = leaf.exec(raw)) !== null && results.length < 80) push(match[1], match[2], 'XML preset')
+  while ((match = leaf.exec(raw)) !== null && results.length < 80) push(match[1], match[2], 'XML 预设')
 
-  // Status compact: [Tên|giá trị|ghi chú]. Loại trừ tag metadata/state của app.
+  // 紧凑状态格式为方括号内用竖线分隔名称、值和备注，排除应用的元数据和状态标签。
   const pipeLine = /^\s*\[([^\]\n|]{1,60})\|([^\]\n]{1,300})\]\s*$/gm
   while ((match = pipeLine.exec(raw)) !== null && results.length < 80) {
     if (/^(?:ChapterInfo|Metadata|MONEY|REL|BODY|SHOP|LOOT|POKEMON|ITEM|FACT|MOVE|QUEST|BADGE)$/i.test(match[1].trim())) continue
-    push(match[1], match[2].split('|').join(' · '), 'Bảng preset')
+    push(match[1], match[2].split('|').join(' · '), '预设面板')
   }
   return results
 }
 
-// ============ CẮT CHÍNH VĂN TẠI ĐIỂM CHỜ NGƯỜI CHƠI (đợt 66) ============
-// Người chơi beta báo: "chiến đấu bị đặt ở GIỮA chat, tớ còn chưa bấm vào
-// đánh mà bên dưới đã ghi đánh xong rồi; bấm chiến đấu xong prompt lại ra
-// một phần đoạn sau chiến đấu nữa" → truyện loạn, và kết quả AI tự bịa
-// thường NGƯỢC với kết quả thật (tester bỏ chạy nhưng truyện kể là đối
-// phương bỏ chạy).
-//
-// Gốc rễ: model được dặn "chèn [[BATTLE]] ở cuối tin rồi dừng", nhưng thực
-// tế nó chèn giữa bài rồi kể tiếp luôn cả trận. Không thể tin model tuân
-// thủ → app tự CẮT: mọi thứ sau điểm chờ đều bị bỏ, vì phần đó chưa được
-// phép xảy ra (người chơi chưa đánh / chưa mua).
+// 在等待玩家操作处截断正文（第 66 次更新）。模型可能在中间插入 [[BATTLE]] 后继续虚构胜负、逃跑方和战后剧情，与真实结果冲突。对战或购物开始前，丢弃标记后的所有续写。
 const BATTLE_MARK = '[[BATTLE]]'
 
 export function truncateAfterInteractiveMarker(text) {
   if (!text) return text
   const i = text.indexOf(BATTLE_MARK)
   if (i === -1) return text
-  // Giữ phần dẫn nhập + chính marker, bỏ toàn bộ phần model tự kể sau đó.
+  // 保留引入段落和标记本身，丢弃其后的续写。
   return text.slice(0, i + BATTLE_MARK.length).trimEnd()
 }
 
-// Inspect clauses before the FIRST marker. Never return speculative outcome
-// text to state parsing, the archive or the memory index.
+// 只检查第一个标记之前的分句。禁止将猜测的结果传入状态解析、历史档案或记忆索引。
 const CONDITIONAL = /如果|要是|若是?|假如|万一|一旦|只要|倘若|(?:输|赢)了的话|\b(?:if|unless|suppose|should you|nếu|giả sử)\b/iu
 const READY = /应战|迎战|接受.{0,8}挑战|双方.{0,8}(?:就位|确认|准备|同意|站定)|派出|放出|出战|对峙|战斗姿态|准备战斗|野生.{1,30}(?:出现|现身|拦住)|wild .{1,30}appeared|sent out|send out|accept(?:s|ed)? .{0,12}challenge|squared off|tung ra|ra sân|nhận lời|chấp nhận|sẵn sàng/iu
 const FINISHED = /获胜|胜出|胜利|赢了|赢得|赢下|取胜|落败|败北|胜者|赢家|战败|输掉|输了|打败|击败|认输|投降|失去(?:了)?战斗能力|倒下|倒地|(?:战斗|对战|比赛).{0,6}(?:结束|落幕|分出胜负)|(?:对手|对方).{0,8}(?:离开|逃走|退场)|\b(?:won|lost|defeated|victory|fainted|surrendered|gave up|battle (?:was )?(?:over|ended))\b|chiến thắng|đã thắng|đã thua|nhận thua|đầu hàng|gục ngã|mất khả năng chiến đấu|trận đấu kết thúc/iu
@@ -375,7 +317,7 @@ export async function validateBattleDraft(text, regenerate) {
   const revised = await regenerate()
   const safe = revised?.includes(BATTLE_MARK) && battleOpening(revised)
   if (!safe || !READY.test(safe.split(BATTLE_MARK)[0])) {
-    throw new Error('无法确认战斗开场，请重试。Invalid battle opening.')
+    throw new Error('无法确认战斗开场，请重试。')
   }
   return safe
 }

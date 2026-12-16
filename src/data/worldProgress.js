@@ -118,20 +118,20 @@ export function buildWorldProgressNote(progress, modeValue) {
   const active = state.quests.filter((q) => q.status === 'active')
   const factions = state.factions.filter((f) => Math.abs(f.reputation) >= 10)
   return [
-    '[Hệ thống — NHẬT KÝ THẾ GIỚI, dữ liệu đã xác lập; giữ nhất quán và không nhắc tới ghi chú này.]',
-    `Chế độ: ${mode}. Huy hiệu: ${state.badges.length}${state.badgeTracking ? '' : ' (người chơi đã tắt theo dõi)'}.`,
-    active.length ? `Nhiệm vụ đang làm: ${active.map((q) => `${q.title}${q.objective ? ` — ${q.objective}` : ''}`).join('; ')}.` : 'Không có nhiệm vụ đang hoạt động.',
-    factions.length ? `Danh tiếng đáng chú ý: ${factions.map((f) => `${f.name} ${f.reputation > 0 ? '+' : ''}${f.reputation}`).join('; ')}.` : '',
-    state.wanted.level > 0 ? `Truy nã cấp ${state.wanted.level}/5, tiền thưởng ${state.wanted.bounty}; vùng áp dụng: ${state.wanted.regions.join(', ') || 'chưa rõ'}. Cảnh sát/tổ chức phải phản ứng phù hợp.` : 'Không bị truy nã.',
+    '[系统：世界日志记录了已确认的事实。保持前后一致，不要提到本条注释。]',
+    `模式： ${mode}。徽章数： ${state.badges.length}${state.badgeTracking ? '' : '（玩家已关闭追踪）'}。`,
+    active.length ? `当前任务： ${active.map((q) => `${q.title}${q.objective ? ` — ${q.objective}` : ''}`).join('、')}。` : '当前没有进行中的任务。',
+    factions.length ? `重要阵营声望： ${factions.map((f) => `${f.name} ${f.reputation > 0 ? '+' : ''}${f.reputation}`).join('、')}。` : '',
+    state.wanted.level > 0 ? `通缉等级 ${state.wanted.level}/5，悬赏 ${state.wanted.bounty}，适用地区： ${state.wanted.regions.join(', ') || '未知'}。警方和相关组织应作出相应反应。` : '目前未被通缉。',
   ].filter(Boolean).join('\n')
 }
 
 export function directorPriority(progress) {
   const state = normalizeWorldProgress(progress)
-  if (state.wanted.level >= 3) return `Ưu tiên hệ quả truy nã cấp ${state.wanted.level}: kiểm tra giấy tờ, tuần tra, người dân dè chừng hoặc thợ săn tiền thưởng; không tạo biến cố ngẫu nhiên không liên quan.`
+  if (state.wanted.level >= 3) return `优先呈现通缉等级 ${state.wanted.level} 带来的后果，如证件检查、巡逻、居民警惕或赏金猎人出现。避免插入无关的随机事件。`
   const urgent = state.quests.find((q) => q.status === 'active' && /khẩn|gấp|deadline|trước/i.test(`${q.title} ${q.objective}`))
-  if (urgent) return `Ưu tiên đẩy nhiệm vụ đang khẩn “${urgent.title}”; cho dấu hiệu hoặc hệ quả cụ thể, không giải hộ người chơi.`
+  if (urgent) return `优先推进紧急任务“${urgent.title}”，给出具体迹象或后果，不替玩家解决问题。`
   const active = state.quests.find((q) => q.status === 'active')
-  if (active) return `Nếu cần thúc đẩy, ưu tiên một manh mối nhỏ cho nhiệm vụ “${active.title}” thay vì biến cố ngẫu nhiên.`
+  if (active) return `若需要推动剧情，优先为任务“${active.title}”提供一条小线索，避免无关的随机事件。`
   return ''
 }

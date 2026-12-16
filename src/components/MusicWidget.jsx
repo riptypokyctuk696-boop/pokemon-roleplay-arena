@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { musicManager } from '../utils/musicManager.js'
 
-// ============ WIDGET NHẠC NỀN (đợt 28) ============
-// Ô điều khiển nhỏ: bật/tắt, kéo âm lượng, hiện tên track đang phát.
-// Dùng ở RightHUD (compact) và SettingsPage (kèm hướng dẫn). Subscribe thẳng
-// vào musicManager — không đi qua GameContext để Dev tab cũng dùng được.
+// 第 28 版，背景音乐控件
+// 开关、音量滑块和当前曲目。
+// 右侧状态栏使用紧凑布局，设置页附带说明。直接订阅 musicManager，以便开发者页面复用。
 
 export default function MusicWidget({ compact = false }) {
   const [state, setState] = useState(() => musicManager.getState())
@@ -26,12 +25,12 @@ export default function MusicWidget({ compact = false }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
         <span style={{ fontSize: 10, letterSpacing: '0.1em', fontWeight: 700, color: 'var(--amber)' }}>
-          🎵 NHẠC NỀN
+          🎵 背景音乐
         </span>
         <button
           className="btn"
           style={{ padding: '2px 8px', fontSize: 12 }}
-          title={state.enabled ? 'Tắt nhạc' : 'Bật nhạc'}
+          title={state.enabled ? '关闭音乐' : '开启音乐'}
           onClick={() => musicManager.setEnabled(!state.enabled)}
         >
           {state.enabled ? '🔊' : '🔇'}
@@ -45,14 +44,14 @@ export default function MusicWidget({ compact = false }) {
         onChange={(e) => musicManager.setVolume(Number(e.target.value) / 100)}
         disabled={!state.enabled}
         style={{ width: '100%' }}
-        title={`Âm lượng: ${Math.round(state.volume * 100)}%`}
+        title={`音量： ${Math.round(state.volume * 100)}%`}
       />
       <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 4, minHeight: 13 }}>
         {!state.enabled
-          ? 'Đang tắt'
+          ? '已关闭'
           : state.currentKey
-            ? `Đang phát: ${state.currentKey}${state.locked ? ' (bấm vào trang để phát)' : ''}`
-            : 'Chưa có file nhạc khớp — xem public/music/README.txt'}
+            ? `正在播放： ${state.currentKey}${state.locked ? ' （点击页面开始播放）' : ''}`
+            : '未找到匹配的音乐文件——请查看 public/music/README.txt'}
       </div>
     </div>
   )

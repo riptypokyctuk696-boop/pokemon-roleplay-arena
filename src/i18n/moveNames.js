@@ -1,7 +1,4 @@
-// ============ TÊN CHIÊU HIỂN THỊ (đợt 141) ============
-// Gameplay/battle engine LUÔN giữ move.id + move.name canonical tiếng Anh.
-// Module này chỉ quyết định tên HIỂN THỊ để localization không bao giờ làm
-// hỏng lookup PP, held item, Z-Move, learnset hoặc save cũ.
+// 招式本地化（第 141 版）。对战数据始终保留 move.id 与英文标准名，只有界面显示译名。
 
 export const MOVE_NAME_MODE_STORAGE_KEY = 'trainer-arena:move-name-mode'
 export const DEFAULT_MOVE_NAME_MODE = 'ui'
@@ -18,12 +15,7 @@ export function moveLookupId(value) {
   return String(raw).toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
-/**
- * Trả tên chỉ để render UI. Không được ghi kết quả này ngược vào move.name.
- * - mode=en: luôn giữ tên canonical English.
- * - mode=ui + UI zh: dùng tên giản thể nếu catalog có entry.
- * - VI/EN hoặc catalog chưa tải: giữ English an toàn.
- */
+/** 按显示偏好选择名称。原名模式和缺少中文译名时使用标准英文名，不回写 move.name。 */
 export function displayMoveName(move, uiLanguage, mode, zhNames = {}) {
   const canonical = typeof move === 'string'
     ? move
@@ -31,9 +23,7 @@ export function displayMoveName(move, uiLanguage, mode, zhNames = {}) {
   if (!canonical) return ''
   if (normalizeMoveNameMode(mode) === 'en' || uiLanguage !== 'zh') return canonical
 
-  // Move sinh động trong battle (Max/Z) thường giữ id của chiêu gốc.
-  // Với Max Move cần ưu tiên chính tên Max Move để không hiển thị nhầm tên
-  // chiêu gốc; Z-Move custom của app thì giữ tiền tố Z- nhưng dịch phần gốc.
+  // 极巨招式和 Z 招式可能沿用基础招式 ID。优先按极巨招式本身的名字查表。
   if (typeof move === 'object' && move?.isMaxMove) {
     const maxName = zhNames?.[moveLookupId(move.name)]
     if (maxName) return maxName

@@ -1,19 +1,6 @@
 import React from 'react'
 
-// ============ RENDER ĐỊNH DẠNG INLINE CỦA PRESET (đợt 63) ============
-// Nhiều preset (bản mod dịch, preset màu mè) xuất chính văn kèm thẻ HTML
-// inline để tô màu độc thoại nội tâm, VD:
-//   <span style="color: #6188A7; font-style: italic">Đúng giờ lắm…</span>
-// Trước đây app render chính văn dưới dạng TEXT THUẦN nên thẻ hiện nguyên
-// xi ra màn hình (người chơi beta báo "còn thừa mấy cái span").
-//
-// KHÔNG dùng dangerouslySetInnerHTML: nội dung do model sinh, có thể chứa
-// mã độc hoặc bị prompt-injection. Thay vào đó tự parse một TẬP NHỎ thẻ
-// inline an toàn và chỉ giữ vài thuộc tính style vô hại (màu, nghiêng, đậm,
-// gạch chân). Thẻ lạ → bỏ thẻ, GIỮ chữ bên trong (không bao giờ mất nội
-// dung của người chơi).
-
-// Chỉ chấp nhận màu dạng #abc / #aabbcc / tên màu chữ cái — chặn url(), expression()…
+// 显示预设的行内格式（第 63 次更新）。有些预设用 HTML 颜色和斜体区分内心独白，直接显示纯文本会露出标签。模型生成的内容可能包含恶意代码，避免使用 dangerouslySetInnerHTML。仅解析安全标签和少量样式，陌生标签只去外壳，保留文字。颜色限三位或六位十六进制值及字母色名，拒绝 url() 和 expression()。
 const SAFE_COLOR = /^(#[0-9a-f]{3,8}|[a-z]+)$/i
 
 function parseStyleAttr(styleStr) {
@@ -32,13 +19,10 @@ function parseStyleAttr(styleStr) {
   return out
 }
 
-// Bắt: <span style="...">…</span>, <i>/<em>, <b>/<strong>, <u>, <br>
+// 匹配 span、i、em、b、strong、u 和 br 标签。
 const INLINE_RE = /<(span)(\s[^>]*)?>([\s\S]*?)<\/span>|<(i|em|b|strong|u)>([\s\S]*?)<\/\4>|<br\s*\/?>/gi
 
-/**
- * Chuyển chuỗi có thẻ inline thành mảng React node an toàn.
- * Trả về mảng (dùng trực tiếp trong JSX).
- */
+/** 把含行内标签的字符串转换为安全的 React 节点数组，可直接用于 JSX。 */
 export function renderInlineFormatting(text) {
   if (!text || !/[<]/.test(text)) return text
   const nodes = []
@@ -51,7 +35,7 @@ export function renderInlineFormatting(text) {
     if (m[0].toLowerCase().startsWith('<br')) {
       nodes.push(<br key={`b${key++}`} />)
     } else if (m[1]) {
-      // <span style="...">
+      // 解析 span 标签中的样式。
       const styleMatch = /style\s*=\s*"([^"]*)"|style\s*=\s*'([^']*)'/i.exec(m[2] ?? '')
       const style = parseStyleAttr(styleMatch ? (styleMatch[1] ?? styleMatch[2]) : '')
       nodes.push(
@@ -77,7 +61,7 @@ export function renderInlineFormatting(text) {
   return nodes.length ? nodes : text
 }
 
-/** Gỡ thẻ inline khỏi chuỗi (dùng cho tóm tắt/ký ức — nơi cần text thuần). */
+/** 去除行内标签，供摘要和记忆等需要纯文本的功能使用。 */
 export function stripInlineTags(text) {
   if (!text) return text
   return text

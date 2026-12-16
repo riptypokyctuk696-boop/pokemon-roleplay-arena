@@ -1,7 +1,4 @@
-// ============ WORLDBOOK (World Info của SillyTavern) ============
-// Dot146: hỗ trợ NHIỀU worldbook độc lập cùng lúc. Mỗi book giữ nguyên entry
-// kiểu SillyTavern; toàn bộ book đang bật cùng tham gia quét keyword ở mỗi lượt.
-// Dữ liệu cũ {name, entries:[...]} được migrate mềm sang {books:[...]}.
+// 世界书（SillyTavern 世界信息，第 146 次更新）。支持同时使用多本独立世界书。保留原有条目格式，每回合扫描所有启用的世界书。旧版 {name, entries} 数据自动转换为 {books} 集合。
 
 function normalizeEntry(e, i) {
   return {
@@ -20,13 +17,13 @@ function normalizeEntry(e, i) {
   }
 }
 
-/** Chuẩn hoá 1 worldbook JSON (ST) → book app dùng. */
+/** 将单本世界书 JSON 转换为应用采用的格式。 */
 export function parseWorldbook(json) {
   const rawEntries = json?.entries
-  if (!rawEntries) return { name: json?.name ?? 'Worldbook', entries: [] }
+  if (!rawEntries) return { name: json?.name ?? '世界书', entries: [] }
   const list = Array.isArray(rawEntries) ? rawEntries : Object.values(rawEntries)
   const entries = list.map(normalizeEntry).filter((e) => String(e.content ?? '').trim())
-  return { name: json?.name ?? 'Worldbook', entries }
+  return { name: json?.name ?? '世界书', entries }
 }
 
 function fallbackBookId(book, index) {
@@ -34,11 +31,7 @@ function fallbackBookId(book, index) {
   return `wb-${index}-${name || 'worldbook'}`
 }
 
-/**
- * Chuẩn hoá state worldbook mới/cũ thành collection duy nhất.
- * - cũ: {name, entries}
- * - mới: {books:[{id,name,entries,disabled,sourceFileName}]}
- */
+/** 将新旧世界书状态统一为集合格式。旧版使用 {name, entries}，新版使用 {books:[{id,name,entries,disabled,sourceFileName}]}。 */
 export function normalizeWorldbookCollection(value) {
   let rawBooks = []
   if (Array.isArray(value)) rawBooks = value
@@ -49,7 +42,7 @@ export function normalizeWorldbookCollection(value) {
     const parsed = parseWorldbook(book)
     return {
       id: String(book?.id ?? fallbackBookId(book, index)),
-      name: parsed.name || `Worldbook ${index + 1}`,
+      name: parsed.name || `世界书 ${index + 1}`,
       sourceFileName: String(book?.sourceFileName ?? ''),
       disabled: Boolean(book?.disabled),
       entries: parsed.entries,
@@ -59,7 +52,7 @@ export function normalizeWorldbookCollection(value) {
   return { books }
 }
 
-/** Trả danh sách book đã normalize. */
+/** 返回规范化后的世界书列表。 */
 export function getWorldbookBooks(value) {
   return normalizeWorldbookCollection(value).books
 }
@@ -69,7 +62,7 @@ function keyHit(text, key, caseSensitive, wholeWord) {
   const needle = caseSensitive ? key : key.toLowerCase()
   if (!needle) return false
   if (wholeWord) {
-    // Khớp nguyên từ (biên là ký tự không phải chữ/số). An toàn Unicode.
+    // 按完整单词匹配，边界为非字母或数字字符，支持 Unicode。
     const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     try {
       return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}([^\\p{L}\\p{N}]|$)`, caseSensitive ? 'u' : 'iu').test(hay)
@@ -86,10 +79,10 @@ function secondaryOk(text, entry) {
   const anyHit = hits.some(Boolean)
   const allHit = hits.every(Boolean)
   switch (entry.selectiveLogic) {
-    case 1: return !allHit // NOT ALL
-    case 2: return !anyHit // NOT ANY
-    case 3: return allHit  // AND ALL
-    default: return anyHit // 0 = AND ANY
+    case 1: return !allHit // 至少一个未匹配（NOT ALL）
+    case 2: return !anyHit // 全部未匹配（NOT ANY）
+    case 3: return allHit  // 全部匹配（AND ALL）
+    default: return anyHit // 0 表示至少一个匹配（AND ANY）
   }
 }
 
@@ -103,9 +96,7 @@ function activeEntries(entries, scanText) {
   })
 }
 
-/**
- * API tương thích cũ: active content từ một mảng entry.
- */
+/** 兼容旧版接口，从条目数组返回已激活的内容。 */
 export function getActiveWorldbook(entries, scanText, budgetChars = 2000000) {
   if (!entries?.length) return []
   const active = activeEntries(entries, scanText)
@@ -121,11 +112,7 @@ export function getActiveWorldbook(entries, scanText, budgetChars = 2000000) {
   return out
 }
 
-/**
- * Dot146: quét TẤT CẢ worldbook đang bật. Constant của mọi book luôn vào;
- * keyword hit từ mọi book được gộp theo order. Prefix tên book giúp model biết
- * nguồn nào cung cấp canon nào, nhưng canonical content không bị sửa.
- */
+/** 第 146 次更新。扫描所有已启用的世界书。常驻条目始终保留，关键词命中的条目按 order 合并。前缀标明来源书名，设定正文保持原样。 */
 export function getActiveWorldbookCollection(value, scanText, budgetChars = 2000000) {
   const books = getWorldbookBooks(value).filter((book) => !book.disabled)
   if (!books.length) return []
@@ -134,7 +121,7 @@ export function getActiveWorldbookCollection(value, scanText, budgetChars = 2000
   const matched = []
   for (const book of books) {
     for (const entry of activeEntries(book.entries, scanText)) {
-      const record = { bookName: book.name || 'Worldbook', entry }
+      const record = { bookName: book.name || '世界书', entry }
       if (entry.constant) constants.push(record)
       else matched.push(record)
     }
@@ -142,7 +129,7 @@ export function getActiveWorldbookCollection(value, scanText, budgetChars = 2000
   constants.sort((a, b) => b.entry.order - a.entry.order)
   matched.sort((a, b) => b.entry.order - a.entry.order)
 
-  const format = ({ bookName, entry }) => `[WORLDBOOK: ${bookName}]\n${entry.content}`
+  const format = ({ bookName, entry }) => `[世界书：${bookName}]\n${entry.content}`
   const out = constants.map(format)
   let used = 0
   for (const record of matched) {

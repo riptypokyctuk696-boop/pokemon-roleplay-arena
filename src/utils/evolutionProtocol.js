@@ -1,8 +1,4 @@
-// ============ GIAO THỨC TIẾN HOÁ TRONG CHÍNH VĂN (đợt 76) ============
-// Tách logic thuần khỏi RoleplayChat để regression test trực tiếp. Model có
-// thể quên [[EVOLVE]] hoặc tiếp tục dùng nhầm [[POKEMON loài cấp 2]]; app chỉ
-// suy tiến hoá khi Pokédex xác nhận quan hệ trực tiếp và câu văn khẳng định
-// sự kiện đã xảy ra.
+// 正文进化协议（第 76 次更新）。从 RoleplayChat 抽出纯函数，便于回归测试。模型漏写 [[EVOLVE]] 或误用 [[POKEMON]] 时，须由图鉴确认直接进化关系且正文已明确发生进化，才允许推断。
 
 import { isSameMon, isDirectEvolution } from '../data/pokemonSpecies.js'
 import { normalizeMonTarget } from './ownedMonTarget.js'
@@ -18,7 +14,7 @@ function normalizeStoryPhrase(value) {
     .trim()
 }
 
-/** Chính văn có khẳng định sự kiện tiến hoá đã xảy ra, không chỉ nói khả năng. */
+/** 判断正文是否明确写出了已经发生的进化。 */
 export function storyClaimsEvolution(text, fromName, toName) {
   const hay = normalizeStoryPhrase(text)
   const from = normalizeStoryPhrase(fromName)
@@ -33,8 +29,7 @@ export function storyClaimsEvolution(text, fromName, toName) {
   let evoAt = -1
   for (const word of evoWords) evoAt = Math.max(evoAt, hay.lastIndexOf(word, targetAt))
   if (evoAt < 0 || targetAt - evoAt > 180) return false
-  // “có thể/sẽ/sắp tiến hoá thành” chỉ là khả năng tương lai, chưa được phép
-  // đổi biến. Chỉ chấp nhận câu khẳng định sự kiện đã/đang xảy ra.
+  // “可能、将要、即将进化”都只是未来的可能性。只接受已发生或正在发生的肯定表述。
   const beforeEvolution = hay.slice(Math.max(0, evoAt - 55), evoAt)
   if (/(?:co the|co kha nang|se|sap|chua|du kien|mong muon)\s*$/.test(beforeEvolution)) return false
   if (!from) return true
@@ -42,7 +37,7 @@ export function storyClaimsEvolution(text, fromName, toName) {
   return fromAt >= 0 && evoAt - fromAt <= 260
 }
 
-/** Tìm entry Pokédex bằng tên hiển thị hoặc species slug. */
+/** 按显示名称或物种标识符查询图鉴。 */
 export function findEvolutionSpeciesEntry(pokedexSpecies, value) {
   const wanted = normalizeMonTarget(value)
   return (pokedexSpecies ?? []).find((entry) =>
@@ -50,10 +45,7 @@ export function findEvolutionSpeciesEntry(pokedexSpecies, value) {
   ) ?? null
 }
 
-/**
- * Chốt app-side khi model quên tag EVOLVE nhưng văn bản nói rõ A tiến hoá
- * thành B. Chỉ suy khi B là tiến hoá trực tiếp của cá thể đang sở hữu.
- */
+/** 模型漏写 EVOLVE 时，若正文明确写出 A 进化为 B 且 B 是所持个体的直接进化形态，则由应用补全进化。 */
 export function inferEvolutionDirectives(parsed, storyText, pokedexSpecies, activeMon, party) {
   if (!storyText || (parsed?.evolutions ?? []).length > 0) return parsed
   const owned = []

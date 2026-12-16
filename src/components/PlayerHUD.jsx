@@ -1,3 +1,4 @@
+import { localizeShopItem } from '../i18n/shopLocalization.js'
 import React, { useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useGame } from '../context/GameContext.jsx'
@@ -13,12 +14,8 @@ import { pokemonDisplayName, levelUpMon, isSameMon } from '../data/pokemonSpecie
 import { heldItemDescription, heldItemLabel, isHoldableItem, isTrainerGear, normalizeHeldItem, resolveHeldItemByName } from '../data/pokemonHeldItems.js'
 import { translateUiText } from '../i18n/uiLanguage.js'
 
-// ============ HUD DỌC BÊN TRÁI (chỉ hiện khi đang chơi game) ============
-// Bố cục dọc lấy cảm hứng từ giao diện game text Phàm Nhân Tu Tiên: cột
-// trạng thái cố định bên trái, trên xuống dưới: avatar → tên/tuổi/tiền →
-// sinh lực theo bộ phận cơ thể (chế độ chân thực) → đội hình 6 ô (bấm để
-// xem chi tiết) → quan hệ NPC (điểm hảo cảm) → khu vực hiện tại → 2 nút
-// Cài đặt / Màn hình chính.
+// 游戏中的左侧状态栏
+// 参考文字游戏《凡人修仙》的纵向布局，展示头像、基本信息、各部位生命状态、六格队伍及 NPC 关系等。
 
 function SectionTitle({ children }) {
   return (
@@ -39,9 +36,8 @@ function SectionTitle({ children }) {
 }
 
 function AffinityBar({ value }) {
-  // Hảo cảm -100..100: vạch giữa là 0, kéo sang phải (xanh) khi quý mến,
-  // sang trái (đỏ) khi thù ghét.
-  const pct = Math.min(100, Math.abs(value)) / 2 // nửa thanh mỗi chiều
+  // 好感度范围为 -100 至 100。中点为 0，向右绿色表示好感，向左红色表示敌意。
+  const pct = Math.min(100, Math.abs(value)) / 2 // 每个方向各占一半。
   const positive = value >= 0
   return (
     <div style={{ position: 'relative', height: 6, background: 'var(--bg-deep)', borderRadius: 3, border: '1px solid var(--line)' }}>
@@ -68,7 +64,7 @@ export default function PlayerHUD({ mobile = false }) {
     relationships, inventory, setInventory, movesDb, uiLanguage,
   } = useGame()
   const [infoMon, setInfoMon] = useState(null)
-  // Đợt 54: bấm khung avatar để đổi ảnh ngay giữa truyện.
+  // 第 54 版，游玩时点击头像即可替换。
   const [avatarOpen, setAvatarOpen] = useState(false)
   const customMechanics = describeCustomMechanicEffects(playerTraits)
 
@@ -76,8 +72,7 @@ export default function PlayerHUD({ mobile = false }) {
     <>
     <aside className="tv-rail tv-left"
       style={{
-        // Đợt 53: mobile → panel tràn ngang, cao tự nhiên, KHÔNG sticky/100vh
-        // (điện thoại không đủ chỗ cho 2 cột dọc hai bên).
+        // 第 53 版，移动端横向铺满并采用自然高度，避免两侧固定栏占用过多空间。
         width: mobile ? '100%' : 232,
         flexShrink: 0,
         borderRight: mobile ? 'none' : '1px solid var(--line)',
@@ -92,20 +87,20 @@ export default function PlayerHUD({ mobile = false }) {
       }}
     >
       <section className="tv-id">
-        <SectionTitle>Thông tin cá nhân</SectionTitle>
+        <SectionTitle>个人信息</SectionTitle>
         <div className="tv-profile">
-          <button type="button" className="tv-avatar" onClick={() => setAvatarOpen(true)} title="Bấm để đổi ảnh đại diện">
+          <button type="button" className="tv-avatar" onClick={() => setAvatarOpen(true)} title="点击更换头像">
             <span>{(playerName || '?')[0]?.toUpperCase()}</span>
-            {playerProfile.avatarUrl && <img key={playerProfile.avatarUrl} src={playerProfile.avatarUrl} alt="avatar" onError={e => { e.currentTarget.hidden = true }} />}
+            {playerProfile.avatarUrl && <img key={playerProfile.avatarUrl} src={playerProfile.avatarUrl} alt="头像" onError={e => { e.currentTarget.hidden = true }} />}
           </button>
           <div><strong>{playerName || '—'}</strong>
-            <div>Tuổi · {playerProfile.age}</div>
-            <b>₽{Number(playerProfile.money).toLocaleString('vi-VN')}</b>
+            <div>年龄 · {playerProfile.age}</div>
+            <b>₽{Number(playerProfile.money).toLocaleString('zh-CN')}</b>
           </div>
         </div>
       </section>
-      {/* Đội hình 6 ô */}
-      <SectionTitle>Đội hình</SectionTitle>
+      {/* 六格队伍 */}
+      <SectionTitle>队伍</SectionTitle>
       <div className="tv-squad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
         {Array.from({ length: 6 }).map((_, i) => {
           const mon = party[i]
@@ -113,7 +108,7 @@ export default function PlayerHUD({ mobile = false }) {
             <button disabled={!mon}
               key={i}
               onClick={() => mon && setInfoMon(mon)}
-              title={mon ? `${pokemonDisplayName(mon)} ${genderSymbol(mon.gender)} ${genderLabel(mon.gender)} · Lv${mon.level} — ${mon.hp}/${mon.maxHp} HP${(mon.hp ?? 0) <= 0 ? ' (đã gục — cần Trung tâm Pokémon)' : ''}${mon.status ? ` [${mon.status}]` : ''} — bấm xem chi tiết` : 'Ô trống'}
+              title={mon ? `${pokemonDisplayName(mon)} ${genderSymbol(mon.gender)} ${genderLabel(mon.gender)} · Lv${mon.level} — ${mon.hp}/${mon.maxHp} HP${(mon.hp ?? 0) <= 0 ? ' （已倒下——需要宝可梦中心）' : ''}${mon.status ? ` [${mon.status}]` : ''} — 点击查看详情` : '空槽位'}
               style={{
                 aspectRatio: '1',
                 border: mon ? '1px solid var(--line)' : '1px dashed var(--line)',
@@ -137,9 +132,7 @@ export default function PlayerHUD({ mobile = false }) {
                   <span style={{ fontSize: 8, fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
                     {mon.shiny ? '✨ · ' : ''}{genderSymbol(mon.gender)} · Lv{mon.level}
                   </span>
-                  {/* Đợt 71: máu KHÔNG còn tự hồi sau trận nữa, nên đội hình
-                      phải nhìn thấy được con nào đang thương tích — không thì
-                      người chơi chẳng biết khi nào cần vào Trung tâm. */}
+                  {/* 第 71 版起，战后不再自动恢复 HP，队伍中需显示伤势，方便玩家判断何时前往宝可梦中心。 */}
                   {(() => {
                     const r = Math.max(0, Math.min(1, (mon.hp ?? 0) / Math.max(1, mon.maxHp ?? 1)))
                     return (
@@ -157,26 +150,25 @@ export default function PlayerHUD({ mobile = false }) {
         })}
       </div>
 
-      {/* Sinh lực theo bộ phận */}
-      <SectionTitle>Sinh lực</SectionTitle>
+      {/* 各部位生命状态 */}
+      <SectionTitle>生命状态</SectionTitle>
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <BodyFigure bodyStatus={bodyStatus} size={92} />
       </div>
       <div style={{ fontSize: 9.5, color: 'var(--text-dim)', textAlign: 'center', marginTop: 2 }}>
-        xám lành lặn · vàng nhẹ · cam vừa · đỏ nặng · đen mất
+        灰色健康 · 黄色轻伤 · 橙色中伤 · 红色重伤 · 黑色缺失
       </div>
 
-      {/* Độ no (đợt 36): tự trừ theo ngày trôi + AI tag khi ăn uống */}
-      {/* Tính cách + Thiên phú (đợt 69) — người chơi báo "thiên phú không
-          áp vào biến"; giờ hiện thẳng trên HUD như một chỉ số nhân vật. */}
+      {/* 第 36 版，饱食度随日期递减，进食时结合 AI 标签更新。 */}
+      {/* 第 69 版，在状态栏中直接显示性格和天赋，便于了解当前设定。 */}
       <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <SectionTitle>Tính cách &amp; Thiên phú</SectionTitle>
+            <SectionTitle>性格与天赋</SectionTitle>
             <span
-              title="Tính cách và thiên phú đã được chốt khi bắt đầu hành trình"
+              title="性格与天赋已在旅程开始时锁定"
               style={{ border: '1px solid var(--line)', borderRadius: 6, color: 'var(--text-dim)', fontSize: 9.5, padding: '1px 7px', marginTop: 12, whiteSpace: 'nowrap' }}
             >
-              🔒 Đã khóa
+              🔒 已锁定
             </span>
           </div>
           <div style={{ fontSize: 11, lineHeight: 1.7, marginBottom: 10 }}>
@@ -191,32 +183,31 @@ export default function PlayerHUD({ mobile = false }) {
             {playerTraits?.superpower && playerTraits.superpower !== 'none' && (
               <div style={{ color: 'var(--amber)', marginTop: 3 }}>
                 ✦ {playerTraits.superpower === 'custom'
-                  ? (playerTraits.customPower || translateUiText('Năng lực riêng', uiLanguage))
+                  ? (playerTraits.customPower || translateUiText('自定义能力', uiLanguage))
                   : translateUiText(SUPERPOWERS.find((sp) => sp.key === playerTraits.superpower)?.label ?? playerTraits.superpower, uiLanguage)}
               </div>
             )}
-            {/* Đợt 74: chỉ cơ chế đọc từ ô Tự mô tả mới hiện ở đây. */}
+            {/* 第 74 版，此处只显示从自定义描述中提取的规则。 */}
             {customMechanics.map((label) => (
               <div key={`custom-${label}`} style={{ color: 'var(--mint)', marginTop: 3 }}>
-                ⚙ Tùy chỉnh — {label}
+                ⚙ 自定义 — {label}
               </div>
             ))}
             {!(playerTraits?.personality?.length > 0)
               && (!playerTraits?.superpower || playerTraits.superpower === 'none')
               && customMechanics.length === 0 && (
-              <div style={{ color: 'var(--text-dim)' }}>Không chọn trong hồ sơ khởi đầu.</div>
+              <div style={{ color: 'var(--text-dim)' }}>初始档案中未选择。</div>
             )}
           </div>
         </>
 
-      <SectionTitle>Độ no</SectionTitle>
-      {/* Đợt 48 (yêu cầu beta): thanh Pokémon chuyển vào modal chi tiết —
-          bấm ô đội hình của con đang ra trận mới thấy, HUD gọn lại. */}
-      {[['Người', hunger.player]].map(([label, val]) => (
+      <SectionTitle>饱食度</SectionTitle>
+      {/* 第 48 版，点击队伍中的出战宝可梦，在详情窗口查看其饱食度，保持状态栏紧凑。 */}
+      {[['玩家', hunger.player]].map(([label, val]) => (
         <div key={label} style={{ marginBottom: 6 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-mid)' }}>
             <span>{label}</span>
-            <span style={{ color: val < 30 ? '#d94f4f' : 'var(--text-dim)' }}>{val}/100{val < 30 ? ' — đói!' : ''}</span>
+            <span style={{ color: val < 30 ? '#d94f4f' : 'var(--text-dim)' }}>{val}/100{val < 30 ? ' — 饥饿！' : ''}</span>
           </div>
           <div style={{ height: 6, borderRadius: 999, background: 'var(--bg-deep)', border: '1px solid var(--line)', overflow: 'hidden' }}>
             <div
@@ -230,8 +221,8 @@ export default function PlayerHUD({ mobile = false }) {
       ))}
 
 
-      {/* Túi đồ TƯƠNG TÁC (đợt 26): phân mục đầy đủ, bấm item để dùng */}
-      <SectionTitle>Túi đồ</SectionTitle>
+      {/* 第 26 版，分类背包，点击道具即可使用。 */}
+      <SectionTitle>背包</SectionTitle>
       <InventoryPanel
         inventory={inventory}
         setInventory={setInventory}
@@ -246,10 +237,10 @@ export default function PlayerHUD({ mobile = false }) {
         movesDb={movesDb}
       />
 
-      {/* Quan hệ NPC */}
-      <SectionTitle>Quan hệ</SectionTitle>
+      {/* NPC 关系 */}
+      <SectionTitle>关系</SectionTitle>
       {relationships.length === 0 ? (
-        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Chưa gặp NPC nào.</div>
+        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>尚未遇到任何 NPC。</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {relationships.map((r) => (
@@ -270,9 +261,7 @@ export default function PlayerHUD({ mobile = false }) {
 
     </aside>
 
-    {/* Modal phải thoát khỏi stacking context của sidebar sticky. Nếu để bên
-        trong <aside>, nội dung cột truyện (đặc biệt lựa chọn hành động) có thể
-        được trình duyệt vẽ đè lên cửa sổ Pokémon dù modal có z-index cao. */}
+    {/* 弹窗必须脱离固定侧栏的层叠上下文，否则正文和行动选项可能遮挡高层级的宝可梦窗口。 */}
     {typeof document !== 'undefined' && createPortal(<>
       {avatarOpen && (
         <div
@@ -281,8 +270,8 @@ export default function PlayerHUD({ mobile = false }) {
         >
           <div onClick={(e) => e.stopPropagation()} className="panel" style={{ width: 'min(460px, 96vw)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <span className="page-title" style={{ margin: 0 }}>Ảnh đại diện</span>
-              <button className="btn" style={{ padding: '4px 10px' }} onClick={() => setAvatarOpen(false)}>Đóng</button>
+              <span className="page-title" style={{ margin: 0 }}>头像</span>
+              <button className="btn" style={{ padding: '4px 10px' }} onClick={() => setAvatarOpen(false)}>关闭</button>
             </div>
             <AvatarPicker
               value={playerProfile.avatarUrl}
@@ -300,15 +289,11 @@ export default function PlayerHUD({ mobile = false }) {
   )
 }
 
-// ============ TÚI ĐỒ TƯƠNG TÁC ============
-// Phân mục đầy đủ theo danh mục shop (bóng / hồi phục Pokémon / chữa trạng
-// thái / đồ cho người / tiện ích). Bấm item mở chi tiết + nút DÙNG:
-// - Đồ hồi phục Pokémon: chọn 1 con trong đội để hồi HP (Full Restore chữa
-//   cả trạng thái, Revive chỉ dùng cho con đã gục).
-// - Đồ cho người: chọn bộ phận cơ thể để giảm thương tích (băng gạc -10,
-//   túi cứu thương -30).
-// - Thuốc chữa trạng thái dùng được cả ngoài trận; bóng và tiện ích theo ngữ
-//   cảnh trận đấu/chính văn tương ứng.
+// 交互式背包
+// 按商店分类整理道具，点击后查看详情和使用选项。
+// 选择一只队员恢复 HP。全复药还能解除异常状态，活力碎片只能用于倒下的宝可梦。
+// 人用药品按部位减轻伤势，绷带减 10，急救包减 30。
+// 异常状态药品可在对战外使用，精灵球等道具则根据对战或剧情情境使用。
 const HEAL_AMOUNTS = { potion: 20, superpotion: 60, hyperpotion: 120, freshwater: 30 }
 const STATUS_CURES = {
   antidote: ['psn', 'tox'], paralyzeheal: ['par'], awakening: ['slp'], burnheal: ['brn'],
@@ -318,14 +303,14 @@ const HUMAN_HEAL = { bandage: 10, firstaidkit: 18, medkit: 30 }
 
 function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, setPlayerMon, bodyStatus, setBodyStatus, hunger, setHunger, movesDb }) {
   const [openCat, setOpenCat] = useState('heal')
-  const [openItem, setOpenItem] = useState(null) // item id đang mở chi tiết
+  const [openItem, setOpenItem] = useState(null) // 正在查看详情的道具 ID。
   const [feedback, setFeedback] = useState(null)
 
   const catalog = useMemo(() => Object.fromEntries(SHOP_ITEMS.map((it) => [it.id, it])), [])
   const grouped = useMemo(() => {
     const g = {}
     for (const it of (inventory ?? [])) {
-      // Open-world item không được phép biến mất khỏi UI chỉ vì category lạ.
+      // 未知分类的开放世界道具也必须显示。
       const cat = displayInventoryCategory(it)
       ;(g[cat] ??= []).push(it)
     }
@@ -358,15 +343,15 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     const isRevive = item.id === 'revive'
     const isFull = item.id === 'fullrestore'
     if (isRevive && mon.hp > 0) {
-      setFeedback(`${mon.name} chưa gục — Revive chỉ dùng cho Pokémon đã gục ngã.`)
+      setFeedback(`${mon.name} 尚未倒下。活力碎片只能用于已倒下的宝可梦。`)
       return
     }
     if (!isRevive && mon.hp <= 0) {
-      setFeedback(`${mon.name} đã gục — cần Revive trước.`)
+      setFeedback(`${mon.name} 已倒下，请先使用活力碎片。`)
       return
     }
     if (!isRevive && mon.hp >= mon.maxHp && (!isFull || !mon.status)) {
-      setFeedback(`${mon.name} không cần dùng ${item.name} lúc này.`)
+      setFeedback(`${mon.name} 暂时不需要使用 ${localizeShopItem(item, 'zh').name} 。`)
       return
     }
     let newHp
@@ -375,44 +360,42 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     else newHp = Math.min(mon.maxHp, mon.hp + (HEAL_AMOUNTS[item.id] ?? 20))
     const updated = { ...mon, hp: newHp, ...(isFull ? { status: null, sleepTurns: undefined, toxicCounter: undefined } : {}) }
     setParty(party.map((m, i) => (i === monIndex ? updated : m)))
-    // Đồng bộ đúng CÁ THỂ đang ra trận (ưu tiên uid, save cũ mới lùi về tên).
+    // 优先按 uid 同步出战个体，只有旧存档才按名称匹配。
     if (playerMon && isSameMon(playerMon, mon)) {
       setPlayerMon({ ...playerMon, hp: newHp, ...(isFull ? { status: null, sleepTurns: undefined, toxicCounter: undefined } : {}) })
     }
     consume(item.id)
-    setFeedback(`Đã dùng ${item.name} cho ${mon.name} → HP ${newHp}/${mon.maxHp}.`)
+    setFeedback(`已使用 ${localizeShopItem(item, 'zh').name} ，对象为 ${mon.name} → HP ${newHp}/${mon.maxHp}.`)
   }
 
   function curePartyMon(item, monIndex) {
     const mon = party[monIndex]
     const cures = STATUS_CURES[item.id] ?? []
     if (!mon || mon.hp <= 0 || !mon.status || !cures.includes(mon.status)) {
-      setFeedback(`${item.name} không chữa được trạng thái hiện tại của ${mon?.name ?? 'Pokémon này'}.`)
+      setFeedback(`${localizeShopItem(item, 'zh').name} 无法解除以下宝可梦当前的异常状态： ${mon?.name ?? '这只宝可梦'}.`)
       return
     }
     const updated = { ...mon, status: null, sleepTurns: undefined, toxicCounter: undefined }
     setParty(party.map((entry, index) => index === monIndex ? updated : entry))
     if (playerMon && isSameMon(playerMon, mon)) setPlayerMon({ ...playerMon, status: null, sleepTurns: undefined, toxicCounter: undefined })
     consume(item.id)
-    setFeedback(`Đã dùng ${item.name}; ${mon.name} khỏi trạng thái xấu.`)
+    setFeedback(`已使用 ${localizeShopItem(item, 'zh').name}; ${mon.name} 已恢复正常状态。`)
   }
 
-  // ===== KẸO HIẾM (đợt 72) =====
-  // Tester báo: cho ăn Rare Candy trong lời kể thì AI mô tả "lên Lv11" nhưng
-  // BIẾN KHÔNG ĐỔI — vì trước đợt này Kẹo Hiếm không hề tồn tại như một vật
-  // phẩm, chỉ là chữ trong truyện. Nay nó là món thật, bấm là level đổi thật.
+  // 第 72 版，神奇糖果
+  // 将剧情中提及的神奇糖果实现为真实道具，使用时同步提升等级。
   function feedRareCandy(item, monIndex) {
     const mon = party[monIndex]
     if (!mon) return
     if ((mon.level ?? 1) >= 100) {
-      setFeedback(`${mon.name} đã đạt cấp tối đa (Lv.100).`)
+      setFeedback(`${mon.name} 已达到等级上限（Lv.100）。`)
       return
     }
     const leveled = levelUpMon(mon, movesDb)
     setParty(party.map((m, i) => (i === monIndex ? leveled : m)))
     if (playerMon && isSameMon(playerMon, mon)) setPlayerMon(leveled)
     consume(item.id)
-    setFeedback(`${mon.name} ăn ${item.name} → Lv.${mon.level} ⭢ Lv.${leveled.level}! (HP ${leveled.hp}/${leveled.maxHp})`)
+    setFeedback(`${mon.name} 吃下了 ${localizeShopItem(item, 'zh').name} → Lv.${mon.level} ⭢ Lv.${leveled.level}! (HP ${leveled.hp}/${leveled.maxHp})`)
   }
 
 
@@ -421,17 +404,16 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     const equipment = resolveHeldItemByName(item)
     if (!mon || !equipment) return
     if (!equipment.holdable) {
-      setFeedback(`${equipment.name} là thiết bị của huấn luyện viên, không thể cho Pokémon cầm.`)
+      setFeedback(`${equipment.name} 是训练家设备，不能让宝可梦携带。`)
       return
     }
     if (!item.infinite && (item.qty ?? 1) <= 0) return
     const oldItem = mon.heldItem ? resolveHeldItemByName(mon.heldItem) : null
     if (oldItem?.id === equipment.id) {
-      setFeedback(`${mon.name} đang cầm ${equipment.name}.`)
+      setFeedback(`${mon.name} 正在携带 ${equipment.name}.`)
       return
     }
-    // Tính toàn bộ kết quả trước rồi mới setState: tránh lỗi React updater
-    // ghi đè túi/đội hình khi vừa tháo món cũ vừa đeo món mới.
+    // 先计算完整结果，再调用 setState，避免同时卸下和装备道具时覆盖背包或队伍的数据。
     const updated = { ...mon, heldItem: normalizeHeldItem({ ...equipment, fromInfinite: Boolean(item.infinite) }) }
     const nextParty = party.map((m, i) => (i === monIndex ? updated : m))
     setParty(nextParty)
@@ -447,7 +429,7 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
       }
       return next
     })
-    setFeedback(`${mon.name} đã cầm ${equipment.name}.${oldItem && !mon.heldItem?.fromInfinite ? ` ${oldItem.name} được cất lại vào túi.` : ''}`)
+    setFeedback(`${mon.name} 已携带 ${equipment.name}.${oldItem && !mon.heldItem?.fromInfinite ? ` ${oldItem.name} 已放回背包。` : ''}`)
   }
 
   function unequipHeldItem(monIndex) {
@@ -459,20 +441,20 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     if (playerMon && isSameMon(playerMon, mon)) setPlayerMon({ ...playerMon, heldItem: null })
     if (!mon.heldItem?.fromInfinite) addInventoryItem(oldItem)
     setFeedback(mon.heldItem?.fromInfinite
-      ? `Đã tháo ${oldItem.name} khỏi ${mon.name}; bản vô hạn vẫn nằm sẵn trong túi.`
-      : `Đã tháo ${oldItem.name} khỏi ${mon.name} và cất lại vào túi.`)
+      ? `已卸下 ${oldItem.name} ，原携带者为 ${mon.name}。无限道具仍在背包中。`
+      : `已卸下 ${oldItem.name} ，原携带者为 ${mon.name} 。道具已放回背包。`)
   }
 
 
-  // ===== TRANG SỨC / PHỤ KIỆN POKÉMON (đợt 116) =====
-  // Phụ kiện là slot RP/cosmetic riêng, KHÔNG chiếm heldItem chiến đấu.
+  // 第 116 版，宝可梦饰品和配件
+  // 外观和角色扮演饰品使用独立槽位，不占用对战携带道具槽。
   function equipPokemonAccessory(item, monIndex) {
     const mon = party[monIndex]
     if (!mon || !isPokemonAccessoryItem(item)) return
     if (!item.infinite && (item.qty ?? 1) <= 0) return
     const accessories = Array.isArray(mon.accessories) ? mon.accessories : []
     if (accessories.some((entry) => entry?.id === item.id)) {
-      setFeedback(`${pokemonDisplayName(mon)} đã đeo ${item.name}.`)
+      setFeedback(`${pokemonDisplayName(mon)} 已佩戴 ${localizeShopItem(item, 'zh').name}.`)
       return
     }
     const accessory = {
@@ -486,7 +468,7 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     setParty(party.map((entry, index) => index === monIndex ? updated : entry))
     if (playerMon && isSameMon(playerMon, mon)) setPlayerMon({ ...playerMon, accessories: updated.accessories })
     if (!item.infinite) consume(item.id)
-    setFeedback(`${pokemonDisplayName(mon)} đã đeo ${item.name}. Phụ kiện không chiếm ô trang bị chiến đấu.`)
+    setFeedback(`${pokemonDisplayName(mon)} 已佩戴 ${localizeShopItem(item, 'zh').name}。饰品不占对战携带道具槽。`)
   }
 
   function unequipPokemonAccessory(monIndex, accessoryIndex) {
@@ -500,34 +482,34 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     if (playerMon && isSameMon(playerMon, mon)) setPlayerMon({ ...playerMon, accessories: nextAccessories })
     if (!accessory.fromInfinite) addInventoryItem({ ...accessory, fromInfinite: undefined, qty: 1 })
     setFeedback(accessory.fromInfinite
-      ? `Đã tháo ${accessory.name} khỏi ${pokemonDisplayName(mon)}; bản vô hạn vẫn ở trong túi.`
-      : `Đã tháo ${accessory.name} khỏi ${pokemonDisplayName(mon)} và cất lại vào túi.`)
+      ? `已卸下 ${accessory.name} ，原携带者为 ${pokemonDisplayName(mon)}。无限道具仍在背包中。`
+      : `已卸下 ${accessory.name} ，原携带者为 ${pokemonDisplayName(mon)} 。道具已放回背包。`)
   }
 
   function healBodyPart(item, partKey) {
     const amount = Number(item.humanHeal) || HUMAN_HEAL[item.id] || 10
     if ((bodyStatus[partKey] ?? 0) <= 0) {
-      setFeedback(`${BODY_PARTS.find((b) => b.key === partKey)?.label} không bị thương; không cần dùng ${item.name}.`)
+      setFeedback(`${BODY_PARTS.find((b) => b.key === partKey)?.label} 没有受伤，无需使用 ${localizeShopItem(item, 'zh').name}.`)
       return
     }
     const next = { ...bodyStatus, [partKey]: Math.max(0, (bodyStatus[partKey] ?? 0) - amount) }
     setBodyStatus(next)
     consume(item.id)
     const label = BODY_PARTS.find((b) => b.key === partKey)?.label
-    setFeedback(`Đã dùng ${item.name} cho ${label} → thương tích còn ${next[partKey]}/100.`)
+    setFeedback(`已使用 ${localizeShopItem(item, 'zh').name} ，对象为 ${label} → 剩余伤势 ${next[partKey]}/100.`)
   }
 
   function feedPlayer(item) {
     const gain = Math.max(0, Number(item.hungerPlayer) || 0)
     if (!gain) return
     if ((hunger?.player ?? 100) >= 100) {
-      setFeedback('Nhân vật đang no; chưa cần dùng món này.')
+      setFeedback('角色目前很饱，无需使用该物品。')
       return
     }
     const nextValue = Math.min(100, (hunger?.player ?? 0) + gain)
     setHunger((cur) => ({ ...cur, player: nextValue }))
     consume(item.id)
-    setFeedback(`Đã dùng ${item.name}: độ no người ${hunger?.player ?? 0} → ${nextValue}.`)
+    setFeedback(`已使用 ${localizeShopItem(item, 'zh').name}，玩家饱食度 ${hunger?.player ?? 0} → ${nextValue}.`)
   }
 
   function feedPokemon(item, monIndex) {
@@ -535,7 +517,7 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     const gain = Math.max(0, Number(item.hungerMon) || 0)
     if (!mon || !gain) return
     if ((hunger?.mon ?? 100) >= 100 && !(Number(item.friendship) > 0)) {
-      setFeedback('Pokémon đang no; chưa cần dùng món này.')
+      setFeedback('宝可梦目前很饱，无需使用该物品。')
       return
     }
     const friendshipGain = Math.max(0, Number(item.friendship) || 0)
@@ -547,23 +529,23 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
     const nextValue = Math.min(100, (hunger?.mon ?? 0) + gain)
     setHunger((cur) => ({ ...cur, mon: nextValue }))
     consume(item.id)
-    setFeedback(`Đã cho ${mon.name} dùng ${item.name}: độ no Pokémon ${hunger?.mon ?? 0} → ${nextValue}${friendshipGain ? `, thân mật +${friendshipGain}` : ''}.`)
+    setFeedback(`已让 ${mon.name} 使用 ${localizeShopItem(item, 'zh').name}，宝可梦饱食度 ${hunger?.mon ?? 0} → ${nextValue}${friendshipGain ? `，亲密度 +${friendshipGain}` : ''}.`)
   }
 
   if ((inventory ?? []).length === 0 && !party.some((mon) => mon?.heldItem || (mon?.accessories?.length ?? 0) > 0)) {
-    return <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Trống — mua hoặc nhận đồ trong truyện.</div>
+    return <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>空——可在故事中购买或获得物品。</div>
   }
 
   return (
     <div>
       {party.some((mon) => mon.heldItem) && (
         <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 7, marginBottom: 8 }}>
-          <div style={{ fontSize: 10.5, color: 'var(--amber)', marginBottom: 5 }}>TRANG BỊ ĐANG MANG</div>
+          <div style={{ fontSize: 10.5, color: 'var(--amber)', marginBottom: 5 }}>当前携带装备</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {party.map((mon, i) => mon.heldItem && (
               <div key={mon.uid ?? i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 10.5 }}>
                 <span title={heldItemDescription(mon.heldItem)}>{pokemonDisplayName(mon)} — {heldItemLabel(mon)}</span>
-                <button className="btn" style={{ fontSize: 9.5, padding: '2px 7px' }} onClick={() => unequipHeldItem(i)}>Tháo</button>
+                <button className="btn" style={{ fontSize: 9.5, padding: '2px 7px' }} onClick={() => unequipHeldItem(i)}>卸下</button>
               </div>
             ))}
           </div>
@@ -571,18 +553,18 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
       )}
       {party.some((mon) => (mon?.accessories?.length ?? 0) > 0) && (
         <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 7, marginBottom: 8 }}>
-          <div style={{ fontSize: 10.5, color: 'var(--mint)', marginBottom: 5 }}>✧ PHỤ KIỆN ĐANG ĐEO</div>
+          <div style={{ fontSize: 10.5, color: 'var(--mint)', marginBottom: 5 }}>✧ 当前饰品</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             {party.flatMap((mon, monIndex) => (mon.accessories ?? []).map((accessory, accessoryIndex) => (
               <div key={`${mon.uid ?? monIndex}-acc-${accessory.id ?? accessoryIndex}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 10.5 }}>
                 <span>{pokemonDisplayName(mon)} — {accessory.name}</span>
-                <button className="btn" style={{ fontSize: 9.5, padding: '2px 7px' }} onClick={() => unequipPokemonAccessory(monIndex, accessoryIndex)}>Tháo</button>
+                <button className="btn" style={{ fontSize: 9.5, padding: '2px 7px' }} onClick={() => unequipPokemonAccessory(monIndex, accessoryIndex)}>卸下</button>
               </div>
             )))}
           </div>
         </div>
       )}
-      {/* Tabs phân mục — hiện đủ mọi mục, mục trống mờ đi */}
+      {/* 显示全部分类，空分类置灰。 */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
         {Object.entries(SHOP_CATEGORY_LABELS).map(([cat, label]) => {
           const hasInfinite = grouped[cat]?.some((it) => it.infinite) ?? false
@@ -608,7 +590,7 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
       </div>
 
       {(grouped[openCat] ?? []).length === 0 ? (
-        <div style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>Mục này trống.</div>
+        <div style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>此处为空。</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {grouped[openCat].map((it) => {
@@ -632,45 +614,45 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
                     padding: '5px 8px', fontSize: 11.5, cursor: 'pointer',
                   }}
                 >
-                  <span>{it.name}</span>
+                  <span data-ui-no-translate="true">{localizeShopItem(it, 'zh').name}</span>
                   <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>{it.infinite ? 'x∞' : `x${it.qty}`}</span>
                 </button>
                 {isOpen && (
                   <div style={{ padding: '0 8px 8px', fontSize: 10.5 }}>
-                    <div style={{ color: 'var(--text-dim)', marginBottom: 6 }}>{info?.desc}</div>
+                    <div style={{ color: 'var(--text-dim)', marginBottom: 6 }} data-ui-no-translate="true">{localizeShopItem(it, 'zh').desc || info?.desc}</div>
                     {it.id === 'rarecandy' && (
                       <div>
-                        <div style={{ marginBottom: 4 }}>Cho Pokémon ăn (+1 cấp):</div>
+                        <div style={{ marginBottom: 4 }}>给宝可梦食用（+1 级）：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, i) => (
                             <button key={i} className="btn" style={{ fontSize: 10, padding: '2px 8px', borderColor: 'var(--amber)', color: 'var(--amber)' }} onClick={() => feedRareCandy(info, i)}>
                               {pokemonDisplayName(mon)} (Lv.{mon.level})
                             </button>
                           ))}
-                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>Đội hình trống.</span>}
+                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>队伍为空。</span>}
                         </div>
                       </div>
                     )}
                     {canHealMon && (
                       <div>
-                        <div style={{ marginBottom: 4 }}>Dùng cho:</div>
+                        <div style={{ marginBottom: 4 }}>使用对象：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, i) => (
                             <button key={i} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => healPartyMon(info, i)}>
                               {pokemonDisplayName(mon)} ({mon.hp}/{mon.maxHp})
                             </button>
                           ))}
-                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>Đội hình trống.</span>}
+                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>队伍为空。</span>}
                         </div>
                       </div>
                     )}
                     {canCureMon && (
                       <div>
-                        <div style={{ marginBottom: 4 }}>Chữa trạng thái cho:</div>
+                        <div style={{ marginBottom: 4 }}>治疗异常状态：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, i) => (
                             <button key={mon.uid ?? i} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => curePartyMon(info, i)}>
-                              {pokemonDisplayName(mon)} {mon.status ? `[${mon.status.toUpperCase()}]` : '· bình thường'}
+                              {pokemonDisplayName(mon)} {mon.status ? `[${mon.status.toUpperCase()}]` : '· 正常'}
                             </button>
                           ))}
                         </div>
@@ -678,7 +660,7 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
                     )}
                     {canHealHuman && (
                       <div>
-                        <div style={{ marginBottom: 4 }}>Sơ cứu bộ phận:</div>
+                        <div style={{ marginBottom: 4 }}>急救部位：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {BODY_PARTS.map((b) => (
                             <button key={b.key} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => healBodyPart(info, b.key)}>
@@ -690,12 +672,12 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
                     )}
                     {canFeedPlayer && (
                       <button className="btn" style={{ fontSize: 10, padding: '3px 9px' }} onClick={() => feedPlayer(info)}>
-                        Ăn / uống · độ no người {hunger?.player ?? 0}/100
+                        饮食 · 玩家饱食度 {hunger?.player ?? 0}/100
                       </button>
                     )}
                     {canFeedMon && (
                       <div>
-                        <div style={{ marginBottom: 4 }}>Cho Pokémon dùng:</div>
+                        <div style={{ marginBottom: 4 }}>给宝可梦使用：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, index) => <button key={mon.uid ?? index} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => feedPokemon(info, index)}>{pokemonDisplayName(mon)}</button>)}
                         </div>
@@ -703,35 +685,35 @@ function InventoryPanel({ inventory, setInventory, party, setParty, playerMon, s
                     )}
                     {canEquip && (
                       <div>
-                        <div style={{ marginBottom: 4, color: 'var(--amber)' }}>Cho Pokémon cầm:</div>
+                        <div style={{ marginBottom: 4, color: 'var(--amber)' }}>让宝可梦携带：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, i) => (
                             <button key={mon.uid ?? i} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => equipHeldItem(it, i)}>
-                              {pokemonDisplayName(mon)} · đang cầm: {heldItemLabel(mon)}
+                              {pokemonDisplayName(mon)} · 当前携带： {heldItemLabel(mon)}
                             </button>
                           ))}
-                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>Đội hình trống.</span>}
+                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>队伍为空。</span>}
                         </div>
                       </div>
                     )}
                     {canAccessory && (
                       <div>
-                        <div style={{ marginBottom: 4, color: 'var(--mint)' }}>Đeo làm phụ kiện (không chiếm held item):</div>
+                        <div style={{ marginBottom: 4, color: 'var(--mint)' }}>作为饰品佩戴（不占携带道具槽）：</div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           {party.map((mon, i) => (
                             <button key={mon.uid ?? i} className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => equipPokemonAccessory(it, i)}>
-                              {pokemonDisplayName(mon)} · {(mon.accessories ?? []).length} phụ kiện
+                              {pokemonDisplayName(mon)} · {(mon.accessories ?? []).length} 饰品
                             </button>
                           ))}
-                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>Đội hình trống.</span>}
+                          {party.length === 0 && <span style={{ color: 'var(--text-dim)' }}>队伍为空。</span>}
                         </div>
                       </div>
                     )}
                     {trainerGear && (
-                      <div style={{ color: 'var(--text-dim)' }}>Thiết bị này nằm trong túi của huấn luyện viên và tự được kiểm tra khi dùng Mega/Z/Dynamax/Tera; không cho Pokémon cầm.</div>
+                      <div style={{ color: 'var(--text-dim)' }}>该设备保存在训练家背包中，在使用 Mega/Z/极巨化/太晶化时会自动检查；不能让宝可梦携带。</div>
                     )}
                     {!canHealMon && !canCureMon && !canHealHuman && !canFeedPlayer && !canFeedMon && !canEquip && !canAccessory && !trainerGear && it.id !== 'rarecandy' && (
-                      <div style={{ color: 'var(--text-dim)' }}>Vật phẩm này chưa có thao tác trực tiếp trong giao diện.</div>
+                      <div style={{ color: 'var(--text-dim)' }}>该物品目前没有可直接在界面中执行的操作。</div>
                     )}
                   </div>
                 )}

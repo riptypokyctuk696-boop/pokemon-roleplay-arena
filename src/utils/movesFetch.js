@@ -1,23 +1,15 @@
 import { readLargeCache, writeLargeCache, removeLegacyLocalCache } from './browserCache.js'
 
-// Tải dữ liệu CHIÊU THỨC THẬT (power/type/category) và LEARNSET THẬT (chiêu
-// nào học được ở level nào). PokémonDB là nguồn đối chiếu dễ đọc cho người
-// chơi; runtime dùng JSON có cấu trúc của Pokémon Showdown để phủ toàn bộ loài
-// mà không phải scrape HTML/CORS ở từng trang Pokédex. Hai nguồn cùng biểu diễn
-// learnset theo thế hệ; app lọc đúng Gen 9 rồi mở màn học/quên chiêu khi lên cấp.
+// 从 Pokémon Showdown 的结构化 JSON 加载招式威力、属性、分类及各等级可学的招式，无需逐页抓取图鉴。玩家可用 PokémonDB 对照。按世代筛选后，升级时提供学习与遗忘界面。
 
 const MOVES_URL = 'https://play.pokemonshowdown.com/data/moves.json'
 const LEARNSETS_URL = 'https://play.pokemonshowdown.com/data/learnsets.json'
-// v5 (đợt 35): bảng all giữ thêm boosts/target/self/secondary — bắt buộc bump
-// key vì cache lưu output ĐÃ xử lý, người dùng cache cũ sẽ thiếu field mới.
+// 第 35 次更新。all 表新增 boosts、target、self 和 secondary。缓存存的是处理结果，因此必须更新缓存键。
 const MOVES_CACHE_KEY = 'trainer-arena:moves-cache-v8'
 const LEARNSETS_CACHE_KEY = 'trainer-arena:learnsets-cache-v5'
-const CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 30 // 30 ngày
+const CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 30 // 30 天
 
-// Showdown ghi lịch sử học chiêu qua từng thế hệ (VD 9L20, 8M...).
-// Ưu tiên Gen 9; với loài không xuất hiện ở Gen 9, dùng thế hệ MỚI NHẤT mà
-// chính loài đó còn có level-up learnset. Nếu ép cứng Gen 9, rất nhiều loài
-// cũ sẽ rơi về bộ fallback dù dữ liệu hợp lệ vẫn tồn tại ở Gen 8/7.
+// Showdown 用 9L20、8M 等编码记录各世代的习得方式。优先使用第九世代，缺失时取该物种最近有升级招式记录的世代，以免丢弃有效旧数据。
 const MAX_SUPPORTED_GEN = 9
 
 function learnMethodInfo(method) {
@@ -35,8 +27,7 @@ async function fetchJsonCached(url, cacheKey, transform) {
     return cachedDb.data
   }
 
-  // Migration cache localStorage đời cũ. Sau khi chuyển xong phải xoá bản cũ
-  // để trả lại vài MB cho chính văn và các ô save.
+  // 迁移后移除旧版 localStorage 缓存，腾出数 MB 空间留给剧情和存档。
   try {
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
@@ -48,11 +39,11 @@ async function fetchJsonCached(url, cacheKey, transform) {
       }
     }
   } catch {
-    /* cache hỏng — tải lại từ mạng */
+    /** 缓存损坏，重新下载 */
   }
 
   const res = await fetch(url)
-  if (!res.ok) throw new Error(`Không tải được ${url} (${res.status})`)
+  if (!res.ok) throw new Error(`无法下载 ${url} (${res.status})`)
   const raw = await res.json()
   const data = transform(raw)
 
@@ -61,28 +52,20 @@ async function fetchJsonCached(url, cacheKey, transform) {
   return data
 }
 
-/**
- * Tải bảng chiêu thức thật. Trả về:
- * { damaging: { [moveId]: {name, power, type, ...} },  ← chỉ move power>0,
- *     dùng cho hệ chiến đấu theo lượt (giữ nguyên hành vi cũ)
- *   all: { [moveId]: {name, type, category, power} }   ← MỌI move kể cả
- *     Status (Thunder Wave, Recover...), dùng cho BỂ CHIÊU của combat anime
- *     và autocomplete/validate khi người chơi gõ tên chiêu (đợt 26). }
- */
+/** 加载招式表。|damaging 按 moveId 索引，仅保留威力大于零的招式，供回合制对战使用。|all 还包括电磁波、自我再生等变化招式，供动画对战和招式名称补全、校验使用。 */
 export async function loadMovesData() {
   return fetchJsonCached(MOVES_URL, MOVES_CACHE_KEY, (raw) => {
     const out = {}
     const all = {}
     for (const [id, m] of Object.entries(raw)) {
-      if (m.isZ || m.isMax) continue // bỏ Z-move/Max move — không thuộc bể chiêu thường
+      if (m.isZ || m.isMax) continue // 普通招式池排除 Z 招式和极巨招式
       all[id] = {
         id,
         name: m.name,
         type: (m.type || 'Normal').toLowerCase(),
         category: m.category,
         power: m.basePower || 0,
-        // Đợt 35 (bug Growl/String Shot câm): chiêu Status cần các field hiệu
-        // ứng để trận đấu áp bậc chỉ số — trước đây bị cắt sạch ở đây.
+        // 第 35 次更新。变化招式须保留效果字段，避免叫声和吐丝等无法调整能力等级。
         boosts: m.boosts || null,
         target: m.target || 'normal',
         self: m.self || null,
@@ -114,15 +97,10 @@ export async function loadMovesData() {
         power: m.basePower,
         type: (m.type || 'Normal').toLowerCase(),
         category: m.category,
-        // Dùng cho giao thức chọn chiêu + hiệu ứng trạng thái trong trận:
-        flags: m.flags || {}, // VD flags.recharge = true (Hyper Beam...)
-        recoil: m.recoil || null, // VD [33,100] = mất 33% sát thương gây ra dạng hồi lực
-        // {chance, status: 'brn'|'par'|'slp'..., boosts: {...}}
-        // LƯU Ý: 1 số chiêu (Fire Fang / Ice Fang / Thunder Fang...) dùng field
-        // "secondaries" (MẢNG nhiều hiệu ứng) thay vì "secondary" — chuẩn hoá
-        // về 1 field duy nhất, ưu tiên entry có gây trạng thái, để hệ thống
-        // trạng thái trong trận không bỏ sót các chiêu này (bug cũ: các chiêu
-        // Fang không bao giờ proc bỏng/tê liệt vì chỉ đọc "secondary").
+        // 以下字段用于选招和对战状态效果
+        flags: m.flags || {}, // 例如破坏光线的 flags.recharge 为 true
+        recoil: m.recoil || null, // 例如 [33,100] 表示承受造成伤害的 33% 作为反作用力伤害
+        // 火焰牙、冰冻牙和雷电牙等招式用数组 secondaries 表示多个附加效果。统一整理为 secondary 并优先选择能造成异常状态的条目，以免遗漏灼伤和麻痹等效果。
         secondary:
           m.secondary ||
           (Array.isArray(m.secondaries)
@@ -136,8 +114,8 @@ export async function loadMovesData() {
         damage: m.damage ?? null,
         critRatio: m.critRatio || 0,
         willCrit: Boolean(m.willCrit),
-        self: m.self || null, // 1 số chiêu tự gây hiệu ứng phụ cho chính mình
-        boosts: m.boosts || null, // hiếm chiêu sát thương có boosts top-level
+        self: m.self || null, // 部分招式的附加效果会作用于自身
+        boosts: m.boosts || null, // 少数攻击招式在顶层定义 boosts
         target: m.target || 'normal',
         accuracy: m.accuracy ?? true,
         drain: m.drain || null,
@@ -152,19 +130,7 @@ export async function loadMovesData() {
   })
 }
 
-/**
- * Tải learnset thật của thế hệ hiện hành cho từng loài/form.
- *
- * Đợt 119: trước đây cache chỉ giữ Level-up (L) + Machine (M). Điều đó đủ
- * cho encounter thường nhưng làm Sandbox không thể chọn Egg/Tutor/Special
- * dù Showdown xác nhận loài đó học được. Bây giờ giữ MỌI method của đúng
- * thế hệ đã chọn, nhưng vẫn bỏ lịch sử thế hệ cũ để cache không phình vô hạn.
- *
- * Output: { [speciesId]: [{ move, level, method, generation, detail }] }
- * - L: level-up (level được parse từ detail)
- * - M/T/E/S/...: machine, tutor, egg, special/event... giữ nguyên method code
- *   để UI có thể giải thích nguồn học mà không phải đoán lại từ tên chiêu.
- */
+/** 加载各物种或形态当前世代的可学招式。第 119 次更新起保留所选世代的全部习得方式，让沙盒也可使用遗传、教授或活动招式。忽略更早世代以控制缓存大小。|返回 { [speciesId]: [{ move, level, method, generation, detail }] }。|L 表示升级，从 detail 读取等级。M、T、E、S 等分别表示招式学习器、教授、遗传和特殊活动等，保留原始代码便于界面说明。 */
 export function normalizeLearnsets(raw) {
   const out = {}
   for (const [speciesId, entry] of Object.entries(raw ?? {})) {
@@ -181,8 +147,7 @@ export function normalizeLearnsets(raw) {
         if (info.method === 'L') latestLevelGeneration = Math.max(latestLevelGeneration, info.generation)
       }
     }
-    // Nếu loài có learnset level-up ở gen mới nhất thì coi đó là gen hiện
-    // hành. Với loài cũ không còn level-up ở gen 9, dùng gen mới nhất có data.
+    // 以该物种有升级招式记录的最新世代为准，兼容第九世代中没有记录的旧物种。
     const chosenGeneration = latestLevelGeneration || latestAnyGeneration
     if (!chosenGeneration) continue
 

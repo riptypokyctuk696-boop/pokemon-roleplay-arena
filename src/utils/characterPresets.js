@@ -1,7 +1,4 @@
-// ============ LƯU / NẠP HỒ SƠ NHÂN VẬT (đợt 61) ============
-// Cho phép lưu toàn bộ thiết lập nhân vật (tên, ngoại hình, thân phận, tính
-// cách, siêu năng lực, tông truyện...) để lần sau chơi lại không phải setup
-// từ đầu. Lưu vào localStorage máy người chơi.
+// 保存与加载角色档案（第 61 次更新）。将姓名、外貌、身份、性格、超能力和剧情基调等设置保存在玩家设备的 localStorage 中，重玩时可直接使用。
 
 const KEY = 'trainer-arena:char-presets'
 
@@ -9,23 +6,23 @@ export function loadCharacterPresets() {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) return JSON.parse(raw)
-  } catch { /* ignore */ }
+  } catch { /** 忽略错误 */ }
   return []
 }
 
 function persist(list) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* quota — bỏ qua */ }
+  try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /** 超出配额时忽略 */ }
 }
 
-/** Lưu 1 preset. Trùng tên thì GHI ĐÈ. Trả về danh sách mới. */
+/** 保存预设，重名时覆盖并返回新列表。 */
 export function saveCharacterPreset(name, data) {
-  const clean = (name || '').trim() || 'Nhân vật chưa đặt tên'
+  const clean = (name || '').trim() || '未命名角色'
   const list = loadCharacterPresets()
   const idx = list.findIndex((p) => p.name.toLowerCase() === clean.toLowerCase())
   const entry = { name: clean, savedAt: Date.now(), data }
   if (idx >= 0) list[idx] = entry
   else list.unshift(entry)
-  // Hồ sơ chỉ chiếm ít JSON; không tự xoá hồ sơ thứ 21 của người chơi.
+  // 档案只占少量 JSON 空间，不自动删除第 21 份档案。
   persist(list)
   return list
 }

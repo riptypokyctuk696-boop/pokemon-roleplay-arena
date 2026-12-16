@@ -1,7 +1,4 @@
-// ============ CACHE DỮ LIỆU LỚN BẰNG INDEXEDDB (đợt 78) ============
-// Pokédex/moves/learnsets có thể chiếm vài MB. Nhét chúng vào localStorage
-// làm quota 5-10MB bị đầy, trong khi đây chỉ là dữ liệu tải lại được — không
-// phải save người chơi. IndexedDB có quota lớn hơn nhiều và phù hợp với cache.
+// 用 IndexedDB 缓存大型数据（第 78 次更新）。图鉴、招式和可学招式表可重新下载，可能占用数 MB，放在 IndexedDB 以便把 localStorage 的 5 至 10 MB 配额留给存档。
 
 const DB_NAME = 'trainer-arena-cache'
 const DB_VERSION = 1
@@ -12,7 +9,7 @@ function hasIndexedDb() {
 }
 
 function openDb() {
-  if (!hasIndexedDb()) return Promise.reject(new Error('IndexedDB không khả dụng'))
+  if (!hasIndexedDb()) return Promise.reject(new Error('IndexedDB 不可用'))
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
@@ -20,7 +17,7 @@ function openDb() {
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME)
     }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Không mở được IndexedDB'))
+    request.onerror = () => reject(request.error ?? new Error('无法打开 IndexedDB'))
   })
 }
 
@@ -39,13 +36,11 @@ async function withStore(mode, fn) {
         return
       }
       request.onsuccess = () => { result = request.result ?? null }
-      request.onerror = () => reject(request.error ?? new Error('Lỗi IndexedDB'))
-      // Với thao tác ghi, request thành công chưa có nghĩa transaction đã
-      // commit. Chỉ resolve khi oncomplete để nút Save không báo thành công
-      // rồi dữ liệu lại biến mất nếu giao dịch bị abort ở bước cuối.
+      request.onerror = () => reject(request.error ?? new Error('IndexedDB 出错'))
+      // 写入请求成功后还要等事务触发 oncomplete，避免事务在最后一步中止却已提示保存成功。
       tx.oncomplete = () => resolve(result)
-      tx.onabort = () => reject(tx.error ?? new Error('Giao dịch IndexedDB bị huỷ'))
-      tx.onerror = () => reject(tx.error ?? new Error('Lỗi giao dịch IndexedDB'))
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB 事务已中止'))
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB 事务出错'))
     })
   } finally {
     db.close()
@@ -78,7 +73,7 @@ export async function deleteLargeCache(key) {
   }
 }
 
-/** Xoá cache localStorage đời cũ sau khi đã chuyển sang IndexedDB. */
+/** 迁移到 IndexedDB 后清理旧版 localStorage 缓存。 */
 export function removeLegacyLocalCache(key) {
   try {
     const base = String(key).replace(/-v\d+$/i, '')
@@ -88,5 +83,5 @@ export function removeLegacyLocalCache(key) {
       if (current && (current === key || current === base || current.startsWith(`${base}-v`))) remove.push(current)
     }
     for (const current of remove) localStorage.removeItem(current)
-  } catch { /* ignore */ }
+  } catch { /** 忽略错误 */ }
 }

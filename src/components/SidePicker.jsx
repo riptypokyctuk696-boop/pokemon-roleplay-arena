@@ -1,12 +1,9 @@
 import React, { useState, useMemo } from 'react'
 import { getBossTier } from '../data/bossTiers.js'
 
-// Chọn 1 loài + level cho 1 bên (dùng chung cho cả người chơi lẫn đối thủ
-// trong tab Test Battle) — <select> gõ-để-tìm sẵn có của trình duyệt, đủ
-// dùng cho danh sách hơn 1000 loài mà không cần tự viết ô tự động gợi ý.
+// 对战测试中的双方共用种类与等级选择器，支持浏览器原生下拉搜索。
 function SidePicker({ label, species, onChangeSpecies, level, onChangeLevel, pokedexSpecies }) {
-  // Ô tìm kiếm (đợt 26): lọc danh sách hơn 1000 loài theo tên trước khi hiện
-  // trong <select> — gõ "ho-oh" hay "chariz" là danh sách rút xuống ngay.
+  // 第 26 版，先按输入的名称过滤上千种宝可梦，再更新下拉菜单。
   const [search, setSearch] = useState('')
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -14,9 +11,7 @@ function SidePicker({ label, species, onChangeSpecies, level, onChangeLevel, pok
     return pokedexSpecies.filter((s) => s.name.toLowerCase().includes(q) || s.species.includes(q.replace(/[^a-z0-9]/g, '')))
   }, [search, pokedexSpecies])
 
-  // Nếu loài được chọn là huyền thoại/huyền ảo (nằm trong BOSS_TIERS), thanh
-  // trượt level phải cho phép lên tới trần của bậc đó (120/150/200) thay vì
-  // luôn giới hạn cứng ở 100 như Pokémon thường.
+  // 若传说或幻之宝可梦属于 BOSS_TIERS，等级上限按级别设为 120、150 或 200。普通宝可梦上限为 100。
   const tier = species ? getBossTier(species.name) : null
   const maxLevel = tier ? tier.maxLevel : 100
 
@@ -35,7 +30,7 @@ function SidePicker({ label, species, onChangeSpecies, level, onChangeLevel, pok
         value={search}
         onChange={(e) => {
           setSearch(e.target.value)
-          // Gõ tới khi chỉ còn đúng 1 kết quả thì tự chọn luôn cho nhanh.
+          // 仅剩一个匹配结果时自动选中。
           const q = e.target.value.trim().toLowerCase()
           if (q) {
             const matches = pokedexSpecies.filter((s) => s.name.toLowerCase().includes(q))
@@ -47,21 +42,21 @@ function SidePicker({ label, species, onChangeSpecies, level, onChangeLevel, pok
             }
           }
         }}
-        placeholder="🔎 Tìm loài... (VD: ho-oh, chariz, dialga)"
+        placeholder="🔎 搜索种类…（例如：ho-oh、chariz、dialga）"
         style={{ marginBottom: 6 }}
       />
       <select value={species?.species ?? ''} onChange={handleSpeciesChange}>
-        <option value="">— Chọn loài — ({filtered.length} kết quả)</option>
+        <option value="">— 选择种类 —（{filtered.length} 个结果）</option>
         {filtered.map((s) => (
           <option key={s.species} value={s.species}>
             {s.name}
-            {getBossTier(s.name) ? ` (Boss, Lv≤${getBossTier(s.name).maxLevel})` : ''}
+            {getBossTier(s.name) ? ` (首领，Lv≤${getBossTier(s.name).maxLevel})` : ''}
           </option>
         ))}
       </select>
       <div style={{ marginTop: 8 }}>
         <label style={{ fontSize: 11.5 }}>
-          Level: {level} {tier && <span style={{ color: 'var(--amber)' }}>(tối đa {maxLevel} — Boss)</span>}
+          等级： {level} {tier && <span style={{ color: 'var(--amber)' }}>（最多 {maxLevel} — 首领)</span>}
         </label>
         <input
           type="range"

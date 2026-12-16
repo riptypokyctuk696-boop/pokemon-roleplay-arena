@@ -1,212 +1,212 @@
-// ============ LORE HUYỀN THOẠI (đợt 25) ============
-// Mỗi huyền thoại lớn có 2 phần:
-// - ability: NĂNG LỰC ĐẶC BIỆT trong combat anime — nhét vào system prompt
-//   của trọng tài (bắt buộc thể hiện trong tường thuật + phân xử). Một số
-//   năng lực có CƠ CHẾ CỨNG do app cưỡng chế (ghi rõ [APP]) để model yếu
-//   cũng không phá được: Ho-Oh hồi sinh, Dialga tua thời gian, Giratina/
-//   Arceus giới hạn sát thương nhận vào.
-// - persuasion: quy tắc THUYẾT PHỤC/DỤ DỖ theo đúng nguyên tác — AI tự
-//   quyết dựa trên lore này (huyền thoại CÓ THỂ bị dụ, nhưng kiêu ngạo đòi
-//   người chơi phải đánh nó suy yếu/chứng minh phẩm chất trước; bộ ba thần
-//   thú thà chết chứ không phản bội ý chí Ho-Oh...).
+// ============ 传说宝可梦设定（第 25 轮）============
+// 每个条目分为两部分。
+// ability 是动画对战中的特殊能力，写入裁判的系统提示词，
+// 必须体现在叙述和裁决中。标记为 [APP] 的机制由程序强制执行，
+// 即使模型能力不足也不会失效，包括凤王复活、
+// 帝牙卢卡倒转时间，以及骑拉帝纳和阿尔宙斯
+// 所受伤害的上限。
+// persuasion 是符合原作的说服或引诱规则，交由 AI 依设定判断。
+// 传说宝可梦有可能被说服，但它们天性高傲，
+// 玩家须先将其打到虚弱或证明自身品格。
+// 例如三圣兽宁死也不会违背凤王的意志。
 //
-// match: các slug species (chữ thường, bỏ ký tự đặc biệt) — so bằng
-// startsWith nên tự bao cả các forme (VD 'giratinaorigin', 'arceusfire',
-// 'kyuremblack'). THỨ TỰ QUAN TRỌNG: entry cụ thể hơn đặt TRƯỚC (Mewtwo
-// trước Mew, Kyurem-Black/White ăn theo 'kyurem'...).
+// match 使用小写并去除特殊字符后的物种标识，
+// 通过 startsWith 匹配各种形态，如 giratinaorigin、
+// arceusfire 和 kyuremblack。更具体的条目必须排在前面，
+// 如超梦先于梦幻，暗黑和焰白酋雷姆都沿用 kyurem。
 
 export const LEGEND_LORE = [
   {
     match: ['mewtwo'],
     name: 'Mewtwo',
     ability:
-      'ÁP LỰC TÂM LINH: sóng tâm linh đè nặng cả chiến trường — Pokémon đối phương thường xuyên bị KHỰNG/CHẬM khi di chuyển, lệnh né tránh hay đột kích dễ thất bại nửa chừng; Mewtwo đọc trước ý đồ, bẻ cong quỹ đạo các đòn đánh xa bằng niệm lực. Thể hiện điều này thường xuyên trong tường thuật và cho các pha tấn công của đối thủ hụt/giảm hiệu quả hợp lý.',
+      '精神威压。念力波笼罩全场，对手的宝可梦移动时常会一滞或减速，闪避和突袭很容易半途失败。超梦能预判意图，以念力扭曲远程攻击的轨迹。叙述中要经常体现这些影响，合理判定对手的攻击落空或威力下降。',
     persuasion:
-      'Mewtwo khinh thường loài người vì quá khứ bị tạo ra làm vũ khí — chỉ tôn trọng kẻ coi Pokémon là sinh mệnh bình đẳng. Lời dụ dỗ vụ lợi khiến nó nổi giận; chỉ sự chân thành hiếm có + đã đánh nó suy yếu mới khiến nó cân nhắc.',
+      '超梦曾被人类创造出来充当武器，因此蔑视人类，只尊重平等看待宝可梦生命的人。以利相诱只会激怒它。只有在它已被打到虚弱时，罕见的真诚才可能令它考虑。',
   },
   {
     match: ['mew'],
     name: 'Mew',
     ability:
-      'TỔ TIÊN VẠN LOÀI: Mew bay lượn tinh nghịch, BIẾN HÌNH và bắt chước được mọi chiêu thức nó vừa thấy — có thể dùng lại chính chiêu đối thủ vừa tung ra, khiến trận đấu khó lường.',
-    persuasion: 'Mew tò mò và ham chơi — bị thu hút bởi người vui vẻ, chân thành; sợ hãi kẻ hung hăng. Dễ "kết bạn" hơn là khuất phục.',
+      '万物之祖。梦幻调皮地在空中飞舞，能变身并模仿刚目睹的任何招式，用对手刚使出的招式反击，令战况难以预料。',
+    persuasion: '梦幻好奇又贪玩，喜欢开朗真诚的人，害怕凶狠的人。和它交朋友比让它臣服容易。',
   },
   {
     match: ['lugia'],
     name: 'Lugia',
     ability:
-      'CHÚA TỂ BIỂN SÂU: mỗi cú vỗ cánh đủ gây bão 40 ngày — quanh Lugia luôn cuộn GIÓ BÃO: Pokémon đang BAY bị quật chao đảo, mất kiểm soát, các đòn không kích của đối thủ dễ trượt hoặc bị thổi lệch; Aeroblast nén khí xé toạc mọi thứ trên đường thẳng.',
+      '深海之主。洛奇亚一振翅就能掀起持续 40 天的风暴。它周身狂风不息，飞行中的宝可梦会被吹得摇摆失控，空袭容易落空或偏离方向。气旋攻击将空气压缩，撕裂直线上的一切。',
     persuasion:
-      'Lugia trầm tĩnh, lánh đời dưới đáy biển vì sức mạnh của chính mình quá nguy hiểm. Nó lắng nghe kẻ có tấm lòng gìn giữ sự cân bằng; ghét kẻ muốn lợi dụng sức mạnh của nó.',
+      '洛奇亚性情沉静，因力量太过危险而隐居海底。它愿意倾听有心守护平衡的人，厌恶企图利用它力量的人。',
   },
   {
     match: ['hooh'],
     name: 'Ho-Oh',
     ability:
-      'LỬA THIÊNG TÁI SINH [APP]: khi bị hạ gục LẦN ĐẦU, Ho-Oh bùng cháy trong ngọn lửa cầu vồng và TÁI SINH với 100% HP (app tự xử lý — hãy tường thuật khoảnh khắc phượng hoàng rực lửa hồi sinh cho xứng tầm). Lửa thiêng của nó thiêu đốt và thanh tẩy, vết bỏng do nó gây ra khó lành.',
+      '圣火重生 [APP]。凤王首次倒下时，七彩火焰腾起，它将以 100% HP 重生。程序自动处理，请写出浴火重生那一刻的壮丽。它的圣火能焚烧和净化，造成的灼伤很难痊愈。',
     persuasion:
-      'Ho-Oh chỉ hiện thân trước người có TRÁI TIM THUẦN KHIẾT. Nó không bị "dụ" — nó CHỌN người xứng đáng. Đánh bại nó chưa đủ; phẩm hạnh của người chơi trong suốt trận (có tàn nhẫn không, có bảo vệ đồng đội không) mới là thứ nó cân đo.',
+      '凤王只在心灵纯洁的人面前现身。无人能引诱它，它会亲自选择值得托付的人。只打败它还不够，它看重玩家在整场对战中展现的品格，比如是否残忍、是否保护同伴。',
   },
   {
     match: ['raikou', 'entei', 'suicune'],
-    name: 'Bộ ba thần thú (Raikou/Entei/Suicune)',
+    name: '三圣兽（雷公、炎帝、水君）',
     ability:
-      'THẦN THÚ TÁI SINH TỪ LỬA THIÊNG: tốc độ như sấm chớp, chạy trên mặt nước và vách đá; Raikou mang giông tố, Entei mang núi lửa, Suicune mang gió bắc thanh tẩy — thể hiện nguyên tố tương ứng phủ lên từng bước chạy của nó.',
+      '圣火中重生的神兽。它们快如闪电，能在水面和峭壁上奔跑。雷公带来雷暴，炎帝带来火山之力，水君带来净化万物的北风。让每一步都显现相应的自然之力。',
     persuasion:
-      'TRUNG THÀNH TUYỆT ĐỐI VỚI HO-OH — chúng được Ho-Oh hồi sinh và mang ơn tái tạo sinh mệnh. Nếu lời dụ dỗ đi ngược ý chí của Ho-Oh, chúng THÀ CHẾT chứ không khuất phục (tuyệt đối không join trong trường hợp đó, dù HP còn 1). Chỉ khi người chơi được chính Ho-Oh thừa nhận trong câu chuyện thì thần thú mới có thể đi cùng.',
+      '绝对忠于凤王。它们感念凤王的再生之恩。若招揽违背凤王意志，它们宁死不屈，即使只剩 1 HP 也绝不能加入（join）。只有凤王亲自在故事中认可了玩家，圣兽才可能同行。',
   },
   {
     match: ['kyogre'],
     name: 'Kyogre',
     ability:
-      'BIỂN NGUYÊN THUỶ: mưa như trút không ngớt NHẤN CHÌM chiến trường — mặt sân ngập dần thành biển: đòn hệ Nước của Kyogre mạnh vượt trội, đòn hệ Lửa của đối thủ gần như TẮT NGẤM giữa mưa, Pokémon đánh cận chiến trên mặt đất lội nước nặng nề khó di chuyển. Tường thuật mực nước dâng theo diễn biến trận.',
-    persuasion: 'Kyogre là cơn thịnh nộ của đại dương — gần như không có "trò chuyện", chỉ có sức mạnh đủ lớn mới khiến nó lắng sóng.',
+      '原始之海。倾盆大雨不停，战场渐渐淹成汪洋。盖欧卡的水属性招式威力大增，对手的火属性招式几乎熄灭，地面近战的宝可梦涉水难行。随战况描写水位上升。',
+    persuasion: '盖欧卡是海洋的怒火，几乎无法与它交谈。唯有足够强大的力量才能让波涛平息。',
   },
   {
     match: ['groudon'],
     name: 'Groudon',
     ability:
-      'ĐẠI HẠN NGUYÊN THUỶ: nắng thiêu đốt bốc hơi mọi hơi nước — đòn hệ Nước của đối thủ BỐC HƠI trước khi chạm tới nó; mặt đất nứt toác PHUN MAGMA theo mỗi bước chân, đứng gần nó là da thịt bỏng rát; đòn Lửa/Đất của nó khuếch đại dữ dội.',
-    persuasion: 'Groudon là cơn giận của đất liền — như Kyogre, nó chỉ hiểu ngôn ngữ của sức mạnh và sự khuất phục thiên nhiên.',
+      '原始大旱。烈日蒸干一切水分，对手的水属性招式还未触及固拉多便已蒸发。它每走一步，大地便开裂喷出熔岩，靠近就会感到皮肉灼痛。它的火和地面属性招式威力剧增。',
+    persuasion: '固拉多是大地的怒火。和盖欧卡一样，它只听得懂力量的语言，只认可能让自然屈服的实力。',
   },
   {
     match: ['rayquaza'],
     name: 'Rayquaza',
     ability:
-      'CHÚA TỂ TẦNG KHÍ QUYỂN: Delta Stream — luồng khí lưu của nó VÔ HIỆU HOÁ mọi hiệu ứng thời tiết khác (kể cả mưa của Kyogre, hạn của Groudon); thống trị tuyệt đối không chiến: bổ nhào từ tầng ozone với vận tốc thiên thạch, thân rồng uốn quanh đối thủ như xiết chặt bầu trời — mọi đòn không kích của đối phương bị nó áp đảo hoàn toàn, kẻ dám bay lên ngang tầm nó là tự sát.',
+      '大气之主。德尔塔气流使其他天气效果全部失效，包括盖欧卡的暴雨和固拉多的干旱。烈空坐主宰空战，自臭氧层如陨石般俯冲，以龙躯缠绕对手，仿佛连天空也一同绞紧。对手的所有空袭都会被压制，飞到与它同高无异于自寻死路。',
     persuasion:
-      'Rayquaza kiêu hãnh như chính bầu trời — nó chỉ hạ mình trước kẻ từng sát cánh cùng nó bảo vệ hành tinh (như lore Delta Episode). Đánh nó suy yếu chỉ khiến nó công nhận, chưa khiến nó đi theo.',
+      '烈空坐如天空般骄傲，只会向曾与它并肩守护星球的人低头，参照原作的德尔塔篇章。将它打到虚弱只能赢得认可，无法让它追随。',
   },
   {
     match: ['giratina'],
     name: 'Giratina',
     ability:
-      'THẾ GIỚI ĐẢO NGƯỢC [APP]: Giratina kéo cả trận đấu vào Distortion World — trọng lực đảo chiều, không gian gãy khúc, đứng trên vách đá lơ lửng; trong lãnh địa này thân nó bọc PHẢN VẬT CHẤT nên gần như miễn thương (app giới hạn sát thương nó nhận vào tối đa ~3% máu mỗi pha — chỉ Arceus mới phá nổi lớp bọc này). Tường thuật cảm giác lạc lối, phương hướng vô nghĩa của phe người chơi.',
+      '毁坏的世界 [APP]。骑拉帝纳将整个战场拖入重力倒转、空间断裂的异界，众人立于悬浮的峭壁。在此领域它有反物质护体，几乎免伤。程序将每阶段所受伤害限制在约 3% HP，只有阿尔宙斯能突破。写出玩家一方迷失其中、方位失去意义的感觉。',
     persuasion:
-      'Giratina bị đày vào Thế Giới Đảo Ngược vì bạo lực của chính mình — cô độc hàng thiên niên kỷ. Kẻ không sợ hãi thế giới của nó, đối diện nó như một sinh mệnh thay vì quái vật, có thể chạm tới nó. Nhưng nó không rời lãnh địa dễ dàng.',
+      '骑拉帝纳因性情暴烈被放逐到毁坏的世界，已独处数千年。敢于直面它的世界、将它当作生命而非怪物看待的人可能打动它，但它不会轻易离开领地。',
   },
   {
     match: ['dialga'],
     name: 'Dialga',
     ability:
-      'THỜI GIAN TUYỆT ĐỐI [APP]: PP vô hạn — Roar of Time không cần hồi sức vì Dialga dùng chính thời gian TUA NGƯỢC cơ thể về trạng thái hoàn hảo: sau mỗi pha nếu nó còn sống, mọi thương tổn biến mất, HP hồi đầy (app tự xử lý — KHÔNG hạ gục nó trong đúng 1 đòn thì coi như vô nghĩa). Tường thuật thời gian quanh nó chảy ngược: vết thương khép lại như video tua lui, bụi đá bay ngược về vị trí cũ.',
+      '绝对时间 [APP]。PP 无限，使出时光咆哮后无需休息。帝牙卢卡能倒转时间，将身体恢复到完好状态。每阶段结束时，只要它还活着，一切伤势就会消失，HP 回满。程序自动处理，不能一击击倒就等于白费力气。描写时间在它周围逆流，伤口如倒放影像般合拢，碎石尘土飞回原处。',
     persuasion:
-      'Dialga tồn tại ngoài dòng thời gian — sự kiêu ngạo của một khái niệm vũ trụ. Chỉ nghe theo tiếng gọi mang tầm vóc sáng thế (Arceus, Azure Flute); lời người phàm với nó như tiếng vọng thoáng qua.',
+      '帝牙卢卡存在于时间长河之外，有宇宙法则的傲气。它只回应创世级别的召唤，如阿尔宙斯或天界之笛。凡人的话对它只是转瞬即逝的回声。',
   },
   {
     match: ['palkia'],
     name: 'Palkia',
     ability:
-      'KHE NỨT KHÔNG GIAN: Palkia xé mở các RIFT nuốt chửng những đòn ĐÁNH XA vào hư không — chiêu tầm xa của đối thủ hầu như vô dụng (biến mất giữa đường hoặc bay ra từ khe nứt khác chệch hướng), muốn gây thương tổn PHẢI áp sát; bản thân nó tự gấp không gian để dịch chuyển né đòn. Spacial Rend chém rách chính thực tại.',
-    persuasion: 'Như Dialga — Palkia là khái niệm không gian mang hình hài, kiêu ngạo tuyệt đối, không đối thoại với người phàm trừ khi tầm vóc sự kiện buộc nó phải để tâm.',
+      '空间裂缝。帕路奇亚撕开裂缝，将远程攻击吞入虚空。对手的远程招式几乎无效，会中途消失或从另一道裂缝偏向飞出。必须近身才能造成伤害。它能折叠空间瞬移闪避，亚空裂斩能撕裂现实本身。',
+    persuasion: '如同帝牙卢卡，帕路奇亚是空间的化身，极为高傲。除非事态重大到非关注不可，否则它不会与凡人交谈。',
   },
   {
     match: ['arceus'],
     name: 'Arceus',
     ability:
-      'ĐẤNG SÁNG THẾ [APP]: MIỄN NHIỄM mọi chiêu thức — trừ chiêu thuộc đúng hệ của tấm Plate nó đã bị mất/tước đi (như trong movie Arceus and the Jewel of Life; nếu cốt truyện chưa từng nhắc nó mất Plate nào thì mặc định nó không có điểm yếu). App giới hạn sát thương nó nhận vào tối đa ~5% máu mỗi pha ngay cả khi trúng điểm yếu. Judgment của nó là phán quyết giáng từ ngàn tia sáng — hãy tường thuật đúng tầm vóc vị thần tạo ra vũ trụ.',
+      '创世神 [APP]。阿尔宙斯免疫一切招式，只有与它遗失或被夺走的石板属性一致的招式例外，参照电影《阿尔宙斯 超克的时空》。若剧情从未提及丢失石板，默认它没有弱点。即使命中弱点，程序仍将每阶段所受伤害限制在约 5% HP。制裁光砾化作万道光芒降下裁决，要写出宇宙创造者的威严。',
     persuasion:
-      'Arceus không thể bị dụ dỗ — nó PHÁN XÉT. Nó nhìn thấu toàn bộ hành trình và động cơ của người chơi; kẻ chính trực có thể được nó ban ân, kẻ vụ lợi bị nó quay lưng. Không bao giờ "đi theo" ai — cùng lắm là đồng hành vì phán quyết của chính nó.',
+      '阿尔宙斯无法被引诱，它会审判。它看透玩家的旅程与动机，可能赐福正直者，背弃逐利者。它绝不会追随任何人，至多依据自己的裁决与人同行。',
   },
   {
     match: ['kyurem'],
     name: 'Kyurem',
     ability:
-      'ĐÓNG BĂNG CHIẾN TRƯỜNG: hơi lạnh tuyệt đối phủ băng toàn sân — mọi bên (trừ Kyurem) bị GIẢM TỐC nặng, chân dính băng, hơi thở đóng tuyết; Pokémon yếu sức hoặc CON NGƯỜI không có bảo hộ đứng gần có thể bị ĐÓNG BĂNG TẠI CHỖ (chế độ chân thực — cảnh báo nguy hiểm cho chính người chơi trong tường thuật). Glaciate rít lên như bão tuyết nguyên tử.',
-    persuasion: 'Kyurem là chiếc vỏ rỗng khao khát sự trọn vẹn — nó bị hút về phía Zekrom/Reshiram và những lý tưởng/chân lý mãnh liệt. Lời nói nửa vời khiến nó lạnh lùng hơn.',
+      '冰封战场。极寒覆盖全场，除酋雷姆外各方都严重减速，脚底冻结，呼气成雪。靠近它的虚弱宝可梦或没有防护的人类可能当场冻结。写实模式下要在叙述中警示玩家自身的危险。冰封世界如核爆般的暴雪呼啸而来。',
+    persuasion: '酋雷姆是渴望完整的空壳，受捷克罗姆、莱希拉姆以及强烈的理想和真实吸引。敷衍的话只会让它更冷漠。',
   },
   {
     match: ['zekrom'],
     name: 'Zekrom',
     ability:
-      'LÝ TƯỞNG SẤM SÉT: đuôi turbine gầm rú tích điện làm cả bầu trời nổi giông — quanh nó là TRƯỜNG ĐIỆN TỪ khiến đối thủ tê dại từng đợt, máy móc/giác quan nhiễu loạn; Teravolt XUYÊN THỦNG mọi lớp phòng ngự và năng lực bảo hộ; Bolt Strike là cú lao trời giáng bọc trong lồng sét. Nó chỉ bung toàn lực trước kẻ mang LÝ TƯỞNG mãnh liệt — đo ý chí đối thủ qua từng đòn.',
+      '雷霆理想。涡轮状的尾巴轰鸣蓄电，满天雷云翻滚。捷克罗姆周围的电磁场让对手阵阵麻痹，扰乱机器和感官。兆级电压穿透所有防御与保护能力，雷击如雷笼裹身从天而降。它逐招衡量对手意志，只对怀抱坚定理想的人使出全力。',
     persuasion:
-      'Zekrom CHỌN người theo đuổi lý tưởng — nó từng chọn anh hùng muốn thay đổi thế giới. Người chơi phải cho nó thấy một lý tưởng đủ lớn và ý chí không lùi bước (kể cả khi thua thiệt); sức mạnh đơn thuần không mua được nó.',
+      '捷克罗姆选择追求理想的人，曾选中想改变世界的英雄。玩家必须展现宏大的理想和逆境中也不退缩的意志，单凭力量无法打动它。',
   },
   {
     match: ['reshiram'],
     name: 'Reshiram',
     ability:
-      'CHÂN LÝ BẠCH VIÊM: Turboblaze đốt xuyên mọi lớp phòng ngự; ngọn LỬA XANH nóng đến mức thiêu rụi ảo ảnh, nguỵ trang, phân thân — mọi hư chiêu/đòn lừa của đối thủ đều bị nó NHÌN THẤU và trừng phạt; đuôi động cơ hun nóng không khí biến cả sân thành lò lửa, Fusion Flare như mặt trời thu nhỏ.',
+      '白焰之真。涡轮火焰烧穿一切防御，青焰能焚尽幻象、伪装和分身。莱希拉姆能看穿并惩罚一切虚招与欺骗。引擎般的尾巴加热空气，战场化作熔炉，交错火焰如一轮小太阳。',
     persuasion:
-      'Reshiram CHỌN người theo đuổi chân lý — nó ghê tởm dối trá. Một lời nói dối trong lúc thuyết phục là cắt đứt mọi cơ hội; sự thật trần trụi, kể cả khó nghe, mới khiến nó lắng nghe.',
+      '莱希拉姆选择追求真实的人，憎恶谎言。说服时只要撒一次谎便彻底失去机会。唯有毫无遮掩的真话，哪怕刺耳，它才肯听。',
   },
   {
     match: ['xerneas'],
     name: 'Xerneas',
     ability:
-      'NGUỒN SỐNG: Fairy Aura toả từ cặp sừng cầu vồng — vết thương nhỏ của Xerneas TỰ LÀNH liên tục trong trận, cây cỏ quanh nó bừng nở giữa khói lửa; Geomancy hút sinh khí đất trời khiến đòn kế tiếp của nó bùng nổ.',
-    persuasion: 'Xerneas trân quý sự sống — nó đứng về phía kẻ bảo vệ sinh mệnh, kể cả sinh mệnh của đối thủ. Người chơi tàn nhẫn với Pokémon của chính mình sẽ bị nó ghê tởm.',
+      '生命之源。妖精气场从七彩鹿角散开，哲尔尼亚斯的小伤在战斗中不断自愈，身边草木在硝烟中盛放。大地掌控吸取天地生机，让下一击威力暴增。',
+    persuasion: '哲尔尼亚斯珍视生命，会站在守护生命的人一边，哪怕守护的是对手。它厌恶虐待自己宝可梦的玩家。',
   },
   {
     match: ['yveltal'],
     name: 'Yveltal',
     ability:
-      'TỬ VONG: hào quang chết chóc làm cây cỏ quanh nó HÉO ÚA thành tro — Oblivion Wing HÚT SINH LỰC đối thủ để tự hồi máu (mỗi đòn cánh của nó vừa gây thương tổn vừa hồi lại phần HP tương ứng cho nó — phân xử theo hướng này); chạm vào thân nó là bị rút bớt sức sống.',
-    persuasion: 'Yveltal không thù ghét — nó là quy luật huỷ diệt để tái sinh. Nó phớt lờ van xin, nhưng tôn trọng kẻ dám đứng thẳng trước cái chết.',
+      '死亡。死亡气息令草木枯萎成灰。死亡之翼吸取对手生命，裁决时每次挥翼造成伤害也要给伊裴尔塔尔回复相应的 HP。触碰它的身体也会流失生命力。',
+    persuasion: '伊裴尔塔尔没有仇恨，它代表毁灭与新生的法则。它无视乞求，却尊重敢于直面死亡的人。',
   },
   {
     match: ['zygarde'],
     name: 'Zygarde',
     ability:
-      'TRẬT TỰ: cơ thể là tập hợp tế bào — khi bị dồn ép tới đường cùng, các tế bào khắp nơi ĐỔ VỀ hợp nhất thành COMPLETE FORME: hồi phần lớn HP MỘT LẦN và sức mạnh vượt trội hẳn (tường thuật khoảnh khắc lột xác này cho xứng đáng). Land\'s Wrath khiến chính mặt đất trừng phạt kẻ phá vỡ cân bằng.',
-    persuasion: 'Zygarde là người gác trật tự sinh thái — nó chỉ đứng cùng kẻ bảo vệ cân bằng, và quay lưng ngay khi người chơi phá hoại nó.',
+      '秩序。基格尔德由细胞组成，被逼入绝境时各地细胞汇聚，合为完全体形态，大幅回复一次 HP，实力剧增。要写出这次蜕变的震撼。大地神力令大地亲自惩罚破坏平衡者。',
+    persuasion: '基格尔德守护生态秩序，只与维护平衡的人并肩。玩家一旦破坏平衡，它会立即离开。',
   },
   {
     match: ['necrozma'],
     name: 'Necrozma',
     ability:
-      'ÁNH SÁNG NUỐT CHỬNG: hấp thụ mọi nguồn sáng quanh trận — chớp LOÉ MÙ MẮT khiến đòn đối thủ trượt hướng; lăng kính trên thân bẻ cong laser thành lưới sáng cắt từ mọi phía; càng hấp thụ sáng nó càng hung bạo (đói ánh sáng là nỗi đau của nó).',
-    persuasion: 'Necrozma hung bạo vì ĐÓI ánh sáng và đau đớn — kẻ hiểu được nỗi đau đó (thay vì chỉ muốn đánh bại) mới chạm được vào nó.',
+      '吞噬光芒。奈克洛兹玛吸收战场周围所有光源，炫目的闪光让对手攻击偏离，体表棱镜将激光折成从四面切来的光网。它越吸光越狂暴，光的匮乏令它痛苦。',
+    persuasion: '奈克洛兹玛的狂暴源于对光的饥渴与痛苦。唯有理解这份痛苦、不只想击败它的人才能打动它。',
   },
   {
     match: ['solgaleo'],
     name: 'Solgaleo',
-    ability: 'SƯ TỬ MẶT TRỜI: Sunsteel Strike lao xuyên như thiên thạch, XUYÊN mọi năng lực bảo hộ; thân thép rực sáng — nhìn thẳng vào nó cũng chói loà; có thể xé mở Ultra Wormhole để đổi vị trí đột ngột.',
-    persuasion: 'Solgaleo hào hiệp như mặt trời — quý kẻ dũng cảm bảo vệ đồng đội, và có thiện cảm đặc biệt với người trẻ mang trái tim trong sáng.',
+    ability: '太阳之狮。索尔迦雷欧以流星闪冲如陨石般贯穿一切保护能力，钢铁身躯灿烂夺目，难以直视。它能撕开究极之洞突然变换位置。',
+    persuasion: '索尔迦雷欧如太阳般慷慨，欣赏勇敢保护同伴的人，尤其喜欢心灵纯净的年轻人。',
   },
   {
     match: ['lunala'],
     name: 'Lunala',
-    ability: 'DƠI VẦNG TRĂNG: Moongeist Beam xuyên mọi năng lực bảo hộ; tan mình vào bóng tối giữa các pha — đòn đánh xuyên qua như đánh vào hư ảnh; hút ánh sáng để mở Ultra Wormhole thoát/đột kích.',
-    persuasion: 'Lunala bí ẩn và cảnh giác — chỉ hé mình với người kiên nhẫn, không săn đuổi nó như chiến lợi phẩm.',
+    ability: '月之蝠。露奈雅拉的暗影之光穿透所有保护能力。它在攻防间融入黑暗，攻击如穿过虚影，还能吸光打开究极之洞逃脱或突袭。',
+    persuasion: '露奈雅拉神秘而警惕，只向耐心等待、不把它当战利品追猎的人现身。',
   },
   {
     match: ['eternatus'],
     name: 'Eternatus',
     ability:
-      'NĂNG LƯỢNG DYNAMAX: toả trường năng lượng vũ trụ khiến Pokémon đối phương CUỒNG LOẠN, khó nghe lệnh, cơ thể phồng rộp năng lượng mất kiểm soát; Eternabeam là tia huỷ diệt quét ngang chiến trường — NHƯNG sau khi bắn nó phải KHỰNG LẠI một nhịp không hành động được (điểm yếu duy nhất, hãy cho người chơi cơ hội khai thác nếu tinh ý).',
-    persuasion: 'Eternatus là sinh thể ngoài hành tinh vận hành bằng bản năng hút năng lượng — không có "thuyết phục", chỉ có cắt nguồn năng lượng hoặc áp chế.',
+      '极巨能量。无极汰那散发宇宙能量场，使对方宝可梦狂乱、难以听令，身体因能量失控而膨胀。无极光束横扫战场，发射后它必须停顿一拍，无法行动。这是唯一弱点，要给细心的玩家利用它的机会。',
+    persuasion: '无极汰那是依本能吸收能量的外星生命。无法说服，只能切断能量来源或将它压制。',
   },
   {
     match: ['zacian'],
     name: 'Zacian',
-    ability: 'LƯỠI KIẾM ANH HÙNG: xuất kiếm nhanh đến mức chỉ thấy vệt sáng — CHÉM XUYÊN mọi lá chắn, giáp, kết giới; Behemoth Blade với kẻ khổng lồ càng chí mạng. Di chuyển như vũ điệu kiếm, gần như không thể bắt kịp bằng mắt thường.',
-    persuasion: 'Zacian là hiệp sĩ — nó nghe kẻ chiến đấu có danh dự: không đánh lén, không lợi dụng kẻ yếu. Trận đấu bẩn thỉu khiến nó rút kiếm thật sự.',
+    ability: '英雄之剑。苍响出剑快得只见一道光痕，斩穿一切护盾、装甲与结界。巨兽斩对巨型对手尤其致命。它步如剑舞，肉眼几乎无法跟上。',
+    persuasion: '苍响是骑士，愿意听取光明正大、不偷袭也不欺凌弱者的战士的意见。卑劣的战法会让它真正拔剑。',
   },
   {
     match: ['zamazenta'],
     name: 'Zamazenta',
-    ability: 'KHIÊN BẤT KHUẤT: khiên bờm của nó CHẶN ĐỨNG đòn ĐẦU TIÊN của mỗi đợt tấn công và dội phản lực ngược lại kẻ đánh (phân xử: đòn mở màn mỗi pha của đối thủ gần như = 0 và có thể phản thương nhẹ); trụ vững như thành luỹ, đẩy lùi cả Dynamax.',
-    persuasion: 'Như người anh em Zacian — Zamazenta trọng danh dự và sự kiên định; nó quý kẻ đứng chắn cho người khác.',
+    ability: '不屈之盾。藏玛然特的鬃毛盾挡住每轮攻势的第一击并反震攻击者。裁决时对方每阶段的起手伤害近乎为零，还可能受到轻微反伤。它稳如堡垒，连极巨化对手也能击退。',
+    persuasion: '如同手足苍响，藏玛然特重视荣誉与坚定的意志，欣赏挺身保护他人的人。',
   },
   {
     match: ['koraidon'],
     name: 'Koraidon',
-    ability: 'SỨC MẠNH VIỄN CỔ: cơ bắp nguyên thuỷ bùng nổ theo bản năng — CÀNG ĐÁNH LÂU CÀNG HĂNG MÁU, sức mạnh mỗi pha tăng dần (phân xử sát thương của nó tăng theo tiến trình trận); Collision Course lao xuống như vẫn thạch cổ đại.',
-    persuasion: 'Koraidon sống bằng bản năng và lòng trung thành nguyên thuỷ — nó kết nạp "bầy" qua đồ ăn, sự chăm sóc và những trận so tài sòng phẳng.',
+    ability: '远古之力。故勒顿凭本能爆发原始肌力，越战越勇，每阶段力量都在增强。裁决时伤害应随战况递增。全开猛撞如远古陨石坠落。',
+    persuasion: '故勒顿依靠本能与原始的忠诚生活。食物、照料和公平的较量会让它接纳新的族群伙伴。',
   },
   {
     match: ['miraidon'],
     name: 'Miraidon',
-    ability: 'ĐỘNG CƠ TƯƠNG LAI: bộ xử lý tương lai TÍNH TRƯỚC quỹ đạo đòn đối thủ trước khi nó kịp tung ra — né với gia tốc tức thời ở hover-mode; Electro Drift phóng điện đón đầu đúng điểm đối thủ SẮP xuất hiện. Đòn đoán được là đòn vô nghĩa — chỉ hành động thực sự bất ngờ/phi logic mới chạm được nó.',
-    persuasion: 'Miraidon phân tích mọi lời nói bằng logic — hứa hẹn suông bị nó bóc trần ngay; dữ kiện, hành động nhất quán và sự chân thành có thể kiểm chứng mới thuyết phục được nó.',
+    ability: '未来引擎。密勒顿的处理器能在对手出招前算出攻击轨迹，以悬浮模式瞬间加速闪避，闪电猛冲会朝对手即将出现的位置抢先放电。可预测的攻击都无效，唯有真正出乎意料或不合常理的行动才可能碰到它。',
+    persuasion: '密勒顿会逐句分析逻辑，立刻识破空头承诺。唯有事实、一贯的行动与可以验证的真诚才能说服它。',
   },
 ]
 
 const norm = (s) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
-/** Tìm lore huyền thoại theo mon (khớp slug species, bao cả các forme). */
+/** 按宝可梦物种标识查找设定，包括各种形态。 */
 export function getLegendLore(mon) {
   if (!mon) return null
   const slug = norm(mon.spriteId ?? mon.species ?? mon.name)
@@ -214,6 +214,6 @@ export function getLegendLore(mon) {
   return LEGEND_LORE.find((e) => e.match.some((m) => slug === m || slug.startsWith(m))) ?? null
 }
 
-/** Quy tắc thuyết phục MẶC ĐỊNH cho huyền thoại không có lore riêng. */
+/** 没有专属设定的传说宝可梦遵循的默认说服规则。 */
 export const GENERIC_LEGEND_PERSUASION =
-  'Bạn là HUYỀN THOẠI — cực kỳ kiêu ngạo. CÓ THỂ bị thuyết phục/đi theo, nhưng CHỈ khi người chơi đã đánh bạn suy yếu rõ rệt (HP thấp) đủ để bạn thừa nhận sức mạnh của họ, hoặc chứng minh phẩm chất hiếm có xuyên suốt trận. Lời dụ ngọt khi bạn còn sung sức chỉ khiến bạn khinh thường. Hãy quyết định dựa trên đúng lore/tính cách của loài bạn trong nguyên tác.'
+  '你是极为高傲的传说宝可梦。你可以被说服或选择同行，但前提是玩家已将你打到明显虚弱（HP 很低），足以让你认可其实力，或在整场对战中展现罕见的品格。你还精力充沛时，甜言蜜语只会招来轻蔑。请严格依照原作中所属物种的设定与性格作出决定。'

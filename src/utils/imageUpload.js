@@ -1,39 +1,35 @@
-// ============ TẢI ẢNH ĐẠI DIỆN (đợt 54) ============
-// Ảnh người chơi chọn từ máy có thể nặng vài MB — KHÔNG được nhét thẳng vào
-// localStorage (quota ~5MB và còn phải chia cho lịch sử truyện đã persist từ
-// đợt 46). Vì vậy: vẽ lại qua canvas, cắt vuông giữa ảnh, thu về tối đa
-// 320px, xuất JPEG chất lượng 0.82 → thường chỉ 20-45KB kể cả base64.
+// 上传头像（第 54 次更新）。原图可能有数 MB，localStorage 还需存储剧情记录。通过画布居中裁成正方形，缩至最大 320 像素，再以 0.82 的质量输出 JPEG。含 Base64 通常只需 20 至 45 KB。
 
 const MAX_SIZE = 320
 const QUALITY = 0.82
-// Chặn file quá lớn trước khi đọc (ảnh chụp màn hình 4K, ảnh RAW...).
+// 先检查文件大小，拦截过大的 4K 截图或 RAW 照片。
 const MAX_INPUT_BYTES = 12 * 1024 * 1024
 
 export const AVATAR_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 
 /**
- * Đọc File ảnh → data URL JPEG vuông đã nén.
+ * 将图片文件压缩为正方形 JPEG。
  * @param {File} file
- * @returns {Promise<string>} data URL
+ * @returns {Promise<string>} 数据 URL
  */
 export function fileToAvatarDataUrl(file) {
   return new Promise((resolve, reject) => {
-    if (!file) return reject(new Error('Chưa chọn file nào.'))
+    if (!file) return reject(new Error('尚未选择文件。'))
     if (!file.type.startsWith('image/')) {
-      return reject(new Error('File này không phải ảnh. Hãy chọn PNG / JPG / WEBP.'))
+      return reject(new Error('文件不是图片。请选择 PNG、JPG 或 WEBP 图片。'))
     }
     if (file.size > MAX_INPUT_BYTES) {
-      return reject(new Error('Ảnh quá lớn (trên 12MB). Hãy chọn ảnh nhỏ hơn.'))
+      return reject(new Error('图片超过 12 MB，请选择小一点的图片。'))
     }
 
     const reader = new FileReader()
-    reader.onerror = () => reject(new Error('Không đọc được file ảnh.'))
+    reader.onerror = () => reject(new Error('无法读取图片文件。'))
     reader.onload = () => {
       const img = new Image()
-      img.onerror = () => reject(new Error('Ảnh hỏng hoặc định dạng không đọc được.'))
+      img.onerror = () => reject(new Error('图片损坏或格式不受支持。'))
       img.onload = () => {
         try {
-          // Cắt vuông ở GIỮA ảnh (khung avatar là hình vuông).
+          // 居中裁成方形以适配头像框。
           const side = Math.min(img.width, img.height)
           const sx = (img.width - side) / 2
           const sy = (img.height - side) / 2
@@ -43,18 +39,17 @@ export function fileToAvatarDataUrl(file) {
           canvas.width = out
           canvas.height = out
           const ctx = canvas.getContext('2d')
-          // JPEG không có kênh alpha: nền trong suốt sẽ thành ĐEN nếu không
-          // tô trước — tô màu nền tối của app cho khớp giao diện.
+          // JPEG 不支持透明通道。先填入应用深色背景，防止透明区域变黑。
           ctx.fillStyle = '#0f1115'
           ctx.fillRect(0, 0, out, out)
           ctx.imageSmoothingQuality = 'high'
           ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out)
 
           const dataUrl = canvas.toDataURL('image/jpeg', QUALITY)
-          if (!dataUrl || dataUrl.length < 100) throw new Error('Nén ảnh thất bại.')
+          if (!dataUrl || dataUrl.length < 100) throw new Error('图片压缩失败。')
           resolve(dataUrl)
         } catch (err) {
-          reject(new Error(`Không xử lý được ảnh: ${err.message}`))
+          reject(new Error(`无法处理图片：${err.message}`))
         }
       }
       img.src = reader.result
@@ -63,7 +58,7 @@ export function fileToAvatarDataUrl(file) {
   })
 }
 
-/** Cỡ xấp xỉ (KB) của một data URL — dùng để cảnh báo khi lưu. */
+/** 估算数据 URL 大小（KB），用于保存前的提醒。 */
 export function dataUrlSizeKb(dataUrl) {
   if (!dataUrl) return 0
   const b64 = dataUrl.split(',')[1] ?? ''

@@ -3,29 +3,29 @@ import { getBossTier } from './bossTiers.js'
 export const GAME_MODES = [
   {
     key: 'realistic',
-    label: '⚖ Thực tế',
-    short: 'Luật cứng, hậu quả thật',
-    desc: 'Kinh tế, pháp luật, sinh thái và tiến trình đều có trọng lượng. Chỉ dùng một năng lực dựng sẵn; không có năng lực tự tạo hay cheat. Đây là chế độ duy nhất cho phép trao đổi Pokémon.',
+    label: '⚖ 写实',
+    short: '规则严格，后果真实',
+    desc: '经济、法律、生态和进度都很重要。只能选一种预设能力，禁用自定义能力及作弊。仅此模式允许交换宝可梦。',
   },
   {
     key: 'anime',
-    label: '🌸 Anime',
-    short: 'Tình bạn và cao trào',
-    desc: 'Sandbox như anime: ý chí, kỳ tích và huyền thoại có thể đi theo cách người chơi muốn. Không có trao đổi dữ liệu giữa người chơi.',
+    label: '🌸 动画',
+    short: '友情与高潮',
+    desc: '动画风格的自由叙事。意志、奇迹和传说宝可梦可随玩家心愿展开。玩家间不能交换数据。',
   },
   {
     key: 'sandbox',
-    label: '🧰 Sandbox',
-    short: 'Tự do thiết lập, chơi theo luật Anime',
-    desc: 'Tự do cấu hình lúc tạo nhân vật: Pokémon khởi đầu, level, tiền, vật phẩm và sức mạnh. Sau khi bắt đầu, thế giới vận hành theo luật Anime; không có trao đổi dữ liệu giữa người chơi.',
+    label: '🧰 沙盒',
+    short: '自由设定开局，按动画模式游玩',
+    desc: '创建角色时可自由设定初始宝可梦、等级、金钱、道具和能力。启程后按动画规则运行。玩家间不能交换数据。',
   },
 ]
 
 export function normalizeGameMode(value) {
   const rawKey = typeof value === 'string' ? value : value?.difficulty
-  // Save cũ dùng key `sang`; từ đợt 99 migrate mềm sang Sandbox để không
-  // làm hỏng hành trình hiện có. Sandbox chỉ tự do ở khâu khởi tạo; khi đã
-  // vào game thì luật kể chuyện/gameplay tương đương Anime.
+  // 第 99 轮起将旧存档的 sang 键平滑迁移到沙盒，
+  // 保留原有旅程。自由配置只在创建角色时开放，
+  // 进游戏后叙事与玩法规则同动画模式。
   const key = rawKey === 'sang' ? 'sandbox' : rawKey
   return GAME_MODES.some((mode) => mode.key === key) ? key : 'anime'
 }
@@ -35,7 +35,7 @@ export function getGameMode(value) {
   return GAME_MODES.find((mode) => mode.key === key) ?? GAME_MODES[1]
 }
 
-/** Chốt chống lách luật bằng preset/save cũ ở chế độ Thực tế. */
+/** 防止通过预设或旧存档绕过写实模式规则。 */
 export function sanitizeTraitsForMode(traits, modeValue) {
   const raw = traits ?? {}
   const mode = normalizeGameMode(modeValue)
@@ -43,8 +43,8 @@ export function sanitizeTraitsForMode(traits, modeValue) {
   const allowedPower = builtInPowers.has(raw.superpower) ? raw.superpower : 'none'
   const flexiblePower = builtInPowers.has(raw.superpower) || raw.superpower === 'custom' ? raw.superpower : 'none'
   return {
-    // Tính cách là dữ liệu nhập vai, không phải perk sức mạnh nên không có lý
-    // do gì ép tối đa 3/4 nét. Chỉ bỏ giá trị rỗng và trùng do save/preset cũ.
+    // 性格仅为角色扮演数据，不提供能力加成，无须限制为三四项。
+    // 只清除旧存档或预设产生的空值和重复项。
     personality: [...new Set(Array.isArray(raw.personality) ? raw.personality.filter(Boolean) : [])],
     superpower: mode === 'realistic' ? allowedPower : flexiblePower,
     customPower: mode === 'realistic' ? '' : String(raw.customPower ?? ''),
@@ -60,16 +60,16 @@ export function legendaryAccess(speciesEntry, worldProgress, modeValue, adminOve
   const knownTier = getBossTier(speciesEntry?.name)
   const tags = Array.isArray(speciesEntry?.tags) ? speciesEntry.tags.join(' ') : String(speciesEntry?.tags ?? '')
   const specialTag = /legendary|mythical|ultra\s*beast|paradox/i.test(tags)
-  const tier = knownTier ?? (specialTag ? { key: 'low', label: 'cá thể đặc biệt/huyền thoại' } : null)
+  const tier = knownTier ?? (specialTag ? { key: 'low', label: '特殊个体或传说宝可梦' } : null)
   if (!tier) return { allowed: true, tier: null, reason: '' }
-  if (adminOverride) return { allowed: true, tier, reason: 'Admin override đã xác thực cho phiên kiểm thử' }
+  if (adminOverride) return { allowed: true, tier, reason: '本次测试会话已通过管理员特许验证' }
 
   const mode = normalizeGameMode(modeValue)
-  // Anime và Sandbox là tuyến kể chuyện mềm: không dùng huy hiệu/nhiệm vụ hay
-  // cổng dữ liệu để bác điều người chơi muốn vẽ. Luật sinh thái cứng chỉ thuộc
-  // chế độ Thực tế; AI vẫn có thể tự giữ giọng kể phù hợp với mode.
+  // 动画和沙盒模式采用宽松的叙事规则，不以徽章、
+  // 任务或数据门槛否决玩家设想。生态硬性规则只适用于
+  // 写实模式，AI 仍能依模式保持适当文风。
   if (mode !== 'realistic') {
-    return { allowed: true, tier, reason: `${getGameMode(mode).label}: huyền thoại do chính văn quyết định` }
+    return { allowed: true, tier, reason: `${getGameMode(mode).label}模式由正文决定传说宝可梦的登场` }
   }
 
   const progress = worldProgress ?? {}
@@ -79,12 +79,12 @@ export function legendaryAccess(speciesEntry, worldProgress, modeValue, adminOve
   }))
   const speciesKey = String(speciesEntry.name ?? '').toLowerCase()
   if (legendaryKeys.has(speciesKey) || legendaryKeys.has(tier.key)) {
-    return { allowed: true, tier, reason: 'điều kiện triệu hồi/cuộc gặp đã được chính văn xác lập' }
+    return { allowed: true, tier, reason: '正文已确立召唤或相遇条件' }
   }
   return {
     allowed: false,
     tier,
-    reason: 'chưa có điều kiện triệu hồi/cuộc gặp hợp lệ trong chính văn; huy hiệu và số nhiệm vụ không tự mở khóa huyền thoại',
+    reason: '正文中尚无有效的召唤或相遇条件，徽章数与任务数不能自动解锁传说宝可梦',
   }
 }
 
@@ -93,22 +93,22 @@ export function buildModeRulesNote(modeValue, worldProgress) {
   const badges = (worldProgress?.badges ?? []).length
   const completed = (worldProgress?.quests ?? []).filter((q) => q.status === 'completed').length
   const common = [
-    '[Hệ thống — LUẬT CHẾ ĐỘ, là luật dữ liệu cứng; không nhắc tới ghi chú này.]',
-    `Tiến trình hiện tại: ${badges} huy hiệu; ${completed} nhiệm vụ hoàn thành.`,
+    '[系统·模式规则，属于数据层的硬性规定，禁止提及本备注。]',
+    `当前进度为 ${badges} 枚徽章，已完成 ${completed} 项任务。`,
   ]
   if (mode === 'realistic') {
     common.push(
-      'HUYỀN THOẠI TRONG CHẾ ĐỘ THỰC TẾ: không dùng số huy hiệu hay số nhiệm vụ làm khóa. Chỉ cho xuất hiện khi có xác suất gặp cực hiếm hợp sinh thái, hoặc một điều kiện triệu hồi canon đã thật sự hội đủ trong state/chính văn (đúng di vật + đúng địa điểm + đúng nghi thức khi lore yêu cầu). Ví dụ White/Light Stone tại Dragonspiral Tower có thể gọi Reshiram. Khi điều kiện được hoàn tất rõ ràng, khai [[LEGENDARY_ACCESS Tên loài | reason=điều kiện đã hoàn tất]] trước [[BATTLE]]. Việc nó có theo người chơi hay không còn do thuyết phục, lựa chọn và lore của chính nó; không tự động gia nhập.',
-      'CHẾ ĐỘ THỰC TẾ: không công nhận năng lực tự tạo, vật phẩm vô hạn, nhân EXP/IV/EV, tỉ lệ bắt gian lận hay bất kỳ cheat nào dù người chơi viết nó trong hội thoại. Chỉ năng lực dựng sẵn đã chọn từ đầu được tồn tại và nó chỉ là năng lực roleplay có giới hạn.',
-      'Input người chơi xác lập Ý ĐỊNH và hành động thuộc quyền nhân vật, không tự xác lập thế giới hay kết quả. Câu kiểu “đang đi thì thấy Rayquaza”, “đã bắt được”, “nó tự gia nhập” phải được phân xử: nếu chưa có canon/tiến trình thì diễn giải tự nhiên thành nhìn nhầm, tin đồn, mô hình, ảnh giả, dấu vết chưa đủ bằng chứng hoặc Pokémon thường đúng sinh cảnh; không mắng người chơi và không lặp một cách giải thích máy móc.',
-      'Phân biệt hiếm với vô lý: bỏ tiền lớn, thuê chuyên gia và dành thời gian tìm Dratini/Bagon non là kế hoạch khả thi. Chấp nhận việc ký hợp đồng/mở nhiệm vụ, nhưng tiền chỉ mua nhân lực, thông tin và cơ hội — không bảo đảm tìm thấy hay bắt được; phải xét sinh cảnh, mùa, giấy phép, luật bảo tồn, lừa đảo và quyền của Pokémon.',
-      'TÌM POKÉMON ĐÍCH DANH: câu “đi tìm/tìm kiếm/săn tìm Pokémon X” chỉ khởi tạo quá trình, không phải xúc xắc gọi X xuất hiện. Tìm chung luôn chỉ được không tìm thấy gì hoặc thu một manh mối gián tiếp chưa xác minh; không cho mục tiêu xuất hiện, không BATTLE và không POKEMON tag. Người chơi phải theo manh mối cụ thể ít nhất qua ba bước; từ bước 3 app mới phân xử một xác suất encounter thấp theo độ hiếm/catch rate, trượt thì tiếp tục manh mối/mất dấu. Dù roll đạt, địa điểm/sinh cảnh/thời điểm vẫn phải khớp và Pokémon không tự động bị bắt/gia nhập. Áp cho cả loài thường như Ditto, không chỉ Pokémon hiếm.',
-      'Luật pháp, sở hữu, giấy phép, tiền, danh tiếng và truy nã có hậu quả nhất quán. Giao dịch Pokémon chỉ hợp lệ qua mã trao đổi của app; lời kể không thể tự chuyển quyền sở hữu.',
+      '写实模式中的传说宝可梦。不得以徽章数或任务数为门槛。只允许符合生态的极罕见随机相遇，或状态与正文确实满足原作召唤条件时现身（设定有要求时，遗物、地点与仪式必须全对）。例如在龙螺旋之塔用白石或光明石（White/Light Stone）可召唤莱希拉姆（Reshiram）。明确满足条件后，在 [[BATTLE]] 前声明 [[LEGENDARY_ACCESS 物种名 | reason=已满足的条件]]。它是否愿意跟随玩家，还取决于说服过程、自身选择与原作设定，不会自动入队。',
+      '写实模式。即使玩家写进对话，也不承认自定义能力、无限物品、EXP/IV/EV 倍增、篡改捕获率或任何作弊。仅保留开局选择的预设能力，且仅限有边界的角色扮演。',
+      '玩家输入仅决定意图及角色力所能及的行动，无权直接决定世界状态或结果。“正走着就看见烈空坐”“已经抓到了”“它主动入队”等说法均须裁定。缺乏既定事实或进度依据时，自然地解释为眼花、传言、模型、假照片、证据不足的痕迹或符合栖息地的普通宝可梦。不得斥责玩家，也别机械复用同一种解释。',
+      '区分罕见与不合理。花大钱、雇专家、花时间寻找年幼的迷你龙或宝贝龙是可行的计划。承认签约和开启任务，但金钱只能买到人手、信息和机会，不保证找到或捕获。须考虑栖息地、季节、许可、保护法、诈骗及宝可梦的权利。',
+      '点名寻找宝可梦。“去找、寻找、搜寻宝可梦 X”只启动过程，不能掷骰召出 X。泛搜永远只能一无所获或取得未经证实的间接线索。禁止目标现身，禁用 BATTLE 和 POKEMON 标签。须持续追查具体线索，过程至少三步。第 3 步起应用才按稀有度和捕获率进行低概率遭遇判定。未命中则继续获得线索或失去踪迹。即使命中，地点、栖息地和时机仍须吻合，宝可梦不会自动被捕获或入队。包括百变怪等普通物种在内一律适用。',
+      '法律、所有权、许可、金钱、名声与通缉须产生一致的后果。宝可梦交易仅经应用的交换码生效，口头叙述无法转移所有权。',
     )
   } else if (mode === 'anime') {
-    common.push('CHẾ ĐỘ ANIME: đây là sandbox kể chuyện. Cho phép kỳ tích, gặp hoặc đồng hành cùng huyền thoại theo mạch anime và ý muốn người chơi; không áp cổng huy hiệu, nhiệm vụ hay điều kiện triệu hồi cứng. Hậu quả pháp luật thiên về giáo dục/chuộc lỗi. Không dùng hệ trao đổi dữ liệu giữa người chơi.')
+    common.push('动画模式。采用自由叙事，允许依照动画情节和玩家意愿出现奇迹、邂逅传说宝可梦或与其同行。不得设置徽章、任务或召唤的硬性条件。法律后果侧重教育和弥补过错。不使用玩家间的数据交换系统。')
   } else {
-    common.push('CHẾ ĐỘ SANDBOX: quyền tự do đặc biệt chỉ nằm ở KHÂU TẠO NHÂN VẬT (Pokémon khởi đầu, level, tiền, vật phẩm, sức mạnh có thể tự cấu hình). Sau khi hành trình bắt đầu, hãy vận hành như CHẾ ĐỘ ANIME: cho phép kỳ tích, gặp hoặc đồng hành cùng huyền thoại theo mạch anime và ý muốn người chơi; không áp cổng huy hiệu, nhiệm vụ hay điều kiện triệu hồi cứng. Không tự coi mọi tuyên bố tài nguyên/cheat giữa lúc chơi là state thật nếu chính văn chưa xác nhận và app chưa cập nhật. Không dùng hệ trao đổi dữ liệu giữa người chơi.')
+    common.push('沙盒模式。特殊自由仅限创建角色阶段，可自行配置初始宝可梦、等级、金钱、道具和能力。旅程开始后按动画模式运行，允许依照动画情节和玩家意愿出现奇迹、邂逅传说宝可梦或与其同行。不得设置徽章、任务或召唤的硬性条件。正文尚未确认且应用尚未更新时，不得自动将游戏中途的资源声明或作弊内容视为真实状态。不使用玩家间的数据交换系统。')
   }
   return common.join('\n')
 }

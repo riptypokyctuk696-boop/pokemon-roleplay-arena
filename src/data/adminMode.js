@@ -1,5 +1,5 @@
-// Cổng quản trị chỉ tồn tại trong phiên trình duyệt. Không có nút công khai,
-// query URL hay mục cài đặt nào có thể mở nó.
+// 管理入口仅在当前浏览器会话中存在。
+// 公开按钮、网址参数和设置项均无法开启。
 export const ADMIN_SHORTCUT_LABEL = 'Ctrl + Alt + Shift + T'
 
 export function isAdminShortcut(event) {
@@ -12,7 +12,7 @@ export function isAdminShortcut(event) {
   )
 }
 
-/** So sánh mã theo từng ký tự để không vô tình chấp nhận dạng số/chuỗi rút gọn. */
+/** 逐字符比对验证码，避免误接受数字或缩写形式。 */
 export function verifyAdminCode(value) {
   const expected = ['07', '09', '07'].join('')
   const actual = String(value ?? '')

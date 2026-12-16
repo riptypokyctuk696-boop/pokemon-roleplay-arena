@@ -18,7 +18,7 @@ export default function PokemonToggle({ checked, onChange, label, hint, disabled
           <span className="ui-toggle__head">
             {label && <span className="ui-toggle__label">{label}</span>}
             <span className={`ui-toggle__state ${checked ? 'ui-toggle__state--on' : 'ui-toggle__state--off'}`}>
-              {checked ? 'Bật' : 'Tắt'}
+              {checked ? '开启' : '关闭'}
             </span>
           </span>
           {hint && <span className="ui-toggle__hint">{hint}</span>}

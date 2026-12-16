@@ -24,10 +24,7 @@ function normalizeTypes(raw) {
   return normalized.length ? [...new Set(normalized)].slice(0, 2) : ['normal']
 }
 
-/**
- * Dò Pokédex mềm: exact name/species trước, sau đó khớp chứa duy nhất. Không
- * tự chọn một loài mơ hồ vì fuzzy sai còn nguy hiểm hơn để custom fallback.
- */
+/** 优先精确匹配名称或物种，再尝试唯一的包含匹配。有歧义时保留自创物种，避免错误归类。 */
 export function resolveSpeciesEntryFlexible(pokedex = [], rawName = '') {
   const wanted = normalizeMonTarget(rawName)
   if (!wanted) return null
@@ -43,16 +40,13 @@ export function resolveSpeciesEntryFlexible(pokedex = [], rawName = '') {
   return null
 }
 
-/**
- * Canon có thể tạo Pokémon/form fan-made. Ta tạo một species entry tối thiểu
- * nhưng hợp lệ với battle/UI thay vì vứt event chỉ vì Pokédex không biết nó.
- */
+/** 剧情可以创造宝可梦或形态。图鉴查不到时生成对战和界面所需的最小物种数据，保留该事件。 */
 export function buildCustomSpeciesEntry(rawName, meta = {}) {
-  const name = String(rawName ?? meta.name ?? 'Pokémon tự tạo').trim() || 'Pokémon tự tạo'
+  const name = String(rawName ?? meta.name ?? '自创宝可梦').trim() || '自创宝可梦'
   const species = `custom-${slugify(name)}`
   const abilities = meta.abilities && typeof meta.abilities === 'object'
     ? meta.abilities
-    : { 0: String(meta.ability ?? 'Không rõ') }
+    : { 0: String(meta.ability ?? '未知') }
   return {
     name,
     species,
@@ -72,6 +66,6 @@ export function buildCustomSpeciesEntry(rawName, meta = {}) {
     hasEvo: Boolean(meta.hasEvo),
     hasPrevo: Boolean(meta.hasPrevo),
     custom: true,
-    description: String(meta.description ?? 'Pokémon hoặc hình thái do cốt truyện tạo ra.'),
+    description: String(meta.description ?? '剧情中出现的原创宝可梦或形态。'),
   }
 }
