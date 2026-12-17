@@ -1,7 +1,4 @@
-// ============ POKÉDEX HÀNH TRÌNH (đợt 86) ============
-// `pokedexSpecies` là cơ sở dữ liệu loài; file này lưu TIẾN ĐỘ của riêng
-// hành trình: đã tận mắt gặp loài nào và đã sở hữu loài nào. Record dùng
-// National Dex number khi có để các form không làm phình sai tổng số loài.
+// 第 86 版。pokedexSpecies 是物种资料，本模块单独维护这次旅程中遇见和捕获的记录。
 
 function id(value) {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -76,10 +73,7 @@ export function normalizePokedexRecords(raw) {
   return clean
 }
 
-/**
- * Trả về chính object cũ nếu không có gì thay đổi để effect đồng bộ party
- * không tạo vòng render/persist vô ích.
- */
+/** 未发生变化时复用原对象，避免队伍同步触发反复渲染和写入。 */
 export function recordPokedexEncounter(records, subject, options = {}, pokedex = []) {
   const entry = resolveDexEntry(subject, pokedex)
   if (!entry) return records ?? {}
@@ -87,8 +81,7 @@ export function recordPokedexEncounter(records, subject, options = {}, pokedex =
   if (!key) return records ?? {}
 
   const current = normalizePokedexRecords(records)
-  // Cache Pokédex fallback có thể từng ghi `s:bulbasaur`; khi database đầy
-  // đủ tải xong ta biết #001 và phải nâng sang `n1`, không để đếm thành hai.
+  // 完整图鉴可用时把旧回退缓存中的 s:bulbasaur 等键升级到 n1 等编号，同一物种只计一次。
   const entryIds = [entry.species, entry.baseSpeciesId, entry.name].map(id).filter(Boolean)
   const alias = current[key]
     ? null
@@ -117,7 +110,7 @@ export function recordPokedexEncounter(records, subject, options = {}, pokedex =
     key,
     num: Number.isFinite(num) && num > 0 ? num : null,
     species: entry.species ?? previous?.species ?? id(entry.name),
-    name: entry.name ?? previous?.name ?? entry.species ?? 'Không rõ',
+    name: entry.name ?? previous?.name ?? entry.species ?? '未知',
     spriteId: entry.spriteId ?? previous?.spriteId ?? entry.species ?? null,
     types: Array.isArray(entry.types) ? [...entry.types] : (previous?.types ?? []),
     gen: Number(entry.gen) || previous?.gen || null,

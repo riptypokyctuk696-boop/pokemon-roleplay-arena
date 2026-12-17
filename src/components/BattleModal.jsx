@@ -33,14 +33,14 @@ import {
 } from '../data/pokemonHeldItems.js'
 import { ensurePokemonIdentity } from '../data/persistentIdentity.js'
 
-// Trạng thái chính: bỏng, tê liệt, ngủ, độc/độc nặng và đóng băng.
+// 主要异常状态包括灼伤、麻痹、睡眠、中毒、剧毒和冰冻。
 const STATUS_INFO = {
-  brn: { label: 'Bỏng', short: 'BRN', color: 'var(--coral)' },
-  par: { label: 'Tê liệt', short: 'PAR', color: 'var(--amber)' },
-  slp: { label: 'Ngủ', short: 'SLP', color: 'var(--text-dim)' },
-  psn: { label: 'Nhiễm độc', short: 'PSN', color: '#a86de0' },
-  tox: { label: 'Nhiễm độc nặng', short: 'TOX', color: '#8f45ca' },
-  frz: { label: 'Đóng băng', short: 'FRZ', color: '#79d8ef' },
+  brn: { label: '灼伤', short: '灼伤', color: 'var(--coral)' },
+  par: { label: '麻痹', short: '麻痹', color: 'var(--amber)' },
+  slp: { label: '睡眠', short: '睡眠', color: 'var(--text-dim)' },
+  psn: { label: '中毒', short: '中毒', color: '#a86de0' },
+  tox: { label: '剧毒', short: '剧毒', color: '#8f45ca' },
+  frz: { label: '冰冻', short: '冰冻', color: '#79d8ef' },
 }
 
 function moveWeatherKey(move) {
@@ -52,20 +52,9 @@ function moveWeatherKey(move) {
   return null
 }
 
-// Công thức sát thương RÚT GỌN cho bản demo giao diện.
-// Đợt 77 đã bổ sung thứ tự theo Speed/priority, accuracy, Ability, thời tiết,
-// drain/recoil/multihit và trạng thái. Crit/PP/item cầm vẫn là phần mở rộng sau.
-// Công thức sát thương — ưu tiên dùng ĐÚNG Atk/Def hoặc SpAtk/SpDef thật của
-// từng loài (khi đã có baseStats thật từ Showdown) theo tinh thần công thức
-// gốc của game Pokémon: dame phụ thuộc đúng loại chiêu (Physical dùng
-// Atk/Def, Special dùng SpAtk/SpDef) — không còn kiểu "chiêu power cao nhất
-// là tối ưu" bất kể stat có hợp hay không. Có random 0.85-1.00 giống game gốc.
-// ===== BẬC CHỈ SỐ (stat stages, đợt 27) =====
-// Đúng game gốc: mỗi chỉ số có bậc -6..+6, hệ số = (2+bậc)/2 khi dương,
-// 2/(2-bậc) khi âm (VD +2 = x2, -1 = x0.67). Bậc tăng/giảm từ hiệu ứng phụ
-// của chiêu (secondary.boosts lên đối thủ, self.boosts lên chính mình).
+// 伤害按物理或特殊分类分别取攻击与防御或特攻与特防，使用 Showdown 的种族值数据和 0.85 到 1 的随机修正。结算还要考虑速度、优先度、命中、特性、天气、吸取、反作用力、多次命中和异常状态。能力等级为 −6 到 +6，正值倍率为 (2+等级)/2，负值为 2/(2−等级)。secondary.boosts 作用于对手，self.boosts 作用于自身。
 export const STAGE_ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 }
-const STAGE_STAT_LABELS = { atk: 'Tấn công', def: 'Phòng thủ', spa: 'TC đặc biệt', spd: 'PT đặc biệt', spe: 'Tốc độ', acc: 'Chính xác', eva: 'Né tránh' }
+const STAGE_STAT_LABELS = { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度', acc: '命中', eva: '闪避' }
 
 export function stageMult(stage) {
   return stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage)
@@ -74,17 +63,13 @@ export function stageMult(stage) {
 export function computeDamage(move, attacker, defender, atkStages = STAGE_ZERO, defStages = STAGE_ZERO, weatherKey = null, options = {}) {
   const defenderTypes = defenderTypesWithHeldItem(defender, move.type)
   const eff = getEffectivenessMulti(move.type, defenderTypes?.length ? defenderTypes : ['normal'])
-  // Miễn nhiễm hệ phải gây đúng 0 sát thương. Bản cũ Math.max(1, ...) làm
-  // chiêu hệ Đất vẫn rút 1 HP của Flying/Ghost miễn nhiễm.
+  // 属性免疫时伤害必须为 0，不能被 Math.max(1, ...) 抬到 1。
   if (eff === 0) return 0
-  // Dragon Rage/Sonic Boom/Night Shade/Seismic Toss dùng sát thương cố định,
-  // không chạy qua công thức chỉ số, STAB hay chí mạng nhưng vẫn tôn trọng
-  // miễn nhiễm hệ. Showdown biểu diễn chúng bằng `damage: số | 'level'`.
+  // 龙之怒、音爆、黑夜魔影和地球上投采用固定伤害，跳过能力值、属性一致加成和要害修正，但保留属性免疫。Showdown 用数字或 'level' 表示 damage。
   if (Number.isFinite(move.damage)) return Math.max(0, Number(move.damage))
   if (String(move.damage).toLowerCase() === 'level') return Math.max(1, Number(attacker.level) || 1)
   if (move.power <= 0) return 0
-  // STAB có xét TERASTAL (đợt 30, đúng cơ chế Gen 9): tera trùng hệ GỐC →
-  // x2.0 cho hệ đó; hệ gốc còn lại vẫn giữ STAB 1.5 dù types hiện tại đã đổi.
+  // 第九世代的太晶化规则。太晶属性与原属性相同时，该属性的加成升至 2 倍，另一原属性仍保留 1.5 倍加成。
   let stab = 1
   if (attacker.tera) {
     if (move.type === attacker.tera) {
@@ -97,11 +82,10 @@ export function computeDamage(move, attacker, defender, atkStages = STAGE_ZERO, 
   }
   const randomFactor = (85 + Math.floor(Math.random() * 16)) / 100
   const levelFactor = (2 * attacker.level) / 5 + 2
-  // Bỏng giảm 1 nửa sát thương chiêu Vật Lý gây ra — đúng cơ chế game gốc.
+  // 灼伤时物理招式造成的伤害减半。
   const burnPenalty = attacker.status === 'brn' && move.category !== 'Special' && !hasAbility(attacker, 'Guts') ? 0.5 : 1
   const isSpecial = move.category === 'Special'
-  // Unaware bỏ qua bậc tấn công của đối thủ khi phòng thủ, hoặc bỏ qua bậc
-  // phòng thủ của đối thủ khi chính Pokémon Unaware tấn công.
+  // 纯朴在防守时忽略对手的攻击等级，进攻时忽略对手的防御等级。
   const rawAtkStage = hasAbility(defender, 'Unaware') ? 0 : (atkStages[isSpecial ? 'spa' : 'atk'] ?? 0)
   const rawDefStage = hasAbility(attacker, 'Unaware') ? 0 : (defStages[isSpecial ? 'spd' : 'def'] ?? 0)
   const atkStage = options.critical ? Math.max(0, rawAtkStage) : rawAtkStage
@@ -118,28 +102,24 @@ export function computeDamage(move, attacker, defender, atkStages = STAGE_ZERO, 
     return Math.max(1, Math.round(base * stab * eff * randomFactor * (options.critical ? 1.5 : 1) * heldItemDamageMultiplier(attacker, move, eff, defender)))
   }
 
-  // Fallback khi 1 trong 2 bên không có baseStats thật (VD loài dự phòng
-  // trong danh sách 151 tĩnh) — dùng tỉ lệ chênh lệch level thay cho Atk/Def.
+  // 一方缺少种族值时（例如静态备用图鉴），用双方等级比代替攻防比。
   const base = (levelFactor * move.power * burnPenalty) / 50 + 2
   const levelRatio = (attacker.level / defender.level) * (atkStageMult / (defStageMult * weatherDefenseMultiplier(defender, move, weatherKey)))
   return Math.max(1, Math.round(base * levelRatio * stab * eff * randomFactor * (options.critical ? 1.5 : 1) * heldItemDamageMultiplier(attacker, move, eff, defender)))
 }
 
 function effLabel(mult) {
-  if (mult > 1) return 'Hiệu quả tốt!'
-  if (mult < 1 && mult > 0) return 'Hiệu quả không tốt...'
-  if (mult === 0) return 'Không có tác dụng.'
+  if (mult > 1) return '效果拔群！'
+  if (mult < 1 && mult > 0) return '效果不理想……'
+  if (mult === 0) return '没有效果。'
   return null
 }
 
-// Bảng thông tin (tên/level/type/HP) của 1 bên, KHÔNG kèm sprite —
-// dùng trong layout sân đấu để đặt lệch nhau kiểu game gốc.
-// Chip bậc chỉ số: chỉ hiện bậc khác 0, xanh khi dương, đỏ khi âm — trả lời
-// đúng câu "sao biết tấn công đã tăng giảm bao nhiêu bậc".
+// 名称、等级、属性和 HP 面板与图像分开摆放。非零能力等级才显示，正值绿色，负值红色。
 function StageChips({ stages }) {
   const entries = Object.entries(stages ?? {}).filter(([, v]) => v !== 0)
   if (entries.length === 0) return null
-  const short = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', acc: 'Acc', eva: 'Eva' }
+  const short = STAGE_STAT_LABELS
   return (
     <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginTop: 3 }}>
       {entries.map(([k, v]) => (
@@ -181,12 +161,12 @@ function StatusCard({ mon, align, stages }) {
         ))}
         {mon.tera && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 999, color: '#0d1a16', background: TYPE_COLORS[mon.tera] ?? '#5fd7e8' }}>
-            💎 TERA {mon.tera.toUpperCase()}
+            💎 太晶化 {TYPE_LABELS[mon.tera] ?? mon.tera.toUpperCase()}
           </span>
         )}
         {mon.dyna && (
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 999, color: '#fff', background: '#d93a3a' }}>
-            DMAX
+            极巨化
           </span>
         )}
         {mon.status && STATUS_INFO[mon.status] && (
@@ -204,10 +184,10 @@ function StatusCard({ mon, align, stages }) {
             {STATUS_INFO[mon.status].short}
           </span>
         )}
-        <span title="Ability" style={{ fontFamily: 'var(--font-mono)', fontSize: 8.5, color: 'var(--text-dim)' }}>
+        <span title="特性" style={{ fontFamily: 'var(--font-mono)', fontSize: 8.5, color: 'var(--text-dim)' }}>
           ◇ {abilityLabel(mon)}
         </span>
-        <span title="Trang bị Pokémon" style={{ fontFamily: 'var(--font-mono)', fontSize: 8.5, color: mon.heldItem ? 'var(--amber)' : 'var(--text-dim)' }}>
+        <span title="宝可梦携带道具" style={{ fontFamily: 'var(--font-mono)', fontSize: 8.5, color: mon.heldItem ? 'var(--amber)' : 'var(--text-dim)' }}>
           ◆ {heldItemLabel(mon)}
         </span>
       </div>
@@ -217,8 +197,7 @@ function StatusCard({ mon, align, stages }) {
   )
 }
 
-// Sân đấu kiểu Pokémon cổ điển: địch ở góc trên-phải (bảng info trên-trái,
-// sprite trên-phải), mình ở góc dưới-trái (sprite dưới-trái, bảng info dưới-phải).
+// 经典对战布局。敌方图像靠右上，信息在左上。我方图像靠左下，信息在右下。
 function Battlefield({ playerMon, enemyMon, pStages, eStages }) {
   return (
     <div className="tv-field"
@@ -244,26 +223,17 @@ function Battlefield({ playerMon, enemyMon, pStages, eStages }) {
   )
 }
 
-// ============ QUẠT CƠ CHẾ ĐẶC BIỆT (đợt 30) ============
-// Nút TRÒN ở góc trên-trái ô 4 chiêu. Bấm → 4 nút tròn nhỏ XOÈ RA theo hình
-// cái quạt, lần lượt TRÁI → PHẢI: MEGA, Z-MOVE, DYNAMAX, TERASTAL. Đúng luật
-// game thật: mỗi trận chỉ dùng được 1 cơ chế (chọn 1 là các nút còn lại khoá).
-// Đợt 34: chữ M/Z/D/T → BIỂU TƯỢNG; nút Tera đổi màu theo HỆ tera của
-// Pokémon (options.tera.color truyền vào), nhãn Z-move trên nút chiêu đổi
-// màu theo hệ chiêu. Cung quạt thu hẹp + wrapper thêm padding trái để nút
-// Mega không bị cắt ngoài mép panel (bug phát hiện qua ảnh chụp của người
-// dùng: góc 170° đẩy nút ra ngoài vùng nhìn).
+// 招式区左上角的圆形按钮展开四个扇形排列的图标，依次为超级进化、Z 招式、极巨化和太晶化。每场只能使用一种。太晶图标按 options.tera.color 着色，Z 招式标签随招式属性变色。缩小扇面并增加左侧内边距，避免最左的按钮被裁切。
 const GIMMICK_META = {
-  mega:    { icon: '🧬', label: 'Mega Evolution', color: '#c96ee8' },
-  zmove:   { icon: '⚡', label: 'Z-Move',         color: '#e8b84a' },
-  dynamax: { icon: '🌀', label: 'Dynamax',        color: '#e05252' },
-  tera:    { icon: '💎', label: 'Terastal',       color: '#5fd7e8' },
+  mega:    { icon: '🧬', label: '超级进化', color: '#c96ee8' },
+  zmove:   { icon: '⚡', label: 'Z 招式',         color: '#e8b84a' },
+  dynamax: { icon: '🌀', label: '极巨化',        color: '#e05252' },
+  tera:    { icon: '💎', label: '太晶化',       color: '#5fd7e8' },
 }
 const GIMMICK_ORDER = ['mega', 'zmove', 'dynamax', 'tera']
 
 function GimmickFan({ open, onToggle, options, used, busy }) {
-  // Cung quạt phía trên nút gốc: 150° (trái) → 15° (phải), bán kính 48px —
-  // thu hẹp so với bản đầu để cả 4 nút nằm gọn trong panel.
+  // 扇形角度从左侧 150° 到右侧 15°，半径 48 像素，让四个按钮都在面板内。
   const R = 48
   const angles = [150, 105, 60, 15]
   return (
@@ -281,7 +251,7 @@ function GimmickFan({ open, onToggle, options, used, busy }) {
           <button
             key={key}
             onClick={() => !disabled && opt.onPick()}
-            title={isUsed ? `${meta.label} — đã dùng trong trận này` : opt.available ? meta.label : `${meta.label} — ${opt.reason}`}
+            title={isUsed ? `${meta.label} — 本场已使用` : opt.available ? meta.label : `${meta.label} — ${opt.reason}`}
             disabled={disabled}
             style={{
               position: 'absolute',
@@ -305,10 +275,10 @@ function GimmickFan({ open, onToggle, options, used, busy }) {
           </button>
         )
       })}
-      {/* Nút gốc hình tròn */}
+      {/* 圆形主按钮 */}
       <button
         onClick={onToggle}
-        title="Cơ chế đặc biệt: Mega / Z-Move / Dynamax / Terastal (1 lần mỗi trận)"
+        title="特殊机制（每场限用一次）：超级进化 / Z 招式 / 极巨化 / 太晶化"
         style={{
           position: 'relative', zIndex: 4,
           width: 36, height: 36, borderRadius: '50%',
@@ -327,7 +297,7 @@ function GimmickFan({ open, onToggle, options, used, busy }) {
   )
 }
 
-// Nút vuông kiểu menu chiến đấu Pokémon cổ điển (FIGHT / BAG / POKÉMON / RUN).
+// 经典对战菜单的方形按钮，包括战斗、背包、宝可梦和逃跑。
 function MenuButton({ label, sub, color, onClick, disabled }) {
   return (
     <button className="tv-command" data-action={label}
@@ -354,17 +324,8 @@ function MenuButton({ label, sub, color, onClick, disabled }) {
   )
 }
 
-/**
- * Modal chiến đấu hình vuông, bật lên khi người chơi bấm quả pokeball
- * ngay trong dòng truyện. Menu chính kiểu Pokémon cổ điển: FIGHT / BAG /
- * POKÉMON / RUN. Khi trận kết thúc (thắng/thua/chạy trốn), gọi
- * onBattleEnd(outcome) với outcome ∈ {'win','lose','escaped'} để component
- * cha (RoleplayChat) tự động gửi kết quả cho AI viết tiếp truyện.
- *
- * isWild: hiện tại luôn coi là trận hoang dã (cho phép RUN). Khi hệ thống
- * phân biệt được trận với NPC/trainer (không được chạy), truyền isWild=false.
- */
-// Đợt 81: điều kiện gimmick được kiểm tra tập trung trong pokemonHeldItems.js.
+/** 点击正文中的精灵球打开对战弹窗。通过 onBattleEnd(outcome) 将胜负或逃跑结果交给 RoleplayChat，让 AI 续写剧情。野生对战允许逃跑，训练家对战传入 isWild=false。 */
+// 特殊机制的使用条件统一由 pokemonHeldItems.js 校验。
 
 function initialBattleLog(uiLanguage, enemyName, isWild) {
   if (uiLanguage === 'zh') return isWild
@@ -374,8 +335,8 @@ function initialBattleLog(uiLanguage, enemyName, isWild) {
     ? `A wild ${enemyName} appeared!`
     : `The opposing Trainer sent out ${enemyName}!`
   return isWild
-    ? `Một ${enemyName} hoang dã xuất hiện!`
-    : `${enemyName} của huấn luyện viên đối thủ xuất trận!`
+    ? `野生的${enemyName}出现了！`
+    : `${enemyName}由对方训练家派出！`
 }
 
 
@@ -390,8 +351,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     : [initialBattleLog(uiLanguage, enemyMon.name, isWild)])
   const [busy, setBusy] = useState(false)
   const [finished, setFinished] = useState(Boolean(initialBattleState?.finished))
-  // Đợt 87: trainer có đội bền vững được đánh liên tiếp trong CÙNG một
-  // trận. `enemyMon` vẫn là cá thể trên sân; reserves giữ các slot chưa ra.
+  // 训练家持久队伍在同一场对战中依次出战，enemyMon 是当前个体，reserves 保存尚未上场的队员。
   const [enemyReserves, setEnemyReserves] = useState(() => Array.isArray(initialBattleState?.enemyReserves)
     ? initialBattleState.enemyReserves.map((mon) => ({ ...mon }))
     : (Array.isArray(initialEnemyTeam) ? initialEnemyTeam.slice(1).map((mon) => ({ ...mon })) : []))
@@ -404,22 +364,19 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
   // 'main' | 'fight' | 'bag' | 'revive' | 'party' | 'talk'
   const [menu, setMenu] = useState('main')
   const [pendingReviveItem, setPendingReviveItem] = useState(null)
-  // Lý do kết thúc đặc biệt do THUYẾT PHỤC: 'calm' (đối phương nguôi giận,
-  // hoà), 'join' (Pokémon hoang dã bị dụ theo mình), 'flee' (đối phương bỏ
-  // chạy). null = kết thúc thường (thắng/thua/tự chạy).
+  // 交谈结果中 calm 为和解，join 为野生宝可梦加入，flee 为对手逃走。普通胜负或主动逃跑时此处为 null。
   const [endReason, setEndReason] = useState(initialBattleState?.endReason ?? null)
-  // Ghi "đã thấy" bằng sự kiện gameplay thật, không cần AI nhớ khai tag.
+  // 通过实际游戏事件记录图鉴中的已见状态，无需依赖 AI 标签。
   useEffect(() => {
     if (!enemyMon) return
     markPokedexSeen(enemyMon, { source: isWild ? 'wild-battle' : 'trainer-battle', location: playerLocation, date: storyDate })
   }, [enemyMon, isWild, markPokedexSeen, playerLocation, storyDate])
   const [talkInput, setTalkInput] = useState('')
-  // Bậc chỉ số và thời tiết là state của TRẬN, không phải của modal. Vì modal
-  // có thể bị Ẩn rồi mở lại, phải khôi phục chúng từ message thay vì reset.
+  // 能力等级和天气属于本场对战。面板隐藏后再次打开时从消息恢复，不能重置。
   const [pStages, setPStages] = useState(() => ({ ...STAGE_ZERO, ...(initialBattleState?.pStages ?? {}) }))
   const [eStages, setEStages] = useState(() => ({ ...STAGE_ZERO, ...(initialBattleState?.eStages ?? {}) }))
   const [battleEnv, setBattleEnv] = useState(restoredEnv)
-  // null = thời tiết của chính văn kéo dài hết trận; số = thời tiết do Ability.
+  // null 表示剧情天气持续整场，数字表示特性引起的天气剩余回合数。
   const [weatherTurns, setWeatherTurns] = useState(initialBattleState?.weatherTurns ?? null)
   const battleEnvRef = useRef(restoredEnv)
   const entryAbilitiesAppliedRef = useRef(Boolean(initialBattleState?.entryAbilitiesApplied))
@@ -431,29 +388,23 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
   ))
   useEffect(() => { battleEnvRef.current = battleEnv }, [battleEnv])
 
-  // ============ CƠ CHẾ ĐẶC BIỆT (đợt 30): Mega / Z / Dynamax / Tera ============
+  // 特殊机制，包括超级进化、Z 招式、极巨化和太晶化。
   const [gimmickOpen, setGimmickOpen] = useState(false)
-  const [gimmickUsed, setGimmickUsed] = useState(initialBattleState?.gimmickUsed ?? null) // 'mega'|'zmove'|'dynamax'|'tera' — 1 cơ chế/trận
-  const [zArmed, setZArmed] = useState(false) // đã bấm Z → chọn 1 trong 4 chiêu để phóng bản Z
+  const [gimmickUsed, setGimmickUsed] = useState(initialBattleState?.gimmickUsed ?? null) // 每场限一种机制，可取 mega、zmove、dynamax 或 tera。
+  const [zArmed, setZArmed] = useState(false) // 按下 Z 后选择一个招式发动其 Z 版本。
   const [dynaTurnsLeft, setDynaTurnsLeft] = useState(initialBattleState?.dynaTurnsLeft ?? 0)
-  const [megaPickOpen, setMegaPickOpen] = useState(false) // loài có 2 mega (X/Y) → hỏi chọn
-  // Đợt 110: Tera Orb chỉ mở quyền Terastalize; HỆ TERA của trận do chính
-  // người chơi chọn lúc bấm Tera, không auto dùng teraType/default của Showdown.
+  const [megaPickOpen, setMegaPickOpen] = useState(false) // 有 X 和 Y 两种超级进化形态时让玩家选择。
+  // 太晶珠只授予太晶化资格，发动时由玩家选择属性，不自动采用 Showdown 默认值或 teraType。
   const [teraPickOpen, setTeraPickOpen] = useState(false)
-  const preGimmickRef = useRef(initialBattleState?.preGimmick ? { ...initialBattleState.preGimmick } : null) // bản gốc playerMon trước khi biến hình — để trả về khi hết trận
+  const preGimmickRef = useRef(initialBattleState?.preGimmick ? { ...initialBattleState.preGimmick } : null) // 保存变身前的 playerMon 供对战结束后恢复。
 
-  // Khi Ẩn giữa Mega/Dynamax/Tera, context đã được trả về dạng gốc để HUD
-  // không bị kẹt. Mở lại trận thì phục hồi đúng dạng đang chiến đấu trước đó.
+  // 隐藏时上下文恢复原形以保证状态栏正确。重开面板时恢复之前的战斗形态。
   useEffect(() => {
     if (initialBattleState?.playerBattleMon) setPlayerMon({ ...initialBattleState.playerBattleMon })
     if (initialBattleState?.enemy) setEnemyMon({ ...initialBattleState.enemy })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ===== NHẠC "SẮP GỤC" (đợt 71) =====
-  // Chủ dự án thêm file low hp.mp3: chỉ bật khi Pokémon đang ra trận tụt
-  // dưới 20% máu, tắt ngay khi hồi lên hoặc trận kết thúc. Đây là override
-  // ĐÈ LÊN nhạc trận (đẩy vào sau nên thắng), và mang theo danh sách nhạc
-  // trận làm dự phòng để nếu thiếu file thì nhạc trận vẫn chạy chứ không câm.
+  // 出战宝可梦 HP 低于 20% 时播放 low hp.mp3，恢复或对战结束后关闭。后加入的覆盖项优先，保留战斗曲目列表作为文件缺失时的后备。
   const hpRatio = (playerMon?.hp ?? 0) / Math.max(1, playerMon?.maxHp ?? 1)
   const lowHp = Boolean(playerMon) && playerMon.hp > 0 && hpRatio <= LOW_HP_RATIO
   useEffect(() => {
@@ -463,25 +414,19 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       musicManager.popOverride('low-hp')
     }
   }, [lowHp, finished, enemyMon])
-  // Rời bảng chiến đấu thì dọn override (bấm Ẩn / unmount).
+  // 隐藏或卸载时移除音乐覆盖。
   useEffect(() => () => musicManager.popOverride('low-hp'), [])
-  // Đợt 71: bấm "Ẩn" GIỮA TRẬN khi đang Mega/Dynamax/Tera thì trước đây
-  // Pokémon kẹt luôn ở dạng biến hình ngoài truyện (chỉ "Tiếp tục câu
-  // chuyện" mới trả về bản gốc). Từ đợt này máu được GIỮ LẠI sau trận nên
-  // kẹt dạng biến hình còn làm sai cả maxHp — trả về bản gốc khi unmount.
-  // revertGimmicks dùng functional updater nên an toàn, và tự no-op nếu
-  // handleContinue đã xử lý xong (preGimmickRef đã null).
+  // 卸载时恢复原形，避免中途隐藏让临时形态及错误的 maxHp 留在剧情中。revertGimmicks 用函数式更新。若 handleContinue 已清空 preGimmickRef，重复调用无效。
   useEffect(() => () => revertGimmicks(), [])
 
-  // Các forme Mega của loài đang ra trận (dò từ pokedex thật: baseSpeciesId
-  // trỏ về loài gốc + tên chứa "-Mega"). Charizard/Mewtwo có 2 bản X/Y.
+  // 通过图鉴的 baseSpeciesId 和名称中的 -Mega 查找超级进化形态。喷火龙和超梦各有 X、Y 两种。
   const megaFormes = useMemo(() => {
     if (!pokedexSpecies || playerMon.name.includes('-Mega')) return []
     return pokedexSpecies.filter(
       (e) => e.baseSpeciesId === playerMon.species && /-Mega/.test(e.name),
     )
   }, [pokedexSpecies, playerMon.species, playerMon.name])
-  // Forme Gigantamax (nếu có) — dùng làm sprite khi Dynamax cho đẹp.
+  // 极巨化时优先使用超极巨化形态的图像。
   const gmaxForme = useMemo(() => {
     if (!pokedexSpecies) return null
     return pokedexSpecies.find((e) => e.baseSpeciesId === playerMon.species && /-Gmax/.test(e.name)) ?? null
@@ -506,19 +451,15 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     }
   }
 
-  // MEGA: biến hình THẬT — stats/hệ/sprite của forme Mega ở cùng level, GIỮ
-  // nguyên HP hiện tại (đúng game: base HP của Mega không đổi), giữ nguyên
-  // 4 chiêu + trạng thái. Kéo dài hết trận.
+  // 超级进化采用同等级新形态的能力值、属性和图像，保留现有 HP、招式和异常状态，持续至对战结束。
   function doMega(megaEntry) {
     const permission = canUseMegaWithItems(playerMon, megaEntry, inventory, devUnlockGimmicks)
     if (!permission.ok) {
-      pushLog(`Không thể Mega Evolution: ${permission.reason}`)
+      pushLog(`无法超级进化：${permission.reason}`)
       return
     }
     backupOnce()
-    // Mega là CÙNG CÁ THỂ: giữ uid/IV/EV/Nature/EXP/thân mật và tính lại
-    // stats bằng baseStats của forme Mega. Bản cũ gọi buildWildMon trực tiếp
-    // nên random lại cả cá thể, làm Ability/IV/uid trong trận bị lệch.
+    // 超级进化保留同一个体的 uid、个体值、努力值、性格、经验和亲密度，按新形态种族值重算能力。直接调用 buildWildMon 会重新随机生成个体。
     const megaAbility = resolveAbilityForEntry(megaEntry, playerMon.abilitySlot, playerMon.uid)
     const transformed = recomputeMonStats({
       ...playerMon,
@@ -538,11 +479,10 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setGimmickUsed('mega')
     setGimmickOpen(false)
     setMegaPickOpen(false)
-    pushLog(`✦ ${playerMon.name} MEGA TIẾN HOÁ thành ${megaEntry.name}!`)
+    pushLog(`✦ ${playerMon.name}超级进化成了${megaEntry.name}！`)
   }
 
-  // Z-MOVE: bấm Z → chọn 1 chiêu SÁT THƯƠNG để phóng bản Z (power theo bảng
-  // xấp xỉ game gốc: <60→100 … ≥140→200). Dùng đúng 1 lần.
+  // 按 Z 后选择攻击招式，仅可发动一次。威力按近似原作的表格换算，低于 60 变为 100，达到 140 变为 200。
   function zPower(p) {
     if (p >= 140) return 200
     if (p >= 130) return 195
@@ -588,8 +528,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     }
   }
 
-  // DYNAMAX: HP hiện tại + tối đa x2 trong 3 lượt, sprite phóng to (dùng forme
-  // Gigantamax nếu loài có). Hết 3 lượt tự trở về, HP chia đôi theo tỉ lệ.
+  // 极巨化持续三回合，当前和最大 HP 翻倍，放大图像并优先采用超极巨化形态。结束时按比例减半。
   function doDynamax() {
     backupOnce()
     const dynaLevel = Math.max(0, Math.min(10, Number(playerMon.dynamaxLevel) || 0))
@@ -606,7 +545,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setDynaTurnsLeft(3)
     setGimmickUsed('dynamax')
     setGimmickOpen(false)
-    pushLog(`✦ ${playerMon.name} DYNAMAX — khổng lồ hoá trong 3 lượt${canGmax ? ` (dạng ${gmaxForme.name})` : ''}!`)
+    pushLog(`✦ ${playerMon.name}极巨化了，持续 3 回合${canGmax ? `（形态：${gmaxForme.name}）` : ''}！`)
   }
 
   function endDynamax() {
@@ -619,12 +558,10 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       hp: Math.max(m.hp > 0 ? 1 : 0, Math.round(m.hp / (m.dynaHpMultiplier || 1))),
       dynaHpMultiplier: undefined,
     }))
-    pushLog(`${preGimmickRef.current?.name ?? playerMon.name} trở về kích thước bình thường.`)
+    pushLog(`${preGimmickRef.current?.name ?? playerMon.name}恢复了正常大小。`)
   }
 
-  // Ba lượt Dynamax là ba HÀNH ĐỘNG của Pokémon, không chỉ riêng lúc bấm FIGHT.
-  // Dùng đồ hoặc nói chuyện thất bại cũng tiêu một lượt; đổi Pokémon đã kết thúc
-  // Dynamax ngay trong handleSwitchMon.
+  // 极巨化按实际行动计时。使用道具或未成功的交谈也消耗一回合，换人时 handleSwitchMon 直接终止极巨化。
   function consumeDynamaxAction() {
     if (!playerMon.dyna || gimmickUsed !== 'dynamax') return
     const left = dynaTurnsLeft - 1
@@ -632,9 +569,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (left <= 0) endDynamax()
   }
 
-  // TERASTAL đợt 110: Tera Orb KHÔNG tự quyết định hệ. Người chơi chọn
-  // một trong 18 hệ ngay lúc kích hoạt. `playerMon.teraType` vẫn là thuộc tính
-  // cá thể/canon để hiển thị ngoài trận, nhưng không ép lựa chọn battle này.
+  // 玩家发动时从 18 种属性中任选其一。playerMon.teraType 作为个体原始属性供场外展示，不限制本场选择。
   function doTera(chosenType) {
     const teraType = String(chosenType ?? '').toLowerCase()
     if (!ALL_TYPES.includes(teraType)) return
@@ -643,11 +578,10 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setGimmickUsed('tera')
     setTeraPickOpen(false)
     setGimmickOpen(false)
-    pushLog(`✦ ${playerMon.name} TERASTAL — bạn chọn hệ ${TYPE_LABELS[teraType] ?? teraType.toUpperCase()}!`)
+    pushLog(`✦ ${playerMon.name}太晶化了！你选择的属性为${TYPE_LABELS[teraType] ?? teraType.toUpperCase()}！`)
   }
 
-  // Trả mọi biến hình về bản gốc khi rời trận (Mega/Dyna/Tera đều chỉ tồn tại
-  // trong trận — đúng game). Giữ HP hiện tại theo trần của bản gốc.
+  // 离场后解除临时变身，将当前 HP 限制在原形的上限内。
   function revertGimmicks() {
     const base = preGimmickRef.current
     if (!base) return
@@ -656,21 +590,17 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     preGimmickRef.current = null
   }
 
-  // Chặn bấm "Tiếp tục câu chuyện" nhiều lần liên tiếp (tránh gửi trùng kết quả).
+  // 防止连续点击继续剧情而重复发送结果。
   const continuingRef = useRef(false)
 
-  // FIX đợt 69 (người chơi báo: "đội có 3 Pokémon mà 1 con chết là thua luôn,
-  // chưa kịp xuất con thứ 2"): trước đây con ĐANG RA TRẬN gục là battleOver
-  // ngay → khoá hết menu, ép bấm Tiếp tục và tính THUA dù còn Pokémon khoẻ.
-  // Nay chỉ thua khi TOÀN ĐỘI gục.
+  // 只有全队失去战斗能力才判负，避免仅出战个体倒下就锁住菜单。
   const healthyBackups = (party ?? []).filter(
     (pm) => pm && !isSameMon(pm, playerMon) && (pm.hp ?? 0) > 0,
   )
   const mustSwitch = playerMon.hp <= 0 && healthyBackups.length > 0
   const battleOver = (enemyMon.hp <= 0 && enemyReserves.length === 0) || (playerMon.hp <= 0 && healthyBackups.length === 0)
 
-  // Con ra trận vừa gục nhưng còn dự bị → tự mở bảng đội hình cho người chơi
-  // chọn con thay thế (đợt 69).
+  // 还有后备时自动打开队伍面板，让玩家选择替补。
   useEffect(() => {
     if (mustSwitch && !finished) setMenu('party')
   }, [mustSwitch, finished])
@@ -679,7 +609,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setLog((l) => [...l, line])
   }
 
-  /** Đưa slot trainer kế tiếp ra sân. true = trận còn tiếp diễn. */
+  /** 派出对方训练家的下一只宝可梦。返回 true 表示对战继续。 */
   function sendNextEnemy(faintedMon) {
     if (isWild || enemyReserves.length === 0) return false
     const [nextEnemy, ...remaining] = enemyReserves
@@ -687,35 +617,24 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setEnemyReserves(remaining)
     setEnemyMon({ ...nextEnemy })
     setEStages({ ...STAGE_ZERO })
-    pushLog(`Huấn luyện viên đối thủ thu ${faintedMon.name} về và cho ${nextEnemy.name} ra sân! Còn ${remaining.length} Pokémon dự bị.`)
+    pushLog(`对方训练家收回了${faintedMon.name}，派出${nextEnemy.name}！还剩${remaining.length}只后备宝可梦。`)
     applyEntryAbility(nextEnemy, 'enemy')
     return true
   }
 
-  // ===== ĐỢT 72 — "1 POKÉMON CHẾT LÀ THUA DÙ CÒN 2 CON" (tester báo lại) =====
-  // Đợt 69 tưởng đã sửa, nhưng chỉ sửa CỜ SUY RA `battleOver`. Bốn chỗ trong
-  // file này vẫn gọi thẳng `setFinished(true)` ngay khi con ra trận gục, mà
-  // `finished` mới là thứ ĐIỀU KHIỂN GIAO DIỆN: nó khoá `handleSwitchMon`
-  // (`if (busy || finished) return`), chặn bảng đội hình tự mở
-  // (`mustSwitch && !finished`), và bật thẳng màn "Tiếp tục câu chuyện" —
-  // nơi kết quả được tính là THUA. Đúng bài học "2 nút Dev" trong file bàn
-  // giao: sửa xong phải grep HẾT các điểm vào, đừng sửa mỗi chỗ dễ thấy.
-  //
-  // Nay mọi chỗ con ra trận gục đều đi qua đúng hàm này.
-  /** @returns {boolean} true nếu TOÀN ĐỘI đã gục (thua thật). */
+  // 第 72 版统一处理我方倒下事件。只修正 battleOver 不足以解决提前判负，若其他入口直接调用 setFinished(true)，仍会锁住 handleSwitchMon、阻止替补面板打开并提前进入结算。所有倒下事件都必须经此函数处理。
+  /** @returns {boolean} 仅在全队倒下、确实落败时返回 true。 */
   function reportActiveFainted(monName, faintedMon = playerMon) {
-    // Khi đổi Pokémon rồi bị đánh trả ngay, `playerMon` trong closure vẫn có
-    // thể là con vừa rút về. Phải loại đúng cá thể vừa gục theo uid, nếu không
-    // bản party cũ của nó bị đếm nhầm là một dự bị còn khoẻ.
+    // 替换后立即遭到反击时，闭包中的 playerMon 可能仍是刚撤下的个体。按 uid 排除刚倒下的宝可梦，避免把旧队伍中的副本误认为健康替补。
     const backups = (party ?? []).filter(
       (pm) => pm && !isSameMon(pm, faintedMon) && (pm.hp ?? 0) > 0,
     )
     if (backups.length === 0) {
-      pushLog(`${monName} đã gục ngã! Toàn đội đã gục — bạn thua...`)
+      pushLog(`${monName}倒下了！我方全队失去战斗能力，你输了……`)
       setFinished(true)
       return true
     }
-    pushLog(`${monName} đã gục ngã! Còn ${backups.length} Pokémon khoẻ — hãy chọn con ra trận thay thế.`)
+    pushLog(`${monName}倒下了！还有${backups.length}只宝可梦能战斗，请选择替补上场。`)
     return false
   }
 
@@ -728,10 +647,10 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       stageMap[stat] = Math.max(-6, Math.min(6, before + delta))
       const label = STAGE_STAT_LABELS[stat] ?? stat
       if (stageMap[stat] === before) {
-        lines.push(`${label} của ${targetName} không thể ${delta > 0 ? 'tăng' : 'giảm'} thêm nữa!`)
+        lines.push(`${targetName}的${label}无法再${delta > 0 ? '上升' : '下降'}了！`)
       } else {
-        const word = delta >= 2 ? 'tăng mạnh' : delta === 1 ? 'tăng' : delta === -1 ? 'giảm' : 'giảm mạnh'
-        lines.push(`${label} của ${targetName} ${word}! (bậc ${stageMap[stat] > 0 ? '+' : ''}${stageMap[stat]})`)
+        const word = delta >= 2 ? '大幅上升' : delta === 1 ? '上升' : delta === -1 ? '下降' : '大幅下降'
+        lines.push(`${targetName}的${label}${word}！（等级${stageMap[stat] > 0 ? '+' : ''}${stageMap[stat]}）`)
       }
     }
   }
@@ -744,55 +663,55 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (!STATUS_INFO[status] || statusBlocked(mon, status, weatherKey, move)) return false
     mon.status = status
     if (status === 'slp') mon.sleepTurns = 1 + Math.floor(Math.random() * 3)
-    lines.push(`${mon.name} bị ${STATUS_INFO[status].label.toLowerCase()}!`)
+    lines.push(`${mon.name}陷入了${STATUS_INFO[status].label.toLowerCase()}！`)
     return true
   }
 
   function canActLocal(mon, lines) {
     if (mon.rechargeTurn) {
       delete mon.rechargeTurn
-      lines.push(`${mon.name} phải nghỉ để hồi sức!`)
+      lines.push(`${mon.name}需要休息以恢复体力！`)
       return false
     }
     if (mon.flinched) {
       delete mon.flinched
-      lines.push(`${mon.name} chùn bước và không thể hành động!`)
+      lines.push(`${mon.name}畏缩了，无法行动！`)
       return false
     }
     if ((mon.confusedTurns ?? 0) > 0) {
       mon.confusedTurns -= 1
       if (mon.confusedTurns <= 0) {
         delete mon.confusedTurns
-        lines.push(`${mon.name} đã hết rối loạn!`)
+        lines.push(`${mon.name}摆脱了混乱！`)
       } else if (Math.random() < 1 / 3) {
         const selfHit = Math.max(1, Math.round(((2 * (mon.level ?? 1) / 5 + 2) * 40 * ((mon.stats?.atk ?? 30) / Math.max(1, mon.stats?.def ?? 30))) / 50 + 2))
         mon.hp = Math.max(0, mon.hp - selfHit)
-        lines.push(`${mon.name} rối loạn và tự làm mình mất ${selfHit} HP!`)
+        lines.push(`${mon.name}因混乱击中了自己，损失${selfHit} HP！`)
         return false
-      } else lines.push(`${mon.name} đang rối loạn nhưng vẫn hành động được.`)
+      } else lines.push(`${mon.name}虽然混乱，仍能行动。`)
     }
     if (mon.status === 'slp') {
       const turnsLeft = (mon.sleepTurns ?? 1) - 1
       if (turnsLeft > 0) {
         mon.sleepTurns = turnsLeft
-        lines.push(`${mon.name} đang ngủ say, không thể hành động.`)
+        lines.push(`${mon.name}正在熟睡，无法行动。`)
         return false
       }
       mon.status = null
       delete mon.sleepTurns
-      lines.push(`${mon.name} đã tỉnh giấc!`)
+      lines.push(`${mon.name}醒了！`)
     }
     if (mon.status === 'frz') {
       if (Math.random() < 0.2) {
         mon.status = null
-        lines.push(`${mon.name} đã tan băng!`)
+        lines.push(`${mon.name}解冻了！`)
       } else {
-        lines.push(`${mon.name} bị đóng băng, không thể hành động!`)
+        lines.push(`${mon.name}被冻住了，无法行动！`)
         return false
       }
     }
     if (mon.status === 'par' && Math.random() < 0.25) {
-      lines.push(`${mon.name} bị tê liệt, không thể cử động!`)
+      lines.push(`${mon.name}因麻痹无法动弹！`)
       return false
     }
     return true
@@ -811,7 +730,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       battleEnvRef.current = weatherEnv
       setBattleEnv(weatherEnv)
       setWeatherTurns(weatherTurnsFromHeldItem(mon, weather, 5))
-      pushLog(`${abilityLabel(mon)} của ${mon.name} làm thay đổi thời tiết!`)
+      pushLog(`${mon.name}的${abilityLabel(mon)}改变了天气！`)
     }
     if (hasAbility(mon, 'Intimidate')) {
       const setter = side === 'player' ? setEStages : setPStages
@@ -819,23 +738,21 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       const boosts = modifyBoostsByAbility(target, { atk: -1 }, { fromOpponent: true, intimidate: true })
       if (boosts?.atk) {
         setter((cur) => ({ ...cur, atk: Math.max(-6, Math.min(6, (cur.atk ?? 0) + boosts.atk)) }))
-        pushLog(`Intimidate của ${mon.name} làm giảm Tấn công của ${target.name}!`)
-      } else pushLog(`${abilityLabel(target)} giúp ${target.name} không bị Intimidate ảnh hưởng.`)
+        pushLog(`${mon.name}发动了威吓，${target.name}的攻击下降了！`)
+      } else pushLog(`${abilityLabel(target)}让${target.name}免受威吓影响。`)
     }
     if (hasAbility(mon, 'Download')) {
       const target = side === 'player' ? enemyMon : playerMon
       const setter = side === 'player' ? setPStages : setEStages
-      // Download: nếu Def < SpDef thì tăng Atk; hoà hoặc Def cao hơn thì tăng SpA.
+      // 下载特性在对方防御低于特防时提高攻击，其他情况提高特攻。
       const stat = (target.stats?.def ?? 0) < (target.stats?.spd ?? 0) ? 'atk' : 'spa'
       const boosts = modifyBoostsByAbility(mon, { [stat]: 1 })
       setter((cur) => ({ ...cur, [stat]: Math.max(-6, Math.min(6, (cur[stat] ?? 0) + (boosts?.[stat] ?? 0))) }))
-      pushLog(`Download của ${mon.name} thay đổi ${stat === 'atk' ? 'Tấn công' : 'TC đặc biệt'}!`)
+      pushLog(`下载发动！${mon.name}提升了${stat === 'atk' ? '攻击' : '特攻'}！`)
     }
   }
 
-  // Ability vào sân kích hoạt đúng một lần khi mở trận. Nếu cả hai cùng gọi
-  // thời tiết, bên nhanh hơn kích hoạt trước và bên chậm hơn quyết định thời
-  // tiết cuối cùng, giống thứ tự Ability khi cùng vào sân trong game gốc.
+  // 开场时入场特性只触发一次。双方都改变天气时，速度快的先发动，慢的决定最终天气。
   useEffect(() => {
     if (entryAbilitiesAppliedRef.current || !playerMon || !enemyMon) return
     entryAbilitiesAppliedRef.current = true
@@ -852,7 +769,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     const ppMoveName = move.baseMoveName ?? move.name
     const storedMove = (playerMon.moves ?? []).find((candidate) => candidate.name === ppMoveName || candidate.id === move.id)
     if (!move.isStruggle && storedMove && Number(storedMove.currentPp ?? storedMove.pp ?? 35) <= 0) {
-      pushLog(`${getMoveDisplayName(storedMove)} đã hết PP!`)
+      pushLog(`${getMoveDisplayName(storedMove)}的 PP 用完了！`)
       return
     }
     setBusy(true)
@@ -885,7 +802,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       }
       const itemPermission = heldItemMoveAllowed(actor, chosenMove)
       if (!itemPermission.allowed) {
-        lines.push(`${actor.name} không thể dùng ${getMoveDisplayName(chosenMove)}: ${itemPermission.reason}`)
+        lines.push(`${actor.name}无法使用${getMoveDisplayName(chosenMove)}: ${itemPermission.reason}`)
         return
       }
       if (!canActLocal(actor, lines)) return
@@ -898,7 +815,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       Object.assign(actor, lockChoiceMove(actor, chosenMove))
       const currentWeather = weatherKey()
       if (!moveHitsWithAbilities(chosenMove, actor, defender, currentWeather, actorStages, defenderStages)) {
-        lines.push(`${actor.name} dùng ${getMoveDisplayName(chosenMove)}, nhưng đòn đánh trượt!`)
+        lines.push(`${actor.name}使用了${getMoveDisplayName(chosenMove)}，但没有命中！`)
         return
       }
 
@@ -906,21 +823,21 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (moveWeather) {
         turnEnv = getBattleEnv(moveWeather)
         turnWeatherTurns = weatherTurnsFromHeldItem(actor, moveWeather, 5)
-        lines.push(`${actor.name} dùng ${getMoveDisplayName(chosenMove)} và làm thay đổi thời tiết!`)
+        lines.push(`${actor.name}使用了${getMoveDisplayName(chosenMove)}，改变了天气！`)
       }
 
       const selfTarget = chosenMove.target === 'self'
       if (selfTarget) {
-        lines.push(`${actor.name} dùng ${getMoveDisplayName(chosenMove)}.`)
+        lines.push(`${actor.name}使用了${getMoveDisplayName(chosenMove)}。`)
         if (chosenMove.volatileStatus === 'protect') {
           actor.protected = true
-          lines.push(`${actor.name} dựng lá chắn bảo vệ!`)
+          lines.push(`${actor.name}展开护盾保护自己！`)
         }
         if (chosenMove.heal) {
           const healed = ratioValue(chosenMove.heal, actor.maxHp)
           const before = actor.hp
           actor.hp = Math.min(actor.maxHp, actor.hp + healed)
-          if (actor.hp > before) lines.push(`${actor.name} hồi ${actor.hp - before} HP.`)
+          if (actor.hp > before) lines.push(`${actor.name}恢复了${actor.hp - before} HP。`)
         }
         boostLocal(actorStages, chosenMove.boosts, actor.name, lines, actor)
         if (chosenMove.self?.boosts && Math.random() * 100 < (chosenMove.self.chance ?? 100)) {
@@ -946,13 +863,13 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
 
       for (let hit = 0; hit < hits && defender.hp > 0; hit++) {
         if (defender.protected) {
-          lines.push(`${defender.name} đã bảo vệ bản thân khỏi ${getMoveDisplayName(chosenMove)}!`)
+          lines.push(`${defender.name}挡下了${getMoveDisplayName(chosenMove)}！`)
           break
         }
         const critStage = Math.max(0, Number(chosenMove.critRatio) || 0)
         const critical = Boolean(chosenMove.willCrit) || Math.random() < ([1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, critStage)] ?? 1 / 24)
         let damage = computeDamage(chosenMove, actor, defender, actorStages, defenderStages, currentWeather, { critical })
-        if (critical && damage > 0) lines.push('Một đòn chí mạng!')
+        if (critical && damage > 0) lines.push('击中要害！')
         if (currentWeather) damage = applyEnvToDamage(damage, chosenMove, turnEnv)
         const abilityResult = modifyDamageByAbilities({
           damage, move: chosenMove, attacker: actor, defender,
@@ -964,7 +881,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         if (abilityResult.healDefender) {
           const before = defender.hp
           defender.hp = Math.min(defender.maxHp, defender.hp + abilityResult.healDefender)
-          if (defender.hp > before) lines.push(`${defender.name} hồi ${defender.hp - before} HP nhờ ${abilityLabel(defender)}.`)
+          if (defender.hp > before) lines.push(`${defender.name}恢复了${defender.hp - before} HP，得益于${abilityLabel(defender)}。`)
         }
         if (abilityResult.defenderBoost) {
           if (abilityResult.defenderBoost.flashFire) defender.flashFireBoost = true
@@ -989,9 +906,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
           boostLocal(defenderStages, { atk: 2, spa: 2 }, defender.name, lines, defender)
         }
         lines.push(...itemAfter.logs)
-        // Rough Skin/Iron Barbs/Static... kích hoạt theo TỪNG lần tiếp xúc.
-        // Bản cũ chỉ gọi một lần sau cả chuỗi multihit nên chiêu 5 hit bị
-        // giảm phản lực sai và có thể tiếp tục đánh dù chính kẻ tấn công đã gục.
+        // 粗糙皮肤、铁刺、静电等应在每次接触时触发，避免多段攻击少算反伤或攻击者倒下后仍继续出招。
         const contact = contactAbilityEffect(actor, defender, chosenMove, dealt)
         if (contact) {
           if (contact.recoil && !hasAbility(actor, 'Magic Guard')) actor.hp = Math.max(0, actor.hp - contact.recoil)
@@ -1011,11 +926,11 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       lines.push(...attackerItemAfter.logs)
 
       if (chosenMove.power > 0 || chosenMove.damage != null) {
-        lines.push(`${actor.name} dùng ${getMoveDisplayName(chosenMove)}! Gây ${totalDamage} sát thương.${actualHits > 1 ? ` Trúng ${actualHits} lần.` : ''}`)
+        lines.push(`${actor.name}使用了${getMoveDisplayName(chosenMove)}！造成${totalDamage}点伤害。${actualHits > 1 ? `共命中${actualHits}次。` : ''}`)
         const label = effLabel(effectiveness)
         if (label) lines.push(label)
       } else {
-        lines.push(`${actor.name} dùng ${getMoveDisplayName(chosenMove)}.`)
+        lines.push(`${actor.name}使用了${getMoveDisplayName(chosenMove)}。`)
       }
 
       if (chosenMove.boosts && !moveImmune) boostLocal(chosenMove.target === 'self' ? actorStages : defenderStages, chosenMove.boosts, chosenMove.target === 'self' ? actor.name : defender.name, lines, chosenMove.target === 'self' ? actor : defender, { fromOpponent: chosenMove.target !== 'self' })
@@ -1033,7 +948,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         const volatile = chosenMove.volatileStatus ?? (secondaryTriggered ? chosenMove.secondary?.volatileStatus : null)
         if (volatile === 'confusion' && !(defender.confusedTurns > 0)) {
           defender.confusedTurns = 2 + Math.floor(Math.random() * 4)
-          lines.push(`${defender.name} trở nên rối loạn!`)
+          lines.push(`${defender.name}陷入了混乱！`)
         } else if (volatile === 'flinch') defender.flinched = true
         const itemCure = afterStatusHeldItem(defender, hasAbility(actor, 'Unnerve'))
         Object.assign(defender, itemCure.mon)
@@ -1044,23 +959,23 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         const healed = ratioValue(chosenMove.drain, totalDamage)
         const before = actor.hp
         actor.hp = Math.min(actor.maxHp, actor.hp + healed)
-        if (actor.hp > before) lines.push(`${actor.name} hút lại ${actor.hp - before} HP.`)
+        if (actor.hp > before) lines.push(`${actor.name}吸取了${actor.hp - before} HP。`)
       }
       if (totalDamage > 0 && chosenMove.recoil && !hasAbility(actor, 'Rock Head', 'Magic Guard')) {
         const recoil = ratioValue(chosenMove.recoil, totalDamage)
         actor.hp = Math.max(0, actor.hp - recoil)
-        lines.push(`${actor.name} chịu ${recoil} sát thương phản lực.`)
+        lines.push(`${actor.name}受到了${recoil}点反作用力伤害。`)
       }
       if (chosenMove.flags?.recharge && actor.hp > 0) actor.rechargeTurn = true
       if (defender.hp <= 0) {
-        lines.push(`${defender.name} đã gục ngã!`)
+        lines.push(`${defender.name}倒下了！`)
         const knockout = knockoutAbilityEffect(actor)
         if (knockout && actor.hp > 0) {
           boostLocal(actorStages, knockout.boosts, actor.name, lines, actor)
           lines.push(knockout.log)
         }
       }
-      if (actor.hp <= 0) lines.push(`${actor.name} đã gục vì phản lực!`)
+      if (actor.hp <= 0) lines.push(`${actor.name}因反作用力倒下了！`)
       void actorSide
     }
 
@@ -1074,9 +989,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (p.hp <= 0 || e.hp <= 0) break
     }
 
-    // Cuối lượt: Poison Heal phải thay thế sát thương độc, không được bị trừ
-    // máu trước rồi mới hồi. Cloud Nine/Air Lock chỉ vô hiệu THỜI TIẾT, không
-    // được làm câm Speed Boost/Shed Skin/Poison Heal.
+    // 回合结束时毒疗直接替代中毒伤害。无关天气和气闸只抑制天气，不能影响加速、蜕皮和毒疗。
     for (const mon of [p, e]) {
       const statusEnd = endTurnStatusEffect(mon)
       Object.assign(mon, statusEnd.mon)
@@ -1105,7 +1018,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       p.maxHp = Math.max(1, Math.round(p.maxHp / factor))
       p.hp = Math.max(1, Math.min(p.maxHp, Math.round(p.hp / factor)))
       delete p.dynaHpMultiplier
-      lines.push(`${p.name} trở về kích thước bình thường sau lượt Dynamax thứ ba.`)
+      lines.push(`${p.name}在极巨化的第三回合结束后恢复了正常大小。`)
       setDynaTurnsLeft(0)
     }
     setPlayerMon(p)
@@ -1119,7 +1032,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (turnWeatherTurns <= 0) {
         turnWeatherTurns = null
         turnEnv = environment ?? getBattleEnv('none')
-        pushLog('Thời tiết tạm thời đã tan.')
+        pushLog('临时天气效果已经消失。')
       }
     }
     battleEnvRef.current = turnEnv
@@ -1128,7 +1041,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
 
     if (e.hp <= 0) {
       if (!sendNextEnemy(e)) {
-        pushLog(`${enemyMon.name} không thể chiến đấu nữa — đội đối thủ đã hết Pokémon!`)
+        pushLog(`${enemyMon.name}失去了战斗能力，对方已经没有能战斗的宝可梦了！`)
         setFinished(true)
       }
     } else if (p.hp <= 0) {
@@ -1139,21 +1052,13 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setBusy(false)
   }
 
-  // ============ NÓI CHUYỆN / THUYẾT PHỤC / DỤ DỖ (đợt 24) ============
-  // Ô chat trong trận: nói với đối phương để thuyết phục nó dừng lại, dụ dỗ
-  // Pokémon hoang dã đi theo mình, doạ cho nó bỏ chạy... AI đóng vai đối
-  // phương + trọng tài, phản hồi ngắn rồi PHÂN XỬ bằng tag:
-  //   [[TALK result=continue|calm|join|flee]]
-  // continue = chưa lay chuyển được (nói chuyện tốn 1 lượt → đối phương được
-  // tấn công tự do); calm = nguôi giận, trận kết thúc trong hoà bình; join =
-  // Pokémon hoang dã đi theo bạn (vào đội nếu còn chỗ); flee = nó bỏ chạy.
-  // Dùng API Combat Anime nếu đã cấu hình, không thì API chính.
+  // 战斗中允许交谈、劝停、邀请野生宝可梦同行或恐吓对手。AI 扮演对手兼裁判，用 [[TALK result=continue|calm|join|flee]] 判定。continue 消耗回合并允许反击，calm 和平结束，join 尝试加入队伍，flee 表示对方逃走。优先用动画对战 API，否则用主 API。
   async function handleTalk() {
     const text = talkInput.trim()
     if (!text || busy || battleOver || finished) return
     setBusy(true)
     setTalkInput('')
-    pushLog(`Bạn: "${text}"`)
+    pushLog(`你：“${text}”`)
 
     const isBoss = (enemyMon.bossBars ?? 1) > 1
     const hpPct = Math.round((enemyMon.hp / enemyMon.maxHp) * 100)
@@ -1164,24 +1069,20 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         {
           role: 'system',
           content: [
-            `Bạn nhập vai một Pokémon ${isBoss ? 'HUYỀN THOẠI (boss)' : isWild ? 'hoang dã' : 'CỦA MỘT HUẤN LUYỆN VIÊN KHÁC'} đang giao chiến với người chơi, kiêm trọng tài.`,
+            `你扮演一只${isBoss ? '传说级（首领）' : isWild ? '野生' : '属于其他训练家的'}宝可梦，正在与玩家对战，同时兼任裁判。`,
             buildStoryLanguageInstruction(storyLanguage),
-            // Đợt 71: dặn model biết đây là Pokémon có chủ (app vẫn chặn
-            // cứng ở dưới, đây chỉ là lớp cho lời kể hợp lý hơn).
-            isWild ? '' : 'QUAN TRỌNG: bạn ĐÃ CÓ CHỦ và trung thành với huấn luyện viên của mình. TUYỆT ĐỐI không dùng kết quả "join" — bạn không bao giờ bỏ chủ để theo người lạ. Cùng lắm là "calm" (nguôi giận, ngừng đánh).',
-            `Đối phương (bạn đóng vai): ${enemyMon.name} ${genderSymbol(enemyMon.gender)} ${genderLabel(enemyMon.gender)}, Lv${enemyMon.level}, hệ ${enemyMon.types.join('/')}, HP còn ${hpPct}%${isBoss ? ', là boss huyền thoại kiêu hãnh' : ''}. Nature và khí chất: ${describeNatureBehavior(enemyMon)}.`,
-            `Pokémon phe người chơi: ${playerMon.name} ${genderSymbol(playerMon.gender)} ${genderLabel(playerMon.gender)}, Lv${playerMon.level}, HP còn ${Math.round((playerMon.hp / playerMon.maxHp) * 100)}%. Nature và khí chất: ${describeNatureBehavior(playerMon)}.`,
-            `Người chơi vừa NÓI với bạn (thuyết phục dừng đánh / dụ dỗ đi theo / doạ nạt / trò chuyện). Phản hồi NGẮN 1-3 câu đúng bản chất loài VÀ Nature hiện tại: phản ứng bằng hành vi, tiếng kêu, ánh mắt, cử chỉ — KHÔNG nói tiếng người. Nature là khí chất nền, phải biến đổi tự nhiên theo tình trạng HP và hoàn cảnh thay vì lặp máy móc một cử chỉ.`,
-            `Sau đó KẾT THÚC bằng đúng 1 dòng: [[TALK result=continue|calm|join|flee]] theo quy tắc:`,
-            `- continue: chưa lay chuyển được (mặc định khi lời nói thiếu thuyết phục).`,
-            `- calm: lời nói chân thành/hợp lý khiến bạn nguôi, không muốn đánh nữa.`,
-            `- join: bị dụ dỗ/cảm hoá, quyết định đi theo người chơi — HIẾM, đừng dễ dãi. Hoang dã thường: dễ xuôi hơn khi HP đã yếu (<50%).`,
-            `- flee: bị doạ/đuối sức nên bỏ chạy.`,
-            // Huyền thoại: CÓ THỂ bị dụ nhưng theo đúng lore từng loài (đợt
-            // 25) — kiêu ngạo đòi bị đánh suy yếu trước; bộ ba thần thú thà
-            // chết chứ không phản ý chí Ho-Oh; Arceus phán xét chứ không
-            // nghe dụ... AI tự quyết dựa trên lore + tình trạng trận.
-            isBoss ? `LƯU Ý VỀ BẠN (huyền thoại): ${getLegendLore(enemyMon)?.persuasion ?? GENERIC_LEGEND_PERSUASION}` : '',
+            // 提示模型这只宝可梦已有主人，使叙述与下方的强制判定一致。
+            isWild ? '' : '重要提示：你已有主人，忠于自己的训练家。绝不允许返回 "join"。你不会抛下主人跟陌生人走，最多返回 "calm"（平静下来，停止战斗）。',
+            `对手（你扮演的角色）：${enemyMon.name} ${genderSymbol(enemyMon.gender)} ${genderLabel(enemyMon.gender)}, Lv${enemyMon.level}，属性${enemyMon.types.map((type) => TYPE_LABELS[type] ?? type).join('/')}，剩余 HP ${hpPct}%${isBoss ? '，是一位高傲的传说首领' : ''}。性格与气质：${describeNatureBehavior(enemyMon)}。`,
+            `玩家方的宝可梦：${playerMon.name} ${genderSymbol(playerMon.gender)} ${genderLabel(playerMon.gender)}, Lv${playerMon.level}，剩余 HP ${Math.round((playerMon.hp / playerMon.maxHp) * 100)}%。性格与气质：${describeNatureBehavior(playerMon)}。`,
+            `玩家刚刚对你说了话，可能是在劝你停战、邀请你同行、恐吓你或与你聊天。请用 1 到 3 句简短的文字，结合物种本性与当前性格，用举动、叫声、眼神和姿态作出回应。不要说人话。以性格为基础，按 HP 和处境自然调整反应，避免机械重复同一个动作。`,
+            `最后单独一行输出 [[TALK result=continue|calm|join|flee]]，按以下规则选择一个结果。`,
+            `- continue：仍未动摇。话语缺乏说服力时默认选择此项。`,
+            `- calm：对方真诚或在理的话让你平静下来，无意再战。`,
+            `- join：你被打动，决定跟随玩家。此结果应当罕见，不能轻易给出。普通野生宝可梦在 HP 低于 50% 时更容易被说服。`,
+            `- flee：你因害怕或体力不支而逃跑。`,
+            // 传说宝可梦的说服条件取决于设定和战况。高傲者可能需要先削弱，三圣兽不愿违背凤王，阿尔宙斯会审判玩家。
+            isBoss ? `关于你的提示（传说宝可梦）：${getLegendLore(enemyMon)?.persuasion ?? GENERIC_LEGEND_PERSUASION}` : '',
           ].filter(Boolean).join('\n'),
         },
         { role: 'user', content: text },
@@ -1193,16 +1094,13 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (reaction) pushLog(`${enemyMon.name}: ${reaction}`)
 
       if (result === 'calm') {
-        pushLog(`${enemyMon.name} đã nguôi — trận đấu kết thúc trong hoà bình.`)
+        pushLog(`${enemyMon.name}平静下来了，对战和平结束。`)
         setEndReason('calm')
         setFinished(true)
       } else if (result === 'join') {
-        // ĐỢT 71: Pokémon CỦA TRAINER KHÁC không thể bỏ chủ mà theo mình —
-        // chặn ở phía app (quy tắc số 5), không tin model tự tuân thủ. Model
-        // vẫn được dặn trong prompt, nhưng nếu nó trả [[TALK result=join]]
-        // thì ở đây hạ xuống thành "hoà giải".
+        // 训练家的宝可梦不能离开主人加入玩家。即使模型返回 join，客户端也强制改为和解。
         if (!isWild) {
-          pushLog(`${enemyMon.name} đã dịu đi, nhưng nó có chủ rồi — nó quay về bên huấn luyện viên của mình.`)
+          pushLog(`${enemyMon.name}平静下来，回到了自己的训练家身边。`)
           setEndReason('calm')
           setFinished(true)
           return
@@ -1214,24 +1112,22 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         setEndReason('join')
         setFinished(true)
       } else if (result === 'flee') {
-        pushLog(`${enemyMon.name} hoảng sợ bỏ chạy mất!`)
+        pushLog(`${enemyMon.name}受惊逃走了！`)
         setEndReason('flee')
         setFinished(true)
       } else {
-        // Nói chuyện tốn 1 lượt — đối phương được tấn công tự do.
-        enemyFreeHit(playerMon, setPlayerMon, 'không đợi bạn nói xong — ')
+        // 交谈消耗一回合，允许对手反击。
+        enemyFreeHit(playerMon, setPlayerMon, '没等你说完，便')
         consumeDynamaxAction()
       }
     } catch (err) {
-      pushLog(`(Lỗi gọi AI khi nói chuyện: ${err.message} — không mất lượt.)`)
+      pushLog(`（交谈时调用 AI 失败：${err.message}，本次不消耗回合。）`)
     } finally {
       setBusy(false)
     }
   }
 
-  // ============ LƯỢT PHẢN ĐÒN CỦA ĐỐI PHƯƠNG (đợt 68) ============
-  // Dùng vật phẩm và ĐỔI POKÉMON đều TỐN 1 LƯỢT — đối phương được đánh tự
-  // do, đúng luật game gốc. Tách riêng để 2 tính năng mới dùng chung.
+  // 使用道具和主动换人各消耗一回合，共用此反击流程。
   function enemyFreeHit(targetMon, setTarget, prefix = '') {
     const attacker = { ...enemyMon, stats: enemyMon.stats ? { ...enemyMon.stats } : enemyMon.stats }
     const defender = { ...targetMon, stats: targetMon.stats ? { ...targetMon.stats } : targetMon.stats }
@@ -1243,8 +1139,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     const effectiveWeather = () => weatherIsSuppressed([attacker, defender]) ? null : activeEnv?.key
 
     const finishFreeTurn = () => {
-      // Dùng đồ/đổi Pokémon/nói chuyện vẫn là một lượt thật: bỏng, độc, bão
-      // cát, Rain Dish, Speed Boost... đều phải chạy cuối lượt như khi FIGHT.
+      // 使用道具、换人、交谈均须结算灼伤、中毒、沙暴、雨盘、加速等回合末效果。
       for (const mon of [defender, attacker]) {
         const statusEnd = endTurnStatusEffect(mon)
         Object.assign(mon, statusEnd.mon)
@@ -1268,7 +1163,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         if (nextWeatherTurns <= 0) {
           nextWeatherTurns = null
           activeEnv = environment ?? getBattleEnv('none')
-          lines.push('Hiệu ứng thời tiết đã tan.')
+          lines.push('天气效果已经消失。')
         }
       }
       battleEnvRef.current = activeEnv
@@ -1281,7 +1176,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       for (const line of lines) pushLog(line)
       if (attacker.hp <= 0) {
         if (!sendNextEnemy(attacker)) {
-          pushLog(`${attacker.name} không thể chiến đấu nữa — đội đối thủ đã hết Pokémon!`)
+          pushLog(`${attacker.name}失去了战斗能力，对方已经没有能战斗的宝可梦了！`)
           setFinished(true)
         }
       } else if (defender.hp <= 0) {
@@ -1306,16 +1201,16 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (moveWeather) {
       activeEnv = getBattleEnv(moveWeather)
       nextWeatherTurns = weatherTurnsFromHeldItem(attacker, moveWeather, 5)
-      lines.push(`${attacker.name} dùng ${enemyMove.name} và làm thay đổi thời tiết!`)
+      lines.push(`${attacker.name}使用了${getMoveDisplayName(enemyMove)}，改变了天气！`)
     }
     const weatherKey = effectiveWeather()
 
     if (enemyMove.target === 'self') {
-      lines.push(`${attacker.name} ${prefix}dùng ${enemyMove.name}.`)
+      lines.push(`${attacker.name}${prefix}使用了${getMoveDisplayName(enemyMove)}。`)
       if (enemyMove.heal) {
         const before = attacker.hp
         attacker.hp = Math.min(attacker.maxHp, attacker.hp + ratioValue(enemyMove.heal, attacker.maxHp))
-        if (attacker.hp > before) lines.push(`${attacker.name} hồi ${attacker.hp - before} HP.`)
+        if (attacker.hp > before) lines.push(`${attacker.name}恢复了${attacker.hp - before} HP。`)
       }
       boostLocal(eStageNow, enemyMove.boosts, attacker.name, lines, attacker)
       if (enemyMove.self?.boosts && Math.random() * 100 < (enemyMove.self.chance ?? 100)) {
@@ -1329,7 +1224,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     }
 
     if (!moveHitsWithAbilities(enemyMove, attacker, defender, weatherKey, eStageNow, pStageNow)) {
-      lines.push(`${attacker.name} ${prefix}dùng ${enemyMove.name}, nhưng đòn đánh trượt!`)
+      lines.push(`${attacker.name}${prefix}使用了${getMoveDisplayName(enemyMove)}，但没有命中！`)
       return finishFreeTurn()
     }
 
@@ -1346,7 +1241,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       const critStage = Math.max(0, Number(enemyMove.critRatio) || 0)
       const critical = !enemyMove.damage && (Boolean(enemyMove.willCrit) || Math.random() < ([1 / 24, 1 / 8, 1 / 2, 1][Math.min(3, critStage)] ?? 1 / 24))
       let dmg = computeDamage(enemyMove, attacker, defender, eStageNow, pStageNow, weatherKey, { critical })
-      if (critical && dmg > 0) lines.push('Một đòn chí mạng!')
+      if (critical && dmg > 0) lines.push('击中要害！')
       if (weatherKey) dmg = applyEnvToDamage(dmg, enemyMove, activeEnv)
       const abilityResult = modifyDamageByAbilities({
         damage: dmg, move: enemyMove, attacker, defender, weatherKey, effectiveness,
@@ -1357,7 +1252,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (abilityResult.healDefender) {
         const before = defender.hp
         defender.hp = Math.min(defender.maxHp, defender.hp + abilityResult.healDefender)
-        if (defender.hp > before) lines.push(`${defender.name} hồi ${defender.hp - before} HP nhờ ${abilityLabel(defender)}.`)
+        if (defender.hp > before) lines.push(`${defender.name}恢复了${defender.hp - before} HP，得益于${abilityLabel(defender)}。`)
       }
       if (abilityResult.defenderBoost) {
         if (abilityResult.defenderBoost.flashFire) defender.flashFireBoost = true
@@ -1395,7 +1290,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     Object.assign(attacker, attackerItemAfter.attacker)
     lines.push(...attackerItemAfter.logs)
 
-    lines.push(`${attacker.name} ${prefix}dùng ${enemyMove.name}! Gây ${totalDealt} sát thương.${actualHits > 1 ? ` Trúng ${actualHits} lần.` : ''}`)
+    lines.push(`${attacker.name}${prefix}使用了${getMoveDisplayName(enemyMove)}！造成${totalDealt}点伤害。${actualHits > 1 ? `共命中${actualHits}次。` : ''}`)
     if (defender.hp > 0 && !moveImmune) {
       if (enemyMove.boosts) boostLocal(pStageNow, enemyMove.boosts, defender.name, lines, defender, { fromOpponent: true })
       const secondaryTriggered = !suppressSecondary && enemyMove.secondary
@@ -1424,18 +1319,18 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (totalDealt > 0 && enemyMove.drain && attacker.hp > 0) {
       const before = attacker.hp
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + ratioValue(enemyMove.drain, totalDealt))
-      if (attacker.hp > before) lines.push(`${attacker.name} hút lại ${attacker.hp - before} HP.`)
+      if (attacker.hp > before) lines.push(`${attacker.name}吸取了${attacker.hp - before} HP。`)
     }
     if (totalDealt > 0 && enemyMove.recoil && attacker.hp > 0 && !hasAbility(attacker, 'Rock Head', 'Magic Guard')) {
       const recoil = ratioValue(enemyMove.recoil, totalDealt)
       attacker.hp = Math.max(0, attacker.hp - recoil)
-      lines.push(`${attacker.name} chịu ${recoil} sát thương phản lực.`)
+      lines.push(`${attacker.name}受到了${recoil}点反作用力伤害。`)
     }
     return finishFreeTurn()
   }
 
 
-  /** Trừ 1 vật phẩm khỏi túi (đợt 68 — "biến không cập nhật trong trận"). */
+  /** 从背包扣除一件道具。 */
   function settleItem(item, caught = null) {
     const events = []
     const changes = {}
@@ -1455,7 +1350,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (onGameplay) {
       if (!onGameplay({ events, changes })) return false
     } else {
-      // DevPage sandbox has no story scene.
+      // 开发页沙盒没有剧情场景。
       if (changes.inventory) setInventory(changes.inventory)
       if (changes.party) setParty(changes.party)
       if (changes.pcBox) setPcBox(changes.pcBox)
@@ -1474,14 +1369,14 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     iceheal: ['frz'], fullheal: ['psn', 'tox', 'par', 'slp', 'brn', 'frz'],
     fullrestore: ['psn', 'tox', 'par', 'slp', 'brn', 'frz'],
   }
-  /** Dùng 1 vật phẩm trong trận. */
+  /** 在对战中使用一件道具。 */
   function handleUseItem(item) {
     if (busy || battleOver || finished) return
     const id = item.id
-    // --- Poké Ball: bắt Pokémon ---
+    // 投球捕获宝可梦
     if (isBall(id)) {
       if (!isWild) {
-        pushLog('Không thể bắt Pokémon của huấn luyện viên khác!')
+        pushLog('不能捕捉其他训练家的宝可梦！')
         return
       }
       const attempt = throwBall({ isWild, target: enemyMon, inventory, id, playerTraits, trainerId })
@@ -1490,40 +1385,39 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       if (!settleItem(item, caught)) return
       setBusy(true)
       setMenu('main')
-      pushLog(`Bạn ném ${item.name}! (khả năng ~${chance}%)`)
+      pushLog(`你投出了${item.name}！（捕获率约为${chance}%）`)
       if (caught) {
         markPokedexCaught(caught, { source: 'wild-battle', location: playerLocation, date: storyDate })
         if ((party ?? []).length < 6) {
-          pushLog(`Tuyệt vời! ${enemyMon.name} đã được bắt và vào đội hình!`)
+          pushLog(`太好了！${enemyMon.name}已被捕获并加入队伍！`)
         } else {
-          // Đợt 71: trước đây con thứ 7 bị VỨT LUÔN (chỉ ghi log "gửi về
-          // nhà" cho có). Nay vào hòm PC thật, lấy ra được ở Trung tâm.
-          pushLog(`Bắt được ${enemyMon.name}! Đội đã đầy 6 nên nó được gửi vào hòm PC (${(pcBox ?? []).length + 1} con trong hòm).`)
+          // 队伍已满时送入电脑盒子，之后可以在宝可梦中心取出。
+          pushLog(`成功捕获${enemyMon.name}！队伍已满 6 只，已送入电脑盒子（共${(pcBox ?? []).length + 1}只）。`)
         }
         setEndReason('caught')
         setFinished(true)
         setBusy(false)
         return
       }
-      pushLog(`${enemyMon.name} thoát ra khỏi bóng!`)
+      pushLog(`${enemyMon.name}挣脱了精灵球！`)
       enemyFreeHit(playerMon, setPlayerMon)
       consumeDynamaxAction()
       setBusy(false)
       return
     }
 
-    // --- Hồi máu / chữa trạng thái ---
+    // 恢复 HP 或治疗异常状态
     const heal = HEAL_AMOUNT[id]
     const cures = STATUS_CURE[id]
     const isRevive = id === 'revive'
     if (heal === undefined && !cures && !isRevive) {
-      pushLog(`${item.name} không dùng được trong trận đấu.`)
+      pushLog(`${item.name}无法在对战中使用。`)
       return
     }
     if (isRevive) {
       const fainted = (party ?? []).filter((mon) => mon && !isSameMon(mon, playerMon) && (mon.hp ?? 0) <= 0)
       if (fainted.length === 0) {
-        pushLog('Không có Pokémon dự bị nào gục ngã để hồi sinh.')
+        pushLog('没有倒下的后备宝可梦可以复活。')
         return
       }
       setPendingReviveItem(item)
@@ -1534,32 +1428,30 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     const canCure = Boolean(cures && playerMon.status && cures.includes(playerMon.status))
     if (!canHeal && !canCure) {
       const reason = playerMon.status && cures
-        ? `${item.name} không chữa được trạng thái hiện tại của ${playerMon.name}.`
-        : `${playerMon.name} đang khoẻ mạnh — chưa cần dùng ${item.name}.`
+        ? `${item.name}无法治疗当前处于异常状态的${playerMon.name}。`
+        : `${playerMon.name}状态良好，无需使用${item.name}。`
       pushLog(reason)
       return
     }
     if (!settleItem(item)) return
     setBusy(true)
     setMenu('main')
-    // Tính snapshot SAU KHI dùng đồ trước rồi mới cho địch đánh trả. Trước
-    // đây hai setState chữa HP/trạng thái chạy riêng, sau đó enemyFreeHit lại
-    // nhận snapshot cũ nên thuốc chữa trạng thái có thể bị ghi đè và bệnh quay lại.
+    // 先构建用药后的完整快照，再让对方反击。若分别更新 HP 和状态后仍把旧快照交给 enemyFreeHit，已治好的异常状态会被写回。
     const itemTarget = { ...playerMon }
     if (canHeal) {
       const before = itemTarget.hp
       itemTarget.hp = Math.min(itemTarget.maxHp, itemTarget.hp + heal)
-      pushLog(`Bạn dùng ${item.name} — ${playerMon.name} hồi ${itemTarget.hp - before} HP.`)
+      pushLog(`你使用了${item.name} — ${playerMon.name}恢复了${itemTarget.hp - before} HP。`)
     }
     if (canCure) {
       const oldStatus = itemTarget.status
       itemTarget.status = null
       delete itemTarget.sleepTurns
       delete itemTarget.toxicCounter
-      pushLog(`${playerMon.name} đã khỏi ${STATUS_INFO[oldStatus]?.label?.toLowerCase() ?? 'trạng thái xấu'}!`)
+      pushLog(`${playerMon.name}解除了${STATUS_INFO[oldStatus]?.label?.toLowerCase() ?? '异常状态'}！`)
     }
     setPlayerMon(itemTarget)
-    // Dùng đồ tốn 1 lượt.
+    // 使用道具消耗一回合。
     enemyFreeHit(itemTarget, setPlayerMon)
     consumeDynamaxAction()
     setBusy(false)
@@ -1571,7 +1463,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setBusy(true)
     const revived = { ...target, hp: Math.max(1, Math.floor((target.maxHp ?? 1) / 2)) }
     setParty((cur) => (cur ?? []).map((mon) => (isSameMon(mon, target) ? revived : mon)))
-    pushLog(`Bạn dùng ${pendingReviveItem.name} — ${target.name} hồi sinh với ${revived.hp} HP.`)
+    pushLog(`你使用了${pendingReviveItem.name} — ${target.name}复活了，当前有${revived.hp} HP。`)
     setPendingReviveItem(null)
     setMenu('main')
     enemyFreeHit(playerMon, setPlayerMon)
@@ -1579,43 +1471,37 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     setBusy(false)
   }
 
-  /** Đổi sang Pokémon khác trong đội. Tốn 1 lượt, TRỪ khi con cũ vừa gục
-   * (đổi thay thế sau khi gục là miễn phí — đúng luật game gốc). */
+  /** 切换至其他队员通常消耗一回合。原出战个体刚倒下时，强制替补免费。 */
   function handleSwitchMon(target) {
-    // Đợt 72: KHÔNG chặn theo `finished` một cách mù quáng nữa. `finished`
-    // giờ chỉ bật khi trận thực sự xong (toàn đội gục / thắng / chạy / bắt
-    // được), nên chặn ở đây là đủ và không còn khoá nhầm lúc chỉ có con ra
-    // trận gục mà đội vẫn còn người.
+    // finished 只在全队倒下、获胜、逃跑或捕获等真正结束时设置，避免锁住换人操作。
     if (busy || finished || battleOver) return
     if (!target || isSameMon(target, playerMon)) return
     if ((target.hp ?? 0) <= 0) {
-      pushLog(`${target.name} đã gục ngã, không thể ra trận.`)
+      pushLog(`${target.name}已倒下，无法出战。`)
       return
     }
     const wasFainted = (playerMon.hp ?? 0) <= 0
     setBusy(true)
     setMenu('main')
     pushLog(wasFainted
-      ? `${playerMon.name} không thể chiến đấu nữa! Bạn tung ${target.name} ra trận!`
-      : `Bạn thu ${playerMon.name} về và tung ${target.name} ra trận!`)
-    // Regenerator/Natural Cure kích hoạt khi rút về; lưu snapshot đó vào đội.
+      ? `${playerMon.name}无法再战！你派出了${target.name}！`
+      : `你收回了${playerMon.name}，派出了${target.name}！`)
+    // 撤下时触发再生力或自然回复，并将结果保存到队伍。
     let withdrawn = clearHeldItemVolatile(switchOutAbility(playerMon))
-    // Dynamax kết thúc ngay khi rút Pokémon. Mega/Tera vẫn được giữ trong runtime
-    // của đúng cá thể để nếu quay lại sân nó còn đúng dạng, nhưng cuối trận sẽ trả
-    // toàn bộ party về dạng gốc bằng uid — không lấy HP của Pokémon khác gắn nhầm.
+    // 撤下时极巨化立即结束。超级进化和太晶化留在对应个体的战斗状态中，以便重新上场时恢复。对战结束后按 uid 逐一还原，避免错配 HP。
     if (withdrawn.dyna && preGimmickRef.current && isSameMon(withdrawn, preGimmickRef.current)) {
       withdrawn = restoreGimmickMon(withdrawn)
       preGimmickRef.current = null
       setDynaTurnsLeft(0)
-      pushLog(`${withdrawn.name} trở về kích thước bình thường khi được thu hồi.`)
+      pushLog(`${withdrawn.name}被收回时恢复了正常大小。`)
     }
     setParty((cur) => syncMonInParty(cur, withdrawn))
     participantsRef.current.add(participantKey(target))
     setPlayerMon(clearHeldItemVolatile({ ...target }))
-    // Bậc chỉ số reset khi đổi Pokémon (đúng luật game gốc).
+    // 换人时重置能力等级。
     setPStages({ ...STAGE_ZERO })
     applyEntryAbility(target, 'player')
-    // Đổi sau khi con cũ GỤC = thay thế bắt buộc → không bị đánh trả.
+    // 倒下后的被动替补不会遭到反击。
     if (!wasFainted) enemyFreeHit(target, setPlayerMon)
     setBusy(false)
   }
@@ -1623,17 +1509,16 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
   function handleRun() {
     if (busy || finished) return
     if (!isWild) {
-      pushLog('Không thể bỏ chạy khỏi trận đấu với huấn luyện viên!')
+      pushLog('无法从训练家对战中逃跑！')
       return
     }
-    pushLog(`Bạn đã chạy thoát khỏi trận đấu.`)
+    pushLog(`你成功逃离了对战。`)
     setEndReason('escaped')
     setFinished(true)
     setMenu('main')
   }
 
-  // Save the resolved action, including a failed throw, before the player
-  // leaves the tab. Updating the parent must not trigger another save.
+  // 玩家切换标签页前保存已结算的行动，包括投球失败的情况。父组件更新时避免重复保存。
   useEffect(() => {
     if (busy || !snapshotDirty.current) return
     snapshotDirty.current = false
@@ -1652,9 +1537,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       gimmickUsed,
       dynaTurnsLeft,
       preGimmick: preGimmickRef.current ? { ...preGimmickRef.current } : null,
-      // Luôn giữ cả hai cá thể đang ở trên sân. Bản cũ chỉ lưu player khi
-      // đang biến hình và RoleplayChat lấy enemy từ closure cũ, nên bấm Ẩn
-      // có thể làm đối thủ hồi máu/trạng thái hoặc reset sai trận.
+      // 始终保存双方当前出战个体，避免隐藏时从旧闭包取出对手而错误恢复 HP、异常状态或整场对战。
       playerBattleMon: { ...playerMon },
       enemy: { ...enemyMon },
       enemyReserves: enemyReserves.map((mon) => ({ ...mon })),
@@ -1668,12 +1551,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
     if (continuingRef.current) return
     continuingRef.current = true
     const outcome = endReason ?? (enemyMon.hp <= 0 ? 'win' : playerMon.hp <= 0 ? 'lose' : 'escaped')
-    // ĐỢT 71: máu KHÔNG còn tự hồi khi hết trận. Vì vậy phải tính bản CUỐI
-    // CÙNG của con ra trận ngay tại đây rồi ghi MỘT lần, thay vì gọi
-    // revertGimmicks() (setState) rồi resetBattle() (setState nữa) — hai
-    // lần ghi liên tiếp dễ đè nhau và làm máu thật bị mất.
-    // Biến hình Mega/Dynamax/Tera chỉ tồn tại TRONG trận nên trả về bản gốc,
-    // nhưng GIỮ nguyên lượng máu và trạng thái đang có.
+    // 结束对战时不自动回血。先算出场上个体的最终状态再一次写入，避免 revertGimmicks 和 resetBattle 互相覆盖。解除所有临时形态，保留当前 HP 和异常状态。
     const base = preGimmickRef.current
     const finalMon = restoreGimmickMon({
       ...playerMon,
@@ -1725,23 +1603,22 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <span className="page-title" style={{ margin: 0 }}>
-            Trận đấu
+            对战
           </span>
-          {/* Đợt 64: ghi rõ hệ quả như bên ShopModal — ẨN chỉ cất bảng đi,
-              trận VẪN đang diễn ra (máu/trạng thái đối thủ được giữ). */}
+          {/* 明确告知玩家隐藏只收起面板，对战继续并保留对方 HP 和状态。 */}
           {!finished && (
             <button
               className="btn"
               onClick={() => onClose?.(buildBattleRuntime())}
               style={{ padding: '4px 10px' }}
-              title="Cất bảng trận đi — trận VẪN tiếp diễn, máu và trạng thái đối thủ được giữ nguyên; bấm lại quả bóng để quay vào"
+              title="收起对战面板——对战仍会继续，对手的 HP 与状态会保留；再次点击精灵球即可返回。"
             >
-              ✕ Ẩn (trận vẫn tiếp diễn)
+              ✕ 隐藏（对战仍继续）
             </button>
           )}
         </div>
 
-        {/* Môi trường trận (đợt 35): banner + hiệu ứng sát thương theo hệ */}
+        {/* 场地横幅与按属性计算的伤害修正 */}
         {battleEnv && battleEnv.key !== 'none' && (
           <div
             style={{
@@ -1750,7 +1627,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
             }}
             title={battleEnv.desc}
           >
-            {battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · còn ${weatherTurns} lượt` : ''}
+            {battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · 剩余${weatherTurns}回合` : ''}
           </div>
         )}
         <Battlefield playerMon={playerMon} enemyMon={enemyMon} pStages={pStages} eStages={eStages} />
@@ -1759,12 +1636,11 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
 
         {finished ? (
           <button className="btn btn--primary" onClick={handleContinue}>
-            Tiếp tục câu chuyện
+            继续故事
           </button>
         ) : menu === 'fight' ? (
           <div style={{ position: 'relative' }}>
-            {/* Nút tròn cơ chế đặc biệt — góc TRÊN-TRÁI của ô chiêu thức,
-                bấm xoè quạt trái→phải: Mega / Z-Move / Dynamax / Terastal. */}
+            {/* 左上角扇形按钮，从左到右为超级进化、Z 招式、极巨化、太晶化。 */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, minHeight: 38, paddingLeft: 46 }}>
               <GimmickFan
                 open={gimmickOpen}
@@ -1775,8 +1651,8 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                   mega: {
                     available: megaFormes.some((form) => canUseMegaWithItems(playerMon, form, inventory, devUnlockGimmicks).ok),
                     reason: megaFormes.length === 0
-                      ? 'loài này không có forme Mega'
-                      : (canUseMegaWithItems(playerMon, megaFormes[0], inventory, devUnlockGimmicks).reason || 'không cầm đúng Mega Stone'),
+                      ? '该宝可梦没有超级进化形态'
+                      : (canUseMegaWithItems(playerMon, megaFormes[0], inventory, devUnlockGimmicks).reason || '未携带对应的超级石'),
                     onPick: () => {
                       const usable = megaFormes.filter((form) => canUseMegaWithItems(playerMon, form, inventory, devUnlockGimmicks).ok)
                       if (usable.length === 1) doMega(usable[0])
@@ -1789,17 +1665,17 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                     onPick: () => {
                       setZArmed(true)
                       setGimmickOpen(false)
-                      pushLog('✦ Năng lượng Z tụ lại — hãy chọn 1 chiêu sát thương để phóng Z-Move!')
+                      pushLog('✦ Z 能量正在聚集——请选择一个攻击招式发动 Z 招式！')
                     },
                   },
                   dynamax: {
                     available: devUnlockGimmicks || (trainerHasGear(inventory, 'dynamax') && playerLocation?.regionKey === 'galar'),
-                    reason: !trainerHasGear(inventory, 'dynamax') ? 'cần Dynamax Band' : 'Dynamax chỉ hoạt động tại Power Spot ở Galar',
+                    reason: !trainerHasGear(inventory, 'dynamax') ? '需要极巨腕带' : '极巨化只能在伽勒尔的能量点使用',
                     onPick: doDynamax,
                   },
                   tera: {
                     available: devUnlockGimmicks || trainerHasGear(inventory, 'tera'),
-                    reason: 'cần Tera Orb — chưa có trong túi',
+                    reason: '需要太晶珠——背包中尚未拥有',
                     color: '#5fd7e8',
                     onPick: () => {
                       setTeraPickOpen(true)
@@ -1811,24 +1687,24 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
               />
               {zArmed && (
                 <span style={{ fontSize: 11, color: '#e8b84a' }}>
-                  Đang chọn chiêu cho Z-MOVE…{' '}
+                  请选择要转化为 Z 招式的招式……{' '}
                   <button className="btn" style={{ padding: '1px 8px', fontSize: 10 }} onClick={() => setZArmed(false)}>
-                    Huỷ
+                    取消
                   </button>
                 </span>
               )}
               {gimmickUsed === 'dynamax' && playerMon.dyna && (
-                <span style={{ fontSize: 11, color: '#e05252' }}>DMAX còn {dynaTurnsLeft} lượt</span>
+                <span style={{ fontSize: 11, color: '#e05252' }}>极巨化剩余 {dynaTurnsLeft} 回合</span>
               )}
             </div>
-            {/* Popup chọn Mega X/Y cho loài có 2 forme */}
+            {/* 选择超级进化的 X 或 Y 形态 */}
             {megaPickOpen && (
               <div className="panel" style={{ position: 'absolute', top: 40, left: 0, zIndex: 5, padding: 8, display: 'flex', gap: 6 }}>
                 {megaFormes.map((f) => {
                   const permission = canUseMegaWithItems(playerMon, f, inventory, devUnlockGimmicks)
                   return (
                     <button key={f.name} className="btn" disabled={!permission.ok} title={permission.reason} style={{ fontSize: 11 }} onClick={() => doMega(f)}>
-                      {f.name} · {f.requiredItem ?? 'Mega Stone'}
+                      {f.name} · {f.requiredItem ?? '超级石'}
                     </button>
                   )
                 })}
@@ -1846,8 +1722,8 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                   <div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: 11, color: 'var(--mint)' }}>💎 CHỌN HỆ TERA</div>
-                    <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginTop: 2 }}>Tera Orb cho phép bạn tự chọn 1 trong 18 hệ cho lần Terastalize này.</div>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, fontSize: 11, color: 'var(--mint)' }}>💎 选择太晶属性</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginTop: 2 }}>太晶珠允许你在本次太晶化时从 18 种属性中自行选择一种。</div>
                   </div>
                   <button className="btn" style={{ fontSize: 11, padding: '4px 8px' }} onClick={() => setTeraPickOpen(false)}>✕</button>
                 </div>
@@ -1859,7 +1735,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                         key={type}
                         className="btn"
                         onClick={() => doTera(type)}
-                        title={`Terastalize thành hệ ${TYPE_LABELS[type] ?? type}`}
+                        title={`太晶化为以下属性：${TYPE_LABELS[type] ?? type}`}
                         style={{
                           minHeight: 44, padding: '6px 8px', borderColor: color,
                           boxShadow: `inset 0 0 0 1px ${color}44`,
@@ -1893,13 +1769,13 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                     key={move.name}
                     className="btn"
                     disabled={busy || battleOver || zDisabled}
-                    title={!heldItemMoveAllowed(playerMon, move).allowed ? heldItemMoveAllowed(playerMon, move).reason : (zArmed && !zTarget ? 'Chiêu không cùng hệ với Z-Crystal đang cầm.' : '')}
+                    title={!heldItemMoveAllowed(playerMon, move).allowed ? heldItemMoveAllowed(playerMon, move).reason : (zArmed && !zTarget ? '该招式的属性与当前携带的 Z 纯晶不一致。' : '')}
                     onClick={() => {
                       if (zTarget) {
-                        // Phóng Z-Move: bản Z của chiêu này, power theo bảng, dùng 1 lần.
+                        // 按表换算 Z 招式威力，每场仅一次。
                         setZArmed(false)
                         setGimmickUsed('zmove')
-                        pushLog(`✦ ${playerMon.name} phóng Z-MOVE: Z-${getMoveDisplayName(move)}!!`)
+                        pushLog(`✦ ${playerMon.name}使出了 Z 招式：Z-${getMoveDisplayName(move)}！`)
                         handleMove({
                           ...move, baseMoveName: move.name, isZMove: true, name: `Z-${move.name}`, power: zPower(move.power),
                           multihit: null, drain: null, recoil: null, status: null, boosts: null,
@@ -1912,7 +1788,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                     }}
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px',
-                      // Đợt 34: khi ngắm Z-Move, viền + chữ nhuộm MÀU HỆ của chiêu.
+                      // 瞄准 Z 招式时，边框和文字使用属性色。
                       ...(zTarget
                         ? {
                             borderColor: TYPE_COLORS[move.type] ?? '#e8b84a',
@@ -1925,7 +1801,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                       {move.starred ? '★ ' : ''}{zTarget ? `⚡Z-${getMoveDisplayName(move)}` : getMoveDisplayName(move)}
                       {move.category && (
                         <span style={{ fontSize: 9, color: 'var(--text-dim)', marginLeft: 6 }}>
-                          {move.category === 'Special' ? 'SPEC' : move.category === 'Status' ? 'STT' : 'PHYS'}
+                          {move.category === 'Special' ? '特殊' : move.category === 'Status' ? '变化' : '物理'}
                         </span>
                       )}
                     </span>
@@ -1938,19 +1814,18 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
               })}
               {(playerMon.moves ?? []).every((move) => Number(move.currentPp ?? move.pp ?? 35) <= 0) && (
                 <button className="btn" disabled={busy || battleOver} onClick={() => handleMove({ id: 'struggle', name: 'Struggle', type: 'normal', category: 'Physical', power: 50, recoil: [1, 4], isStruggle: true })} style={{ gridColumn: '1 / -1', color: 'var(--coral)' }}>
-                  Struggle · không còn chiêu có PP
+                  挣扎 · 已无招式剩余 PP
                 </button>
               )}
             </div>
             <button className="btn" style={{ width: '100%' }} onClick={() => setMenu('main')} disabled={busy}>
-              ← Quay lại
+              ← 返回
             </button>
           </div>
         ) : menu === 'talk' ? (
           <div>
             <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '0 0 8px' }}>
-              Nói gì đó với {enemyMon.name}: thuyết phục nó dừng lại, dụ nó đi theo bạn, doạ cho nó
-              chạy... Nói chuyện tốn 1 lượt — không lay chuyển được thì nó sẽ tấn công.
+              和 {enemyMon.name}交谈，劝它停战、邀请它同行，或吓跑它。交谈消耗 1 回合。如果它没有动摇，就会发起攻击。
             </p>
             <textarea
               value={talkInput}
@@ -1961,16 +1836,16 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                   handleTalk()
                 }
               }}
-              placeholder={`VD: "Bình tĩnh nào... bọn tôi không định làm hại cậu. Đi cùng chúng tôi không?"`}
+              placeholder={`例如：“冷静点……我们不想伤害你。愿意和我们一起走吗？”`}
               style={{ width: '100%', minHeight: 56, marginBottom: 8 }}
               disabled={busy}
             />
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn btn--primary" style={{ flex: 1 }} onClick={handleTalk} disabled={busy || !talkInput.trim()}>
-                {busy ? 'Đang chờ phản ứng...' : 'Nói'}
+                {busy ? '正在等待回应……' : '交谈'}
               </button>
               <button className="btn" onClick={() => setMenu('main')} disabled={busy}>
-                ← Quay lại
+                ← 返回
               </button>
             </div>
           </div>
@@ -1989,7 +1864,7 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
         ) : menu === 'revive' ? (
           <div>
             <p style={{ fontSize: 12.5, color: 'var(--text-mid)', margin: '4px 0 10px' }}>
-              Chọn một Pokémon dự bị đã gục để dùng {pendingReviveItem?.name ?? 'Revive'}:
+              选择一只已倒下的后备宝可梦使用 {pendingReviveItem?.name ?? '活力碎片'}:
             </p>
             {(party ?? []).filter((mon) => mon && !isSameMon(mon, playerMon) && (mon.hp ?? 0) <= 0).map((mon) => (
               <button
@@ -1999,24 +1874,24 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                 onClick={() => handleReviveTarget(mon)}
                 disabled={busy}
               >
-                {mon.name} · Lv.{mon.level} · đã gục
+                {mon.name} · Lv.{mon.level} · 已倒下
               </button>
             ))}
             <button className="btn" style={{ width: '100%' }} onClick={() => { setPendingReviveItem(null); setMenu('bag') }} disabled={busy}>
-              ← Quay lại túi
+              ← 返回背包
             </button>
           </div>
         ) : menu === 'party' ? (
           <div>
             {mustSwitch && (
               <div className="status-pill status-pill--error" style={{ display: 'block', marginBottom: 8 }}>
-                {pokemonDisplayName(playerMon)} đã gục — hãy chọn Pokémon khác ra trận (không tốn lượt).
+                {pokemonDisplayName(playerMon)} 已经倒下——请选择另一只宝可梦上场（不消耗回合）。
               </div>
             )}
-            {/* Đợt 68: đổi Pokémon THẬT (trước đây chỉ báo "đang phát triển"). */}
+            {/* 切换实际出战的队员。 */}
             {(party ?? []).filter((pm) => !isSameMon(pm, playerMon)).length === 0 ? (
               <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: '4px 0 12px' }}>
-                {pokemonDisplayName(playerMon)} là Pokémon duy nhất trong đội — chưa có ai để đổi.
+                {pokemonDisplayName(playerMon)} 是队伍中唯一的宝可梦——目前没有可以替换的对象。
               </p>
             ) : (
               <div style={{ margin: '4px 0 12px' }}>
@@ -2041,8 +1916,8 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                     >
                       <span>
                         {pm?.name} <span style={{ color: 'var(--text-dim)' }}>Lv.{pm?.level}</span>
-                        {isActive && <span style={{ color: 'var(--mint)' }}> · đang ra trận</span>}
-                        {fainted && <span style={{ color: '#d94f4f' }}> · đã gục</span>}
+                        {isActive && <span style={{ color: 'var(--mint)' }}> · 正在出战</span>}
+                        {fainted && <span style={{ color: '#d94f4f' }}> · 已倒下</span>}
                       </span>
                       <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-mid)' }}>
                         {pm?.hp}/{pm?.maxHp}
@@ -2051,39 +1926,39 @@ export default function BattleModal({ onGameplay, onSnapshot, onClose, onBattleE
                   )
                 })}
                 <p style={{ fontSize: 10.5, color: 'var(--text-dim)', margin: '6px 0 0' }}>
-                  Đổi Pokémon tốn 1 lượt — đối phương sẽ được đánh trả.
+                  替换宝可梦会消耗 1 回合——对手将获得反击机会。
                 </p>
               </div>
             )}
             {!mustSwitch && (
               <button className="btn" style={{ width: '100%' }} onClick={() => setMenu('main')}>
-                ← Quay lại
+                ← 返回
               </button>
             )}
           </div>
         ) : (
           <div className="tv-controls" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            {/* Đợt 69: con đang ra trận gục mà còn dự bị → CHỈ cho đổi Pokémon. */}
-            <MenuButton label="FIGHT" sub="Chọn chiêu thức" color="var(--coral)" onClick={() => setMenu('fight')} disabled={busy || battleOver || mustSwitch} />
-            <MenuButton label="BAG" sub="Vật phẩm" color="var(--amber)" onClick={() => setMenu('bag')} disabled={busy || battleOver || mustSwitch} />
+            {/* 出战个体倒下且仍有后备时只能换人。 */}
+            <MenuButton label="战斗" sub="选择招式" color="var(--coral)" onClick={() => setMenu('fight')} disabled={busy || battleOver || mustSwitch} />
+            <MenuButton label="背包" sub="道具" color="var(--amber)" onClick={() => setMenu('bag')} disabled={busy || battleOver || mustSwitch} />
             <MenuButton
-              label="POKÉMON"
-              sub={mustSwitch ? 'BẮT BUỘC đổi!' : 'Đổi Pokémon'}
+              label="宝可梦"
+              sub={mustSwitch ? '必须替换！' : '替换宝可梦'}
               color="var(--mint)"
               onClick={() => setMenu('party')}
               disabled={busy || battleOver}
             />
             <MenuButton
-              label="RUN"
-              sub={isWild ? 'Chạy trốn' : 'Không thể chạy'}
+              label="逃跑"
+              sub={isWild ? '逃跑' : '无法逃跑'}
               color="var(--violet)"
               onClick={handleRun}
               disabled={busy || battleOver || !isWild}
             />
             <div style={{ gridColumn: '1 / -1' }}>
               <MenuButton
-                label="TALK"
-                sub="Nói chuyện / thuyết phục / dụ dỗ"
+                label="交谈"
+                sub="交谈 / 说服 / 邀请同行"
                 color="var(--text-hi)"
                 onClick={() => setMenu('talk')}
                 disabled={busy || battleOver}

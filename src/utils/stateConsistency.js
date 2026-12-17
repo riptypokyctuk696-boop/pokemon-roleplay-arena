@@ -1,4 +1,4 @@
-// Dot150: deterministic guards for AI-proposed locations and semantic state identities.
+// 第 150 次更新。用确定性规则检查 AI 提出的地点和语义状态标识。
 import { POKEMON_SPECIES } from '../data/pokemonSpecies.js'
 import { getBuiltInZhPokemonSpeciesNames } from './pokemonNameTranslations.js'
 
@@ -11,14 +11,14 @@ const MON_NAMES = new Set(POKEMON_SPECIES.flatMap((mon) => [mon.name, mon.specie
 for (const en of Object.keys(getBuiltInZhPokemonSpeciesNames().byCanonical ?? {})) MON_NAMES.add(normalize(en))
 for (const zh of Object.keys(getBuiltInZhPokemonSpeciesNames().byName ?? {})) MON_NAMES.add(normalize(zh))
 
-/** Reject an isolated species name as a physical location; retain themed locations like Pikachu Valley. */
+/** 排除仅含物种名的地点，保留“皮卡丘山谷”等主题地点。 */
 export function isPokemonSpeciesAsLocation(place) {
   const label = normalize(place).replace(/^(?:place|location|địa điểm|地点)\s*[:：]\s*/iu, '')
   return !!label && MON_NAMES.has(label)
 }
 
 const NAMESPACES = new Set(['story', 'world', 'player', 'pokemon', 'npc', 'quest', 'location', 'item', 'battle', 'relationship'])
-/** Normalize only exact, mechanically duplicated namespace prefixes, not unrelated semantic entities. */
+/** 只规范化完全相同且机械重复的命名空间前缀，不合并无关实体。 */
 export function canonicalStateIdentity(rawNamespace, rawTarget) {
   let namespace = normalize(rawNamespace) || 'world'
   let target = normalize(rawTarget)

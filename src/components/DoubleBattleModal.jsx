@@ -23,12 +23,12 @@ import {
 } from '../data/pokemonHeldItems.js'
 
 const STATUS_INFO = {
-  brn: { label: 'Bỏng', short: 'BRN' },
-  par: { label: 'Tê liệt', short: 'PAR' },
-  slp: { label: 'Ngủ', short: 'SLP' },
-  psn: { label: 'Nhiễm độc', short: 'PSN' },
-  tox: { label: 'Độc nặng', short: 'TOX' },
-  frz: { label: 'Đóng băng', short: 'FRZ' },
+  brn: { label: '灼伤', short: '灼伤' },
+  par: { label: '麻痹', short: '麻痹' },
+  slp: { label: '睡眠', short: '睡眠' },
+  psn: { label: '中毒', short: '中毒' },
+  tox: { label: '剧毒', short: '剧毒' },
+  frz: { label: '冰冻', short: '冰冻' },
 }
 const HEAL_AMOUNT = { potion: 20, superpotion: 60, hyperpotion: 120, freshwater: 30, fullrestore: 9999 }
 const STATUS_CURE = {
@@ -52,8 +52,7 @@ function buildInitialTeam(party, playerMon) {
     if (at >= 0) out[at] = cloneMon(playerMon)
     else out.unshift(cloneMon(playerMon))
   }
-  // Save rất cũ có thể chưa có uid. Đấu đôi cần phân biệt hai ô nên nâng
-  // chúng lên uid ổn định theo vị trí đội trước khi ghi ngược vào context.
+  // 早期存档可能没有 uid。双打需区分两个位置，写回上下文前按队伍位置分配稳定的 uid。
   return out.map((mon, index) => mon.uid ? mon : {
     ...mon,
     uid: `legacy-${String(mon.species ?? mon.name ?? 'mon').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${index}`,
@@ -67,10 +66,10 @@ function zeroStagesFor(mons) {
 }
 
 function stageLabel(delta) {
-  if (delta >= 2) return 'tăng mạnh'
-  if (delta === 1) return 'tăng'
-  if (delta === -1) return 'giảm'
-  return 'giảm mạnh'
+  if (delta >= 2) return '大幅上升'
+  if (delta === 1) return '上升'
+  if (delta === -1) return '下降'
+  return '大幅下降'
 }
 
 function applyStageBoost(stageMap, key, boosts, logs, name, mon = null, options = {}) {
@@ -78,12 +77,12 @@ function applyStageBoost(stageMap, key, boosts, logs, name, mon = null, options 
   if (!effectiveBoosts || !key) return
   const current = stageMap[key] ?? { ...STAGE_ZERO }
   const next = { ...current }
-  const labels = { atk: 'Tấn công', def: 'Phòng thủ', spa: 'TC đặc biệt', spd: 'PT đặc biệt', spe: 'Tốc độ', acc: 'Chính xác', eva: 'Né tránh' }
+  const labels = { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度', acc: '命中', eva: '闪避' }
   for (const [stat, delta] of Object.entries(effectiveBoosts)) {
     if (!(stat in next) || !delta) continue
     const before = next[stat]
     next[stat] = Math.max(-6, Math.min(6, before + delta))
-    if (next[stat] !== before) logs.push(`${labels[stat] ?? stat} của ${name} ${stageLabel(delta)}! (${next[stat] > 0 ? '+' : ''}${next[stat]})`)
+    if (next[stat] !== before) logs.push(`${name}的${labels[stat] ?? stat}${stageLabel(delta)}！（${next[stat] > 0 ? '+' : ''}${next[stat]}）`)
   }
   stageMap[key] = next
 }
@@ -91,48 +90,48 @@ function applyStageBoost(stageMap, key, boosts, logs, name, mon = null, options 
 function canAct(mon, logs) {
   if (mon.rechargeTurn) {
     delete mon.rechargeTurn
-    logs.push(`${mon.name} phải nghỉ để hồi sức!`)
+    logs.push(`${mon.name}需要休息以恢复体力！`)
     return false
   }
   if (mon.flinched) {
     delete mon.flinched
-    logs.push(`${mon.name} chùn bước và không thể hành động!`)
+    logs.push(`${mon.name}畏缩了，无法行动！`)
     return false
   }
   if ((mon.confusedTurns ?? 0) > 0) {
     mon.confusedTurns -= 1
     if (mon.confusedTurns <= 0) {
       delete mon.confusedTurns
-      logs.push(`${mon.name} đã hết rối loạn!`)
+      logs.push(`${mon.name}摆脱了混乱！`)
     } else if (Math.random() < 1 / 3) {
       const selfHit = Math.max(1, Math.round(((2 * (mon.level ?? 1) / 5 + 2) * 40 * ((mon.stats?.atk ?? 30) / Math.max(1, mon.stats?.def ?? 30))) / 50 + 2))
       mon.hp = Math.max(0, mon.hp - selfHit)
-      logs.push(`${mon.name} rối loạn và tự làm mình mất ${selfHit} HP!`)
+      logs.push(`${mon.name}因混乱击中了自己，损失${selfHit} HP！`)
       return false
-    } else logs.push(`${mon.name} đang rối loạn nhưng vẫn hành động được.`)
+    } else logs.push(`${mon.name}虽然混乱，仍能行动。`)
   }
   if (mon.status === 'slp') {
     const left = (mon.sleepTurns ?? 1) - 1
     if (left > 0) {
       mon.sleepTurns = left
-      logs.push(`${mon.name} đang ngủ, không thể hành động.`)
+      logs.push(`${mon.name}正在熟睡，无法行动。`)
       return false
     }
     mon.status = null
     delete mon.sleepTurns
-    logs.push(`${mon.name} đã tỉnh giấc!`)
+    logs.push(`${mon.name}醒了！`)
   }
   if (mon.status === 'frz') {
     if (Math.random() < 0.2) {
       mon.status = null
-      logs.push(`${mon.name} đã tan băng!`)
+      logs.push(`${mon.name}解冻了！`)
     } else {
-      logs.push(`${mon.name} bị đóng băng, không thể hành động!`)
+      logs.push(`${mon.name}被冻住了，无法行动！`)
       return false
     }
   }
   if (mon.status === 'par' && Math.random() < 0.25) {
-    logs.push(`${mon.name} bị tê liệt, không thể cử động!`)
+    logs.push(`${mon.name}因麻痹无法动弹！`)
     return false
   }
   return true
@@ -153,7 +152,7 @@ function moveWeatherKey(move) {
 
 function BattleCard({ mon, label, active, onClick, stages }) {
   if (!mon) return (
-    <div className="panel" style={{ padding: 9, opacity: 0.45, minHeight: 112, display: 'grid', placeItems: 'center' }}>Trống</div>
+    <div className="panel" style={{ padding: 9, opacity: 0.45, minHeight: 112, display: 'grid', placeItems: 'center' }}>空</div>
   )
   return (
     <button className="tv-pair" data-active={Boolean(active)}
@@ -167,9 +166,9 @@ function BattleCard({ mon, label, active, onClick, stages }) {
         cursor: onClick ? 'pointer' : 'default', opacity: mon.hp <= 0 ? 0.52 : 1,
       }}
     >
-      <div style={{ display: 'grid', placeItems: 'center', transform: 'scale(.82)' }}><MonAvatar mon={mon} side={label === 'PHE ĐỊCH' ? 'enemy' : 'player'} /></div>
+      <div style={{ display: 'grid', placeItems: 'center', transform: 'scale(.82)' }}><MonAvatar mon={mon} side={label === '敌方' ? 'enemy' : 'player'} /></div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 8.5, color: label === 'PHE ĐỊCH' ? 'var(--coral)' : 'var(--mint)', fontWeight: 800, letterSpacing: '.1em' }}>{label}</div>
+        <div style={{ fontSize: 8.5, color: label === '敌方' ? 'var(--coral)' : 'var(--mint)', fontWeight: 800, letterSpacing: '.1em' }}>{label}</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, margin: '2px 0 4px' }}>
           <strong style={{ fontSize: 12 }}>{mon.shiny ? '✨ ' : ''}{pokemonDisplayName(mon)}</strong>
           <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', fontSize: 10 }}>Lv.{mon.level}</span>
@@ -191,11 +190,11 @@ function BattleCard({ mon, label, active, onClick, stages }) {
 }
 
 function actionText(action, team, enemies, getMoveDisplayName = (move) => move?.name ?? '') {
-  if (!action) return 'Chưa chọn'
+  if (!action) return '尚未选择'
   if (action.type === 'ball') return action.item.name + ' → ' + enemies[action.targetIndex].name
-  if (action.type === 'switch') return `Đổi → ${team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?'}`
-  if (action.type === 'item') return `${action.item.name} → ${action.targetUid ? (team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?') : `ô ${action.targetSlot + 1}`}`
-  const target = action.move.target === 'self' ? 'bản thân' : isSpreadMove(action.move) ? 'cả phe địch' : enemies[action.targetIndex]?.name ?? '?'
+  if (action.type === 'switch') return `替换 →${team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?'}`
+  if (action.type === 'item') return `${action.item.name} → ${action.targetUid ? (team.find((mon) => monKey(mon) === action.targetUid)?.name ?? '?') : `位置${action.targetSlot + 1}`}`
+  const target = action.move.target === 'self' ? '自己' : isSpreadMove(action.move) ? '敌方全体' : enemies[action.targetIndex]?.name ?? '?'
   return `${getMoveDisplayName(action.move)} → ${target}`
 }
 
@@ -203,7 +202,7 @@ function initialDoubleBattleLog(uiLanguage, names) {
   const joined = names.filter(Boolean).join(' + ')
   if (uiLanguage === 'zh') return `双打 2v2 开始：${joined || '两只对手宝可梦'} 出战！`
   if (uiLanguage === 'en') return `2v2 double battle begins: ${joined || 'two opposing Pokémon'} enter the field!`
-  return `Đấu đôi 2v2 bắt đầu: ${joined || 'hai đối thủ'} xuất trận!`
+  return `双打 2v2 对战开始，${joined || '两名对手'}出战！`
 }
 
 export default function DoubleBattleModal({ onGameplay, isWild = false, initialEnemies, requestedLeads, environment = null, onClose, onSnapshot, onBattleEnd, initialBattleState = null }) {
@@ -278,14 +277,11 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
     if (lead) setPlayerMon(clearHeldItemVolatile(clearBattleVolatile(lead)))
   }, [team, activeIds]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Callback cha thường được tạo inline. Giữ nó trong ref để việc lưu snapshot
-  // chỉ chạy khi đối thủ thực sự đổi, tránh vòng lặp render vô hạn.
+  // 父组件经常以内联方式创建回调。用 ref 保存，只在对手实际变化时写入快照，避免无限渲染。
   useEffect(() => { snapshotRef.current = onSnapshot }, [onSnapshot])
   useEffect(() => { snapshotRef.current?.(enemies, buildBattleRuntime()) }, [enemies])
 
-  // Nếu trận 2v2 được mở trước khi learnset tải xong, local state của modal
-  // không tự nhận enemyMon đã sửa trong context. Sửa trực tiếp hai đối thủ,
-  // giữ nguyên HP/status/stages và gửi snapshot đã chuẩn hoá ngược về message.
+  // 若学习表尚未载入就打开双打界面，本地状态无法自动接收上下文修复后的 enemyMon。直接修复两个对手，保留 HP、异常状态和能力等级，再将快照写回消息。
   useEffect(() => {
     if (!movesDb?.allMoves || !movesDb?.learnsets || !pokedexSpecies?.length) return
     const id = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -303,8 +299,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
     })
   }, [movesDb, playerMon?.types, pokedexSpecies])
 
-  // Ability vào sân cho cả bốn ô. Weather chạy theo Speed; Intimidate tác
-  // động cả hai đối thủ trong đấu đôi. Chỉ chạy một lần khi mở trận.
+  // 四个位置的入场特性只在开场时结算一次。天气按速度顺序触发，威吓影响两名对手。
   useEffect(() => {
     if (entryAbilitiesAppliedRef.current) return
     entryAbilitiesAppliedRef.current = true
@@ -319,7 +314,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       if (weather) {
         setBattleEnv(getBattleEnv(weather))
         setWeatherTurns(weatherTurnsFromHeldItem(mon, weather, 5))
-        lines.push(`${abilityLabel(mon)} của ${mon.name} làm thay đổi thời tiết!`)
+        lines.push(`${mon.name}的${abilityLabel(mon)}改变了天气！`)
       }
     }
     setStages((cur) => {
@@ -347,11 +342,11 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
     if (enemies.length > 0 && !enemies.some(enemyActive)) {
       setOutcome('win')
       setFinished(true)
-      setLog((cur) => [...cur, label('敌方已无可战斗的宝可梦，双打获胜！', 'No opponents remain. You won!', 'Bạn thắng trận đấu đôi!')])
+      setLog((cur) => [...cur, label('敌方已无可战斗的宝可梦，双打获胜！', 'No opponents remain. You won!', '双打对战获胜！')])
     } else if (team.length > 0 && team.every((mon) => mon.hp <= 0)) {
       setOutcome('lose')
       setFinished(true)
-      setLog((cur) => [...cur, 'Toàn bộ đội hình đã gục — bạn thua trận đấu đôi.'])
+      setLog((cur) => [...cur, '全队都倒下了，你输掉了双打对战。'])
     }
   }, [team, enemies, finished])
 
@@ -384,12 +379,12 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       participantsRef.current.add(monKey(mon))
       setActiveIds(nextIds)
       setActions((cur) => { const next = { ...cur }; delete next[slot]; return next })
-      const entryLines = [`${mon.name} vào sân thay vị trí ${slot + 1}!`]
+      const entryLines = [`${mon.name}上场，接替位置${slot + 1}！`]
       const weather = weatherFromAbility(mon)
       if (weather) {
         setBattleEnv(getBattleEnv(weather))
         setWeatherTurns(weatherTurnsFromHeldItem(mon, weather, 5))
-        entryLines.push(`${abilityLabel(mon)} của ${mon.name} làm thay đổi thời tiết!`)
+        entryLines.push(`${mon.name}的${abilityLabel(mon)}改变了天气！`)
       }
       setStages((cur) => {
         const next = Object.fromEntries(Object.entries(cur).map(([key, value]) => [key, { ...value }]))
@@ -439,7 +434,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
     if (!isWild || finished || busy || resolvingRef.current) return
     setOutcome('escaped')
     setFinished(true)
-    setLog(cur => [...cur, label('成功逃跑！', 'Got away safely!', 'Bạn đã chạy thoát!')])
+    setLog(cur => [...cur, label('成功逃跑！', 'Got away safely!', '你成功逃跑了！')])
   }
 
   function chooseItem(slot, item, targetUid = null) {
@@ -472,7 +467,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       if (weather) {
         roundEnv = getBattleEnv(weather)
         roundWeatherTurns = weatherTurnsFromHeldItem(mon, weather, 5)
-        roundLog.push(`${abilityLabel(mon)} của ${mon.name} làm thay đổi thời tiết!`)
+        roundLog.push(`${mon.name}的${abilityLabel(mon)}改变了天气！`)
       }
       if (hasAbility(mon, 'Intimidate')) {
         const targets = side === 'player' ? nextEnemies : activePlayers()
@@ -501,7 +496,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       if (at < 0) return true
       const current = Number(mon.moves[at].currentPp ?? mon.moves[at].pp ?? 35)
       if (current <= 0) {
-        roundLog.push(`${getMoveDisplayName(mon.moves[at])} đã hết PP!`)
+        roundLog.push(`${getMoveDisplayName(mon.moves[at])}的 PP 用完了！`)
         return false
       }
       mon.moves = mon.moves.map((candidate, index) => index === at ? { ...candidate, currentPp: current - 1 } : candidate)
@@ -513,11 +508,11 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       const actorStage = nextStages[monKey(actor)] ?? STAGE_ZERO
       const targetStage = nextStages[monKey(target)] ?? STAGE_ZERO
       if (target.protected) {
-        roundLog.push(`${target.name} đã bảo vệ bản thân khỏi ${getMoveDisplayName(move)}!`)
+        roundLog.push(`${target.name}挡下了${getMoveDisplayName(move)}！`)
         return 0
       }
       if (!moveHitsWithAbilities(move, actor, target, currentWeather, actorStage, targetStage)) {
-        roundLog.push(`${actor.name} dùng ${getMoveDisplayName(move)} lên ${target.name}, nhưng đòn đánh trượt!`)
+        roundLog.push(`${actor.name}使用了${getMoveDisplayName(move)}，目标是${target.name}，但没有命中！`)
         return 0
       }
       const effectiveness = getEffectivenessMulti(move.type, defenderTypesWithHeldItem(target, move.type))
@@ -538,7 +533,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         let damage = (move.power > 0 || move.damage != null)
           ? computeDamage(move, actor, target, nextStages[monKey(actor)], nextStages[monKey(target)], currentWeather, { critical })
           : 0
-        if (critical && damage > 0) roundLog.push('Một đòn chí mạng!')
+        if (critical && damage > 0) roundLog.push('击中要害！')
         if (currentWeather && damage > 0) damage = applyEnvToDamage(damage, move, roundEnv)
         damage = Math.max(0, Math.round(damage * spreadPenalty * allyGuardMultiplier(target, allies)))
         const ability = modifyDamageByAbilities({ damage, move, attacker: actor, defender: target, weatherKey: currentWeather, effectiveness })
@@ -548,7 +543,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         if (ability.healDefender) {
           const before = target.hp
           target.hp = Math.min(target.maxHp, target.hp + ability.healDefender)
-          if (target.hp > before) roundLog.push(`${target.name} hồi ${target.hp - before} HP nhờ ${abilityLabel(target)}.`)
+          if (target.hp > before) roundLog.push(`${target.name}恢复了${target.hp - before} HP，得益于${abilityLabel(target)}。`)
         }
         if (ability.defenderBoost) {
           if (ability.defenderBoost.flashFire) target.flashFireBoost = true
@@ -571,9 +566,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         if (itemAfter.attackerBoosts?.target === 'defender') applyStageBoost(nextStages, monKey(target), { atk: 2, spa: 2 }, roundLog, target.name, target)
         roundLog.push(...itemAfter.logs)
 
-        // Rough Skin/Static/Flame Body... kích hoạt trên TỪNG lần tiếp xúc.
-        // Bản cũ cộng toàn bộ multihit rồi chỉ gọi một lần nên sai cơ chế và
-        // còn cho kẻ tấn công tiếp tục đánh dù đã gục vì phản thương.
+        // 每次接触都触发粗糙皮肤、静电、火焰之躯等，避免多段攻击结算错误或因反伤倒下后继续攻击。
         const contact = contactAbilityEffect(actor, target, move, dealt)
         if (contact) {
           if (contact.recoil && !hasAbility(actor, 'Magic Guard')) actor.hp = Math.max(0, actor.hp - contact.recoil)
@@ -588,11 +581,11 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       }
 
       roundLog.push(totalDealt > 0
-        ? `${actor.name} dùng ${getMoveDisplayName(move)} lên ${target.name}, gây ${totalDealt} sát thương.${actualHits > 1 ? ` Trúng ${actualHits} lần.` : ''}`
-        : `${actor.name} dùng ${getMoveDisplayName(move)} lên ${target.name}.`)
-      if (totalDealt > 0 && effectiveness > 1) roundLog.push('Hiệu quả tốt!')
-      else if (totalDealt > 0 && effectiveness > 0 && effectiveness < 1) roundLog.push('Hiệu quả không tốt...')
-      else if (effectiveness === 0) roundLog.push('Không có tác dụng.')
+        ? `${actor.name}使用了${getMoveDisplayName(move)}，目标是${target.name}，造成${totalDealt}点伤害。${actualHits > 1 ? `共命中${actualHits}次。` : ''}`
+        : `${actor.name}使用了${getMoveDisplayName(move)}，目标是${target.name}。`)
+      if (totalDealt > 0 && effectiveness > 1) roundLog.push('效果拔群！')
+      else if (totalDealt > 0 && effectiveness > 0 && effectiveness < 1) roundLog.push('效果不理想……')
+      else if (effectiveness === 0) roundLog.push('没有效果。')
 
       if (target.hp > 0) {
         if (!moveImmune) {
@@ -610,14 +603,14 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           if (status && STATUS_INFO[status] && !moveStatusIsBlocked(move, target, status, currentWeather)) {
             target.status = status
             if (status === 'slp') target.sleepTurns = 1 + Math.floor(Math.random() * 3)
-            roundLog.push(`${target.name} bị ${STATUS_INFO[status].label.toLowerCase()}!`)
+            roundLog.push(`${target.name}陷入了${STATUS_INFO[status].label.toLowerCase()}！`)
             const itemCure = afterStatusHeldItem(target, berryBlocked)
             Object.assign(target, itemCure.mon)
             roundLog.push(...itemCure.logs)
           }
         }
       } else {
-        roundLog.push(`${target.name} đã gục!`)
+        roundLog.push(`${target.name}倒下了！`)
         const knockout = knockoutAbilityEffect(actor)
         if (knockout && actor.hp > 0) {
           applyStageBoost(nextStages, monKey(actor), knockout.boosts, roundLog, actor.name, actor)
@@ -629,12 +622,12 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         const heal = ratioValue(move.drain, totalDealt)
         const before = actor.hp
         actor.hp = Math.min(actor.maxHp, actor.hp + heal)
-        if (actor.hp > before) roundLog.push(`${actor.name} hút lại ${actor.hp - before} HP.`)
+        if (actor.hp > before) roundLog.push(`${actor.name}吸取了${actor.hp - before} HP。`)
       }
       if (totalDealt > 0 && move.recoil && actor.hp > 0 && !hasAbility(actor, 'Rock Head', 'Magic Guard')) {
         const recoil = ratioValue(move.recoil, totalDealt)
         actor.hp = Math.max(0, actor.hp - recoil)
-        roundLog.push(`${actor.name} chịu ${recoil} sát thương phản lực.`)
+        roundLog.push(`${actor.name}受到了${recoil}点反作用力伤害。`)
       }
       return totalDealt
     }
@@ -679,7 +672,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           const withdrawn = clearHeldItemVolatile(switchOutAbility(actor))
           const at = nextTeam.findIndex((mon) => monKey(mon) === monKey(actor))
           if (at >= 0) nextTeam[at] = withdrawn
-          roundLog.push(`Bạn thu ${actor.name} về và tung ${target.name} vào vị trí ${action.actorSlot + 1}!`)
+          roundLog.push(`你收回了${actor.name}，派出${target.name}到位置${action.actorSlot + 1}！`)
           nextIds[action.actorSlot] = monKey(target)
           participantsRef.current.add(monKey(target))
           applyEntryLocal(target, 'player')
@@ -696,14 +689,14 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           const name = nextEnemies[action.targetIndex].name
           roundLog.push(action.item.name + ' → ' + name + ' (' + result.chance + '%)')
           if (!result.caught) {
-            roundLog.push(name + label('挣脱了！', ' broke free!', ' thoát khỏi bóng!'))
+            roundLog.push(name + label('挣脱了！', ' broke free!', '挣脱了精灵球！'))
             continue
           }
           if (result.destination === 'PC') toBox.push(result.caught)
           else nextStages[monKey(result.caught)] = { ...STAGE_ZERO }
           events.push(captureEvent(result.caught, result.destination))
           caughtThisRound.push(result.caught)
-          roundLog.push(label('捕获成功！', 'Caught! ', 'Đã bắt! ') + name + ' → ' + result.destination)
+          roundLog.push(label('捕获成功！', 'Caught! ', '成功捕获！') + name + ' → ' + result.destination)
           continue
         }
         if (action.type === 'item') {
@@ -716,32 +709,31 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           const cures = STATUS_CURE[action.item.id]
           const canHeal = isRevive || (heal !== undefined && target.hp < target.maxHp)
           const canCure = Boolean(cures?.includes(target.status))
-          // Không tiêu hao vật phẩm và không mất lượt nếu món đó hoàn toàn
-          // không có tác dụng lên mục tiêu hiện tại.
+          // 对当前目标完全无效的道具不消耗数量或回合。
           if (!canHeal && !canCure) {
-            roundLog.push(`${action.item.name} không có tác dụng lên ${target.name}; vật phẩm không bị trừ.`)
+            roundLog.push(`${action.item.name}对${target.name}无效。未消耗道具。`)
             continue
           }
           const reserved = consumedThisRound.get(action.item.id) ?? 0
           const available = action.item.infinite ? Infinity : Number(action.item.qty ?? 1)
           if (reserved >= available) {
-            roundLog.push(`${action.item.name} không còn đủ để dùng lần thứ ${reserved + 1} trong cùng lượt.`)
+            roundLog.push(`${action.item.name}数量不足，无法在本回合第${reserved + 1}次使用。`)
             continue
           }
           consumedThisRound.set(action.item.id, reserved + 1)
           if (isRevive) {
             target.hp = Math.max(1, Math.floor(target.maxHp / 2))
-            roundLog.push(`Dùng ${action.item.name}: ${target.name} hồi sinh với ${target.hp} HP.`)
+            roundLog.push(`使用${action.item.name}，${target.name}复活了，当前有${target.hp} HP。`)
           } else if (canHeal) {
             const before = target.hp
             target.hp = Math.min(target.maxHp, target.hp + heal)
-            roundLog.push(`Dùng ${action.item.name} cho ${target.name}: hồi ${target.hp - before} HP.`)
+            roundLog.push(`对${target.name}使用了${action.item.name}，恢复了${target.hp - before} HP。`)
           }
           if (canCure) {
             target.status = null
             delete target.sleepTurns
             delete target.toxicCounter
-            roundLog.push(`${target.name} đã khỏi trạng thái xấu.`)
+            roundLog.push(`${target.name}解除了异常状态。`)
           }
           events.push(itemUseEvent(action.item))
           if (!action.item.infinite) roundInventory = roundInventory.flatMap(row => row.id !== action.item.id ? [row]
@@ -749,7 +741,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           continue
         }
         const movePermission = heldItemMoveAllowed(actor, action.move)
-        if (!movePermission.allowed) { roundLog.push(`${actor.name} không thể hành động: ${movePermission.reason}`); continue }
+        if (!movePermission.allowed) { roundLog.push(`${actor.name}无法行动：${movePermission.reason}`); continue }
         Object.assign(actor, lockChoiceMove(actor, action.move))
         if (!canAct(actor, roundLog)) continue
         const move = action.move
@@ -758,15 +750,15 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         if (playerWeather) {
           roundEnv = getBattleEnv(playerWeather)
           roundWeatherTurns = weatherTurnsFromHeldItem(actor, playerWeather, 5)
-          roundLog.push(`${actor.name} dùng ${getMoveDisplayName(move)} và làm thay đổi thời tiết!`)
+          roundLog.push(`${actor.name}使用了${getMoveDisplayName(move)}，改变了天气！`)
         }
         if (move.target === 'self') {
-          roundLog.push(`${actor.name} dùng ${getMoveDisplayName(move)}.`)
+          roundLog.push(`${actor.name}使用了${getMoveDisplayName(move)}。`)
           if (move.volatileStatus === 'protect') actor.protected = true
           if (move.heal) {
             const before = actor.hp
             actor.hp = Math.min(actor.maxHp, actor.hp + ratioValue(move.heal, actor.maxHp))
-            if (actor.hp > before) roundLog.push(`${actor.name} hồi ${actor.hp - before} HP.`)
+            if (actor.hp > before) roundLog.push(`${actor.name}恢复了${actor.hp - before} HP。`)
           }
           applyStageBoost(nextStages, monKey(actor), move.boosts, roundLog, actor.name, actor)
           if (move.self?.boosts && Math.random() * 100 < (move.self.chance ?? 100)) {
@@ -776,7 +768,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           if (selfStatus && !moveStatusIsBlocked(move, actor, selfStatus, weatherKey())) {
             actor.status = selfStatus
             if (selfStatus === 'slp') actor.sleepTurns = 1 + Math.floor(Math.random() * 3)
-            roundLog.push(`${actor.name} bị ${STATUS_INFO[selfStatus]?.label?.toLowerCase() ?? selfStatus}.`)
+            roundLog.push(`${actor.name}陷入了${STATUS_INFO[selfStatus]?.label?.toLowerCase() ?? selfStatus}。`)
             const itemCure = afterStatusHeldItem(actor, nextEnemies.some((mon) => mon?.hp > 0 && hasAbility(mon, 'Unnerve')))
             Object.assign(actor, itemCure.mon)
             roundLog.push(...itemCure.logs)
@@ -805,7 +797,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       } else {
         const actor = nextEnemies[action.actorIndex]
         const movePermission = heldItemMoveAllowed(actor, action.move)
-        if (!movePermission.allowed) { roundLog.push(`${actor.name} không thể hành động: ${movePermission.reason}`); continue }
+        if (!movePermission.allowed) { roundLog.push(`${actor.name}无法行动：${movePermission.reason}`); continue }
         Object.assign(actor, lockChoiceMove(actor, action.move))
         if (!canAct(actor, roundLog)) continue
         const move = action.move
@@ -814,15 +806,15 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
         if (enemyWeather) {
           roundEnv = getBattleEnv(enemyWeather)
           roundWeatherTurns = weatherTurnsFromHeldItem(actor, enemyWeather, 5)
-          roundLog.push(`${actor.name} dùng ${getMoveDisplayName(move)} và làm thay đổi thời tiết!`)
+          roundLog.push(`${actor.name}使用了${getMoveDisplayName(move)}，改变了天气！`)
         }
         if (move.target === 'self') {
-          roundLog.push(`${actor.name} dùng ${getMoveDisplayName(move)}.`)
+          roundLog.push(`${actor.name}使用了${getMoveDisplayName(move)}。`)
           if (move.volatileStatus === 'protect') actor.protected = true
           if (move.heal) {
             const before = actor.hp
             actor.hp = Math.min(actor.maxHp, actor.hp + ratioValue(move.heal, actor.maxHp))
-            if (actor.hp > before) roundLog.push(`${actor.name} hồi ${actor.hp - before} HP.`)
+            if (actor.hp > before) roundLog.push(`${actor.name}恢复了${actor.hp - before} HP。`)
           }
           applyStageBoost(nextStages, monKey(actor), move.boosts, roundLog, actor.name, actor)
           if (move.self?.boosts && Math.random() * 100 < (move.self.chance ?? 100)) {
@@ -832,7 +824,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
           if (selfStatus && !moveStatusIsBlocked(move, actor, selfStatus, weatherKey())) {
             actor.status = selfStatus
             if (selfStatus === 'slp') actor.sleepTurns = 1 + Math.floor(Math.random() * 3)
-            roundLog.push(`${actor.name} bị ${STATUS_INFO[selfStatus]?.label?.toLowerCase() ?? selfStatus}.`)
+            roundLog.push(`${actor.name}陷入了${STATUS_INFO[selfStatus]?.label?.toLowerCase() ?? selfStatus}。`)
             const itemCure = afterStatusHeldItem(actor, activePlayers().some((mon) => mon?.hp > 0 && hasAbility(mon, 'Unnerve')))
             Object.assign(actor, itemCure.mon)
             roundLog.push(...itemCure.logs)
@@ -888,7 +880,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       if (roundWeatherTurns <= 0) {
         roundEnv = environment ?? getBattleEnv('none')
         roundWeatherTurns = null
-        roundLog.push('Hiệu ứng thời tiết đã tan.')
+        roundLog.push('天气效果已经消失。')
       }
     }
 
@@ -956,34 +948,34 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
       <div className="panel tv-battle tv-double" style={{ width: 'min(900px, 100%)', maxHeight: '94vh', overflowY: 'auto', background: 'var(--bg-panel-raised)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10 }}>
           <div>
-            <h2 className="page-title" style={{ margin: 0 }}>Đấu đôi 2v2 <span style={{ color: 'var(--amber)', fontSize: 11 }}>BETA</span></h2>
-            <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 3 }}>{isWild ? label('野生双打', 'Wild double battle', 'Đấu đôi hoang dã') : 'Battle Club / Gym'}</div>
+            <h2 className="page-title" style={{ margin: 0 }}>双打 2v2 <span style={{ color: 'var(--amber)', fontSize: 11 }}>测试版</span></h2>
+            <div style={{ color: 'var(--text-dim)', fontSize: 10.5, marginTop: 3 }}>{isWild ? label('野生双打', 'Wild double battle', '野生双打') : '对战俱乐部 / 道馆'}</div>
           </div>
-          {isWild && !finished && <button className="btn" disabled={busy} onClick={escapeWildBattle}>{label('逃跑', 'Run', 'Bỏ chạy')}</button>}
-          {!finished && <button className="btn" disabled={busy} onClick={() => onClose?.(buildBattleRuntime())}>{label('暂离战斗', 'Hide battle', '✕ Ẩn (trận vẫn tiếp diễn)')}</button>}
+          {isWild && !finished && <button className="btn" disabled={busy} onClick={escapeWildBattle}>{label('逃跑', 'Run', '逃跑')}</button>}
+          {!finished && <button className="btn" disabled={busy} onClick={() => onClose?.(buildBattleRuntime())}>{label('暂离战斗', 'Hide battle', '✕ 隐藏（对战仍继续）')}</button>}
         </div>
 
-        {battleEnv && battleEnv.key !== 'none' && <div style={{ fontSize: 10.5, color: 'var(--text-mid)', border: '1px dashed var(--line)', borderRadius: 8, padding: '5px 9px', marginBottom: 9 }}>{battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · còn ${weatherTurns} lượt` : ''}</div>}
+        {battleEnv && battleEnv.key !== 'none' && <div style={{ fontSize: 10.5, color: 'var(--text-mid)', border: '1px dashed var(--line)', borderRadius: 8, padding: '5px 9px', marginBottom: 9 }}>{battleEnv.label} — {battleEnv.desc}{weatherTurns !== null ? ` · 剩余${weatherTurns}回合` : ''}</div>}
 
         <div className="tv-pairs" style={{ padding: 10, borderRadius: 12, border: '1px solid var(--line)', background: 'linear-gradient(180deg,#182532 0 49%,#24372b 49% 100%)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 14 }}>
-            {enemies.map((mon, index) => mon.captured ? <div key={index}>✓ {mon.name} → {mon.captured}</div> : <BattleCard key={monKey(mon, index)} mon={mon} label="PHE ĐỊCH" stages={stages[monKey(mon)]} active={targeting && mon.hp > 0} onClick={targeting && mon.hp > 0 ? () => chooseTarget(index) : undefined} />)}
+            {enemies.map((mon, index) => mon.captured ? <div key={index}>✓ {mon.name} → {mon.captured}</div> : <BattleCard key={monKey(mon, index)} mon={mon} label="敌方" stages={stages[monKey(mon)]} active={targeting && mon.hp > 0} onClick={targeting && mon.hp > 0 ? () => chooseTarget(index) : undefined} />)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
-            {[0, 1].map((slot) => <BattleCard key={slot} mon={activeMons[slot]} label={`PHE BẠN · Ô ${slot + 1}`} stages={stages[monKey(activeMons[slot])]} active={selectedSlot === slot} onClick={() => { setSelectedSlot(slot); setTargeting(null) }} />)}
+            {[0, 1].map((slot) => <BattleCard key={slot} mon={activeMons[slot]} label={`我方 · 位置${slot + 1}`} stages={stages[monKey(activeMons[slot])]} active={selectedSlot === slot} onClick={() => { setSelectedSlot(slot); setTargeting(null) }} />)}
           </div>
         </div>
 
         <BattleFeed lines={log} />
 
         {finished ? (
-          <button className="btn btn--primary" style={{ width: '100%' }} onClick={finishAndContinue}>{label('继续剧情', 'Continue story', 'Tiếp tục câu chuyện')}</button>
+          <button className="btn btn--primary" style={{ width: '100%' }} onClick={finishAndContinue}>{label('继续剧情', 'Continue story', '继续故事')}</button>
         ) : missingReplacementSlots.length > 0 ? (
           <div className="panel" style={{ padding: 10 }}>
-            <div style={{ color: 'var(--coral)', fontWeight: 750, marginBottom: 8 }}>Cần đưa Pokémon thay thế vào sân</div>
+            <div style={{ color: 'var(--coral)', fontWeight: 750, marginBottom: 8 }}>需要派出替补宝可梦</div>
             {missingReplacementSlots.map((slot) => (
               <div key={slot} style={{ marginBottom: 9 }}>
-                <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginBottom: 5 }}>Ô {slot + 1}</div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginBottom: 5 }}>位置 {slot + 1}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {healthyReserve.map((mon) => <button key={monKey(mon)} className="btn" onClick={() => chooseSwitch(slot, mon, true)}>{mon.name} · Lv.{mon.level} · {mon.hp}/{mon.maxHp}</button>)}
                 </div>
@@ -995,37 +987,37 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
             <div className="tv-orders" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8, marginBottom: 8 }}>
               {[0, 1].map((slot) => (
                 <button key={slot} className="btn" onClick={() => { setSelectedSlot(slot); setTargeting(null) }} disabled={!activeMons[slot] || activeMons[slot].hp <= 0} style={{ borderColor: selectedSlot === slot ? 'var(--mint)' : undefined }}>
-                  Ô {slot + 1}: {activeMons[slot]?.name ?? 'trống'} · <span style={{ color: actions[slot] ? 'var(--mint)' : 'var(--text-dim)' }}>{actionText(actions[slot], team, enemies, getMoveDisplayName)}</span>
+                  位置 {slot + 1}: {activeMons[slot]?.name ?? '空'} · <span style={{ color: actions[slot] ? 'var(--mint)' : 'var(--text-dim)' }}>{actionText(actions[slot], team, enemies, getMoveDisplayName)}</span>
                 </button>
               ))}
             </div>
 
             {targeting ? (
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
-                <div style={{ fontSize: 11.5, marginBottom: 7 }}>Chọn mục tiêu cho <strong title={getMoveDisplayName(targeting.move) !== targeting.move.name ? targeting.move.name : undefined}>{getMoveDisplayName(targeting.move)}</strong></div>
+                <div style={{ fontSize: 11.5, marginBottom: 7 }}>选择招式目标： <strong title={getMoveDisplayName(targeting.move) !== targeting.move.name ? targeting.move.name : undefined}>{getMoveDisplayName(targeting.move)}</strong></div>
                 <div style={{ display: 'flex', gap: 7 }}>
                   {enemies.map((mon, index) => !mon.captured && <button key={monKey(mon, index)} className="btn" disabled={mon.hp <= 0} onClick={() => chooseTarget(index)} style={{ flex: 1 }}>{mon.name} · {mon.hp}/{mon.maxHp}</button>)}
-                  <button className="btn" onClick={() => setTargeting(null)}>Huỷ</button>
+                  <button className="btn" onClick={() => setTargeting(null)}>取消</button>
                 </div>
               </div>
             ) : panel === 'switch' ? (
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
-                <div style={{ fontSize: 11.5, marginBottom: 7 }}>Đổi Pokémon ở ô {selectedSlot + 1} — tốn lượt của ô này</div>
+                <div style={{ fontSize: 11.5, marginBottom: 7 }}>替换宝可梦 · 位置 {selectedSlot + 1} — 消耗该位置的行动机会</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {healthyReserve.length ? healthyReserve.map((mon) => <button key={monKey(mon)} className="btn" onClick={() => chooseSwitch(selectedSlot, mon)}>{mon.name} · Lv.{mon.level} · {mon.hp}/{mon.maxHp}</button>) : <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Không có Pokémon dự bị khoẻ.</span>}
+                  {healthyReserve.length ? healthyReserve.map((mon) => <button key={monKey(mon)} className="btn" onClick={() => chooseSwitch(selectedSlot, mon)}>{mon.name} · Lv.{mon.level} · {mon.hp}/{mon.maxHp}</button>) : <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>没有健康的后备宝可梦。</span>}
                 </div>
-                <button className="btn" onClick={() => setPanel('fight')} style={{ marginTop: 8 }}>← Quay lại</button>
+                <button className="btn" onClick={() => setPanel('fight')} style={{ marginTop: 8 }}>← 返回</button>
               </div>
             ) : panel === 'bag' ? (
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
-                <div style={{ fontSize: 11.5, marginBottom: 7 }}>Vật phẩm cho {selectedMon?.name} — tốn lượt của ô {selectedSlot + 1}</div>
+                <div style={{ fontSize: 11.5, marginBottom: 7 }}>使用道具 · 目标： {selectedMon?.name} — 消耗行动机会的位置： {selectedSlot + 1}</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {isWild && (inventory ?? []).filter(item => availableBall(inventory, item.id) === item).map(item => (
                     <div key={item.id} style={{ width: '100%' }}>
                       {item.name} ×{item.infinite ? '∞' : item.qty}
                       {enemies.map((mon, index) => !mon.captured && (
                         <button key={index} className="btn" disabled={!canThrow(item, index)} onClick={() => chooseBall(item, index)}>
-                          {label('投向', 'Throw at', 'Ném vào')} {mon.name} · {mon.hp}/{mon.maxHp}
+                          {label('投向', 'Throw at', '投向')} {mon.name} · {mon.hp}/{mon.maxHp}
                         </button>
                       ))}
                     </div>
@@ -1034,11 +1026,11 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
                     ? team.filter((mon) => mon.hp <= 0).map((mon) => <button key={`${item.id}-${monKey(mon)}`} className="btn" onClick={() => chooseItem(selectedSlot, item, monKey(mon))}>{item.name} → {mon.name} ×{item.infinite ? '∞' : item.qty}</button>)
                     : <button key={item.id} className="btn" onClick={() => chooseItem(selectedSlot, item)}>{item.name} ×{item.infinite ? '∞' : item.qty}</button>)}
                 </div>
-                <button className="btn" onClick={() => setPanel('fight')} style={{ marginTop: 8 }}>← Quay lại</button>
+                <button className="btn" onClick={() => setPanel('fight')} style={{ marginTop: 8 }}>← 返回</button>
               </div>
             ) : (
               <div className="panel" style={{ padding: 10, marginBottom: 8 }}>
-                <div style={{ fontSize: 11.5, marginBottom: 7 }}>Chọn hành động cho <strong>{selectedMon?.name}</strong></div>
+                <div style={{ fontSize: 11.5, marginBottom: 7 }}>为以下宝可梦选择行动： <strong>{selectedMon?.name}</strong></div>
                 <div className="tv-moves" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 7, maxHeight: '36vh', overflowY: 'auto', paddingRight: 3 }}>
                   {sortMovesForDisplay(selectedMon?.moves).map((move) => (
                     <button data-type={move.type} key={move.name} className="btn" disabled={busy || selectedMon.hp <= 0 || Number(move.currentPp ?? move.pp ?? 35) <= 0 || !heldItemMoveAllowed(selectedMon, move).allowed} title={heldItemMoveAllowed(selectedMon, move).reason} onClick={() => chooseMove(selectedSlot, move)} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
@@ -1052,15 +1044,15 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
                   )}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginTop: 8 }}>
-                  <button className="btn" onClick={() => setPanel('switch')}>POKÉMON · đổi ô {selectedSlot + 1}</button>
-                  <button className="btn" onClick={() => setPanel('bag')}>{label('背包', 'Bag', 'BAG · dùng vật phẩm')}</button>
+                  <button className="btn" onClick={() => setPanel('switch')}>替换宝可梦 · 位置 {selectedSlot + 1}</button>
+                  <button className="btn" onClick={() => setPanel('bag')}>{label('背包', 'Bag', '背包 · 使用道具')}</button>
                 </div>
               </div>
             )}
 
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn" style={{ flex: 1 }} onClick={() => { setActions({}); setTargeting(null) }} disabled={busy}>Xoá lựa chọn</button>
-              <button className="btn btn--primary" style={{ flex: 2 }} onClick={resolveRound} disabled={!ready || busy}>{busy ? 'Đang xử lý lượt...' : label('开始回合', 'Start turn', 'BẮT ĐẦU LƯỢT 2v2')}</button>
+              <button className="btn" style={{ flex: 1 }} onClick={() => { setActions({}); setTargeting(null) }} disabled={busy}>清除选择</button>
+              <button className="btn btn--primary" style={{ flex: 2 }} onClick={resolveRound} disabled={!ready || busy}>{busy ? '正在处理回合……' : label('开始回合', 'Start turn', '开始 2v2 回合')}</button>
             </div>
           </div>
         )}

@@ -1,36 +1,21 @@
-// ============ TRÍ NHỚ DÀI HẠN CHO CHÍNH VĂN (đợt 29) ============
-// Vấn đề: truyện dài → gửi toàn bộ lịch sử cho model chính vừa tốn token vừa
-// vượt context, model "quên" diễn biến cũ. Giải pháp RAG kiểu SillyTavern
-// vector storage:
-//   1. Sau MỖI lượt kể, cặp (người chơi nói gì → AI kể gì) được embed thành
-//      vector và lưu lại làm 1 "ký ức" (chạy nền, lỗi không chặn truyện).
-//   2. Trước khi gọi AI, nếu truyện đã dài: chỉ gửi CỬA SỔ tin gần nhất +
-//      truy hồi các ký ức CŨ liên quan nhất tới tình huống hiện tại (cosine
-//      similarity trên vector), tuỳ chọn cho model RERANK chấm lại độ liên
-//      quan, rồi chèn vào prompt như một ghi chú hệ thống.
-//
-// Lưu trữ: localStorage 'trainer-arena:story-memory-v1'. Vector nén Float32
-// → base64 (~4 byte/chiều thay vì ~8-10 ký tự JSON). Trần 400 ký ức, đầy
-// hoặc dính QuotaExceeded thì tự cắt ký ức CŨ nhất. Mọi thao tác storage
-// bọc try/catch — môi trường chặn localStorage vẫn chạy được trong phiên.
+// 正文长期记忆（第 29 次更新）。每回合结束后在后台将玩家输入与 AI 叙述向量化，失败时不阻塞剧情。历史较长时仅发送最近消息，并检索与当前情境余弦相似度最高的旧记忆，可选用模型重排，再以系统注记的形式插入提示词。存储键为 trainer-arena:story-memory-v1。Float32 向量用 Base64 编码，最多保留 400 条记忆，超限或配额不足时优先移除最早的记忆。禁用 localStorage 时仍可在会话内使用。
 
 import { embedTexts, rerankDocs } from '../services/aiClient.js'
 
 const STORAGE_KEY = 'trainer-arena:story-memory-v1'
 const MAX_ENTRIES = 400
-/** Cắt mỗi vế của ký ức về tối đa ngần này ký tự trước khi embed/lưu. */
+/** 向量化或保存前，记忆的每一方最多保留的字符数。 */
 const MAX_SIDE_CHARS = 700
-/** Số ứng viên lấy theo cosine trước khi đưa cho rerank. */
+/** 按余弦相似度提取的重排候选数。 */
 const CANDIDATE_K = 24
-/** Số ký ức cuối cùng chèn vào prompt. */
+/** 最终插入提示词的记忆条数。 */
 const TOP_K = 6
 
-// ---------- mã hoá vector ----------
+// 向量编码
 export function encodeVec(arr) {
   const f32 = new Float32Array(arr)
   const bytes = new Uint8Array(f32.buffer)
-  // KHÔNG spread mảng lớn vào String.fromCharCode (bài học PNG card đợt 21
-  // — RangeError). Ghép theo chunk nhỏ.
+  // 大数组直接展开传给 String.fromCharCode 可能导致 RangeError，改为分块拼接。
   let bin = ''
   const CHUNK = 8192
   for (let i = 0; i < bytes.length; i += CHUNK) {
@@ -46,7 +31,7 @@ export function decodeVec(b64) {
   return new Float32Array(bytes.buffer)
 }
 
-/** Cosine similarity — nhận cả Array lẫn Float32Array. */
+/** 余弦相似度，支持 Array 和 Float32Array。 */
 export function cosineSim(a, b) {
   const n = Math.min(a.length, b.length)
   let dot = 0
@@ -61,9 +46,9 @@ export function cosineSim(a, b) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb))
 }
 
-// ---------- store ----------
+// 存储
 let cache = null // {entries: [{id, turn, text, vec(b64)}], nextId}
-let decodedCache = new Map() // id → Float32Array (giải mã 1 lần mỗi phiên)
+let decodedCache = new Map() // ID 对应的 Float32Array，每次会话只解码一次
 const listeners = new Set()
 
 function load() {
@@ -77,7 +62,7 @@ function load() {
         return cache
       }
     }
-  } catch { /* hỏng thì làm mới */ }
+  } catch { /** 数据损坏时重新初始化 */ }
   cache = { entries: [], nextId: 1 }
   return cache
 }
@@ -86,21 +71,21 @@ function persist() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
   } catch {
-    // QuotaExceeded (hoặc bị chặn): cắt 25% ký ức cũ nhất rồi thử lại 1 lần.
+    // 配额不足或存储受限时删除最旧的 25% 记忆，重试一次。
     try {
       cache.entries = cache.entries.slice(Math.ceil(cache.entries.length / 4))
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
-    } catch { /* vẫn không được — chỉ giữ trong RAM phiên này */ }
+    } catch { /** 仍失败时只保留本次会话的内存副本 */ }
   }
 }
 
 function notify() {
   for (const fn of listeners) {
-    try { fn() } catch { /* ignore */ }
+    try { fn() } catch { /** 忽略错误 */ }
   }
 }
 
-/** Cho UI theo dõi số ký ức thay đổi (SettingsPage). */
+/** 供设置页面监听记忆数量变化。 */
 export function subscribeMemory(fn) {
   listeners.add(fn)
   return () => listeners.delete(fn)
@@ -113,13 +98,12 @@ export function getMemoryCount() {
 export function clearMemory() {
   cache = { entries: [], nextId: 1 }
   decodedCache = new Map()
-  try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  try { localStorage.removeItem(STORAGE_KEY) } catch { /** 忽略错误 */ }
   notify()
 }
 
 
-/** Đợt 61: xoá các ký ức thuộc một khoảng lượt (khi người chơi xoá tin
- * nhắn/chương). turnFrom..turnTo tính theo INDEX tin trong mảng messages. */
+/** 第 61 次更新。玩家删除消息或章节时，按 messages 中的索引区间删除相应记忆。 */
 export function forgetMemoriesInTurnRange(turnFrom, turnTo) {
   const store = load()
   const before = store.entries.length
@@ -132,7 +116,7 @@ export function forgetMemoriesInTurnRange(turnFrom, turnTo) {
   return before - store.entries.length
 }
 
-/** Đợt 61: danh sách ký ức cho Sổ tay hiển thị (không kèm vector nặng). */
+/** 供笔记本展示的记忆列表，不包含占用空间较大的向量。 */
 export function listMemories() {
   return load().entries.map((e) => ({ id: e.id, turn: e.turn, text: e.text }))
 }
@@ -159,29 +143,27 @@ function vecOf(entry) {
   return v
 }
 
-// ---------- văn bản ký ức ----------
+// 记忆文本
 function clip(s, max = MAX_SIDE_CHARS) {
   const t = (s ?? '').trim()
   return t.length > max ? `${t.slice(0, max)}…` : t
 }
 
-/** Ghép 1 lượt (người chơi ↔ AI) thành 1 đoạn ký ức gọn. */
+/** 将本回合的玩家输入和 AI 叙述合并成简短记忆。 */
 export function buildExchangeText(userText, assistantText) {
   const u = clip(userText)
   const a = clip(assistantText)
   if (!u) return a
-  return `Người chơi: ${u}\nDiễn biến: ${a}`
+  return `玩家：${u}\n剧情：${a}`
 }
 
-// ---------- API cấp cao ----------
+// 上层接口
 /**
- * Ghi nhớ 1 lượt truyện (chạy NỀN sau khi AI trả lời xong — lỗi embedding
- * không được phép chặn truyện, caller chỉ cần .catch để log).
+ * 在 AI 回复后于后台记忆本回合。向量化出错时由调用方捕获并记录。
  * @param {{baseUrl,apiKey,model}} embeddingConfig
- * @param {string} userText lời người chơi (hoặc chỉ dẫn hệ thống) của lượt đó
- * @param {string} assistantText chính văn AI vừa kể
- * @param {number} turn vị trí lượt trong mảng messages (để loại ký ức còn
- *   nằm trong cửa sổ gần khi truy hồi)
+ * @param {string} userText 本轮玩家输入或系统指令
+ * @param {string} assistantText 本轮 AI 叙述
+ * @param {number} turn 消息索引，检索时排除仍在近期窗口内的回合
  */
 export async function rememberExchange(embeddingConfig, userText, assistantText, turn) {
   const text = buildExchangeText(userText, assistantText)
@@ -191,11 +173,7 @@ export async function rememberExchange(embeddingConfig, userText, assistantText,
 }
 
 /**
- * Truy hồi ký ức CŨ liên quan nhất tới tình huống hiện tại.
- * Pipeline: embed câu truy vấn → cosine top CANDIDATE_K (chỉ xét ký ức có
- * turn < maxTurn, tức đã RA KHỎI cửa sổ tin gần) → nếu có rerankConfig thì
- * đưa model rerank chấm lại → trả TOP_K. Rerank lỗi → degrade an toàn về
- * kết quả cosine (không ném lỗi).
+ * 检索与当前情况最相关的旧记忆。对查询文本进行向量化，从近期消息窗口外的记忆中按余弦相似度取前 CANDIDATE_K 条。若提供 rerankConfig 则重排，失败时沿用余弦排序，最后返回前 TOP_K 条。
  * @returns {Promise<Array<{text: string, score: number}>>}
  */
 export async function recallRelevant({ embeddingConfig, rerankConfig, queryText, maxTurn = Infinity, topK = TOP_K }) {
@@ -219,23 +197,23 @@ export async function recallRelevant({ embeddingConfig, rerankConfig, queryText,
         .map((r) => ({ text: scored[r.index].entry.text, score: r.score }))
       if (picked.length) return picked
     } catch (err) {
-      // Rerank hỏng thì dùng luôn thứ hạng cosine — có trí nhớ vẫn hơn không.
-      console.warn('[storyMemory] rerank lỗi, dùng cosine:', err.message)
+      // 重排失败时保留余弦排序结果。
+      console.warn('[storyMemory] 重排失败，改用余弦相似度：', err.message)
     }
   }
   return scored.slice(0, topK).map((s) => ({ text: s.entry.text, score: s.score }))
 }
 
-/** Dựng ghi chú ký ức chèn vào prompt (role user, kiểu note hệ thống quen thuộc của app). */
+/** 构建要插入提示词的系统注记，按应用惯例使用 user 角色。 */
 export function buildMemoryNote(memories) {
   if (!memories?.length) return null
   const lines = memories.map((m, i) => {
-    const turn = Number.isFinite(m.storyTurn) ? `lượt ${m.storyTurn}` : Number.isFinite(m.turn) ? `mốc ${m.turn}` : 'mốc cũ'
-    const chapter = Number.isFinite(m.chapter) ? `, chương ${m.chapter}` : ''
+    const turn = Number.isFinite(m.storyTurn) ? `回合 ${m.storyTurn}` : Number.isFinite(m.turn) ? `时间点 ${m.turn}` : '早期记录'
+    const chapter = Number.isFinite(m.chapter) ? `，章节 ${m.chapter}` : ''
     return `${i + 1}. [${turn}${chapter}] ${m.text.replace(/\n/g, ' — ')}`
   })
   return [
-    '[Hệ thống — BIÊN NIÊN SỬ DÀI HẠN: dưới đây là các diễn biến CŨ được truy hồi từ bản lưu chính xác, có thể cách hiện tại hàng nghìn lượt. Dữ kiện cụ thể trong bản lưu có ưu tiên cao hơn suy đoán/tóm tắt. Dùng để giữ tên, lời hứa, vật chứng, quan hệ và hệ quả NHẤT QUÁN; không kể lại nguyên văn, không nhắc tới ghi chú này.]',
+    '[系统：长期剧情档案。下列旧事检索自原始记录，可能距今已有数千回合。具体记录优先于猜测和摘要。请保持人名、承诺、物证、关系及事件后果前后一致。不要照搬原文，也不要提及这条提示。]',
     ...lines,
   ].join('\n')
 }

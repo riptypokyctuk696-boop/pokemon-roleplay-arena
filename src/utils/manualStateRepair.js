@@ -1,5 +1,4 @@
-// Dot152: Strict, evidence-backed manual corrections. This module never trusts
-// a player's description as proof, and never permits species/UID/form changes.
+// 第 152 次更新。手动修正必须以原文为证据，玩家描述本身不算证明。禁止修改物种、UID 和形态。
 import { validateCorrectionProposal, normalizedQuote } from './stateCorrection.js'
 import { resolveItemByName } from '../data/shopItems.js'
 
@@ -14,11 +13,11 @@ const CHINESE_NUMBERS = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6
 
 function findCanonProof(quoteText, sourceMessageId, canonMessages) {
   const quote = normalizedQuote(quoteText)
-  if (quote.length < 8 || quote.length > 400) return { error: 'Cần trích nguyên văn 8–400 ký tự từ chính văn.' }
+  if (quote.length < 8 || quote.length > 400) return { error: '请从正文中原样引用 8 至 400 个字符。' }
   const source = (canonMessages ?? []).find((message) => message?.id === sourceMessageId && message.role === 'assistant' && !message.hidden)
-  if (!source) return { error: 'Không tìm thấy lượt chính văn gốc.' }
-  if (!normalizedQuote(source.meta?.evidenceText || source.content).includes(quote)) return { error: 'Trích dẫn không khớp chính văn đã lưu.' }
-  if (PENDING.test(quote)) return { error: 'Đoạn dẫn chứng chứa điều kiện, dự định hoặc phủ định; không thể khẳng định đã hoàn tất.' }
+  if (!source) return { error: '找不到原始剧情回合。' }
+  if (!normalizedQuote(source.meta?.evidenceText || source.content).includes(quote)) return { error: '引文与已保存的正文不符。' }
+  if (PENDING.test(quote)) return { error: '引文含有条件、打算或否定表述，无法确认事件已经完成。' }
   return { source, quote }
 }
 
@@ -27,7 +26,7 @@ function proofMentionsName(quote, name) {
   const raw = String(name).trim()
   const q = normalize(quote), n = normalize(raw)
   if (!n || !q.includes(n)) return false
-  // English names must match token boundaries: "Potion" cannot authorize "Super Potion".
+  // 英文名称必须完整匹配。例如“Potion”不能作为“Super Potion”的证据。
   if (/^[\p{Script=Latin}\s.'’-]+$/u.test(raw)) {
     return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(raw).replace(/\\ /g, '\\s+')}($|[^\\p{L}\\p{N}])`, 'iu').test(quote)
   }
@@ -59,7 +58,7 @@ function explicitCountNearName(quote, name) {
 }
 
 function matchesMoney(quote, target) {
-  // A balance must be clearly stated in the same sentence as the number.
+  // 余额和金额必须在同一句中明确写出。
   const match = [...quote.matchAll(/(?:[₽¥$]\s*)?([\d][\d.,\s]{0,14})\s*(?:₽|円|元|đồng|poke\s*dollars?)?/giu)]
   return match.some((m) => {
     const raw = m[1].replace(/[^\d]/g, '')
@@ -67,8 +66,7 @@ function matchesMoney(quote, target) {
   })
 }
 
-// Actor must own the completed transaction, not merely appear somewhere in
-// the same paragraph ("Brock received balls. You watched." is NOT a gain).
+// 要确认交易由玩家完成。若小刚收下精灵球而玩家只在旁观看，不能给玩家增加物品。
 function provenPlayerItemAction(quote, name, positive) {
   const action = positive ? COMPLETED_GAIN : COMPLETED_SPEND
   const pieces = quote.split(/[.!?。！？；;\n]+/u)
@@ -105,56 +103,56 @@ export function validateManualStateRepair(input, { canonMessages = [], roster = 
   if (proof.error) return { ok: false, error: proof.error }
   const { source, quote } = proof
   if ((history ?? []).some((item) => item?.kind === kind && item?.sourceMessageId === source.id && item?.evidenceQuote === quote)) {
-    return { ok: false, error: 'Đoạn chính văn này đã được dùng để hiệu chỉnh; không cộng lặp.' }
+    return { ok: false, error: '这段正文已经用于修正，不能重复计入。' }
   }
   if (kind === 'pokemon_attribute') {
-    if (!PLAYER_ACTOR.test(quote)) return { ok: false, error: 'Cần dẫn chứng xác định đây là Pokémon của người chơi, không phải NPC.' }
+    if (!PLAYER_ACTOR.test(quote)) return { ok: false, error: '请提供证据，确认这只宝可梦属于玩家而非 NPC。' }
     const mon = roster.find((m) => m.uid === input.targetUid)
-    if (!mon) return { ok: false, error: 'Không tìm thấy Pokémon hiện có trong đội hoặc PC.' }
-    if (!proofEstablishesPlayerPokemon(quote, [mon.species, mon.name, mon.nickname, ...aliases], playerName)) return { ok: false, error: 'Không có bằng chứng nêu rõ đây là Pokémon của người chơi.' }
+    if (!mon) return { ok: false, error: '在队伍或 PC 中找不到这只宝可梦。' }
+    if (!proofEstablishesPlayerPokemon(quote, [mon.species, mon.name, mon.nickname, ...aliases], playerName)) return { ok: false, error: '没有证据明确说明这只宝可梦属于玩家。' }
     const similar = roster.filter((m) => normalize(m.species || m.name) === normalize(mon.species || mon.name))
-    if (similar.length > 1 && !mon.nickname) return { ok: false, error: 'Có nhiều Pokémon cùng loài chưa có biệt danh; không thể gắn dẫn chứng cho một cá thể duy nhất.' }
-    if (similar.length > 1 && !quote.includes(mon.nickname)) return { ok: false, error: 'Phải nêu đúng biệt danh để phân biệt các cá thể cùng loài.' }
+    if (similar.length > 1 && !mon.nickname) return { ok: false, error: '有多只同种宝可梦尚未取昵称，无法确认引文指的是哪一只。' }
+    if (similar.length > 1 && !quote.includes(mon.nickname)) return { ok: false, error: '请准确写出昵称，以区分同种宝可梦。' }
     const result = validateCorrectionProposal({ targetUid: mon.uid, field: input.field, value: input.value, evidenceQuote: quote }, { mon, speciesEntry, canonMessages: [source], aliases })
     return result.ok ? { ok: true, patch: { ...result.patch, kind, sourceMessageId: source.id } } : result
   }
   if (kind === 'item_delta') {
     const name = String(input.itemName || '').trim()
     const delta = Number(input.delta)
-    if (!name || name.length > 90 || !Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 99) return { ok: false, error: 'Tên vật phẩm hoặc số lượng không hợp lệ (tối đa 99).' }
-    if (!proofMentionsName(quote, name)) return { ok: false, error: 'Không tìm thấy đúng tên vật phẩm trong đoạn chính văn.' }
-    if (!provenPlayerItemAction(quote, name, delta > 0)) return { ok: false, error: 'Chưa có bằng chứng người chơi thực sự nhận/tiêu vật phẩm (có thể NPC là người nhận).' }
-    if (!(delta > 0 ? COMPLETED_GAIN : COMPLETED_SPEND).test(quote)) return { ok: false, error: 'Chưa có hành động nhận/tiêu thụ hoàn tất phù hợp với dấu +/−.' }
+    if (!name || name.length > 90 || !Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 99) return { ok: false, error: '物品名称或数量无效，数量最多为 99。' }
+    if (!proofMentionsName(quote, name)) return { ok: false, error: '正文中找不到完全匹配的物品名称。' }
+    if (!provenPlayerItemAction(quote, name, delta > 0)) return { ok: false, error: '无法确认玩家实际获得或消耗了物品，收取物品的可能是 NPC。' }
+    if (!(delta > 0 ? COMPLETED_GAIN : COMPLETED_SPEND).test(quote)) return { ok: false, error: '正文中没有与加减号相符且已完成的获取或消耗行为。' }
     const count = explicitCountNearName(quote, name)
-    if (count !== Math.abs(delta)) return { ok: false, error: 'Số lượng phải được ghi rõ cạnh tên vật phẩm trong chính văn.' }
-    if (alreadyApplied(source, kind, name, delta)) return { ok: false, error: 'Lượt này đã có event nhận/tiêu cùng vật phẩm trong ledger.' }
+    if (count !== Math.abs(delta)) return { ok: false, error: '正文须在物品名称旁明确写出数量。' }
+    if (alreadyApplied(source, kind, name, delta)) return { ok: false, error: '本回合的记录中已有该物品的获取或消耗记录。' }
     const mapped = resolveItemByName(name)
     const owned = inventory.find((i) => (mapped && i.id === mapped.id) || normalize(i.name) === normalize(name) || normalize(i.id) === normalize(name))
-    if (owned?.infinite) return { ok: false, error: 'Không được sửa vật phẩm vô hạn.' }
+    if (owned?.infinite) return { ok: false, error: '无法修改数量无限的物品。' }
     const have = Math.max(0, Number(owned?.qty) || 0)
-    if (delta < 0 && have < -delta) return { ok: false, error: 'Không đủ vật phẩm hiện có để trừ. Hãy đồng bộ lượt nhận trước.' }
+    if (delta < 0 && have < -delta) return { ok: false, error: '物品不足，无法扣除。请先同步获得该物品的回合。' }
     return { ok: true, patch: { kind, itemName: name, delta, before: have, value: have + delta, evidenceQuote: quote, sourceMessageId: source.id } }
   }
   if (kind === 'canon_fact') {
     const key = String(input.factKey ?? '').trim()
     const value = String(input.factValue ?? '').trim()
-    if (!key || key.length > 80 || value.length < 2 || value.length > 240) return { ok: false, error: 'Tên và nội dung biến truyện không hợp lệ.' }
-    if (/(pok[eé]mon|宝可梦|精灵|species|uid|level|等级|money|余额|wallet|inventory|túi|tiền|iv|ev|shiny|giới tính|gender|đội hình|party|master\s*ball)/iu.test(key)) return { ok: false, error: 'Biến này thuộc core gameplay, không cho dùng fact để vượt qua xác minh Pokémon/tài sản.' }
-    if (!quote.includes(key) || !quote.includes(value)) return { ok: false, error: 'Cả tên biến và giá trị phải có nguyên văn trong đoạn dẫn chứng.' }
+    if (!key || key.length > 80 || value.length < 2 || value.length > 240) return { ok: false, error: '剧情变量的名称或内容无效。' }
+    if (/(pok[eé]mon|宝可梦|精灵|species|uid|level|等级|money|余额|wallet|inventory|túi|tiền|iv|ev|shiny|giới tính|gender|đội hình|party|master\s*ball)/iu.test(key)) return { ok: false, error: '该变量涉及核心玩法，不能通过写入事实记录绕过宝可梦或财产验证。' }
+    if (!quote.includes(key) || !quote.includes(value)) return { ok: false, error: '引文必须原样包含变量名和值。' }
     const stateKey = `story:${key.toLocaleLowerCase()}`
     const previous = input.previous
-    if (previous === value) return { ok: false, error: 'Fact đã trùng với trạng thái lưu.' }
+    if (previous === value) return { ok: false, error: '该事实与存档中的现有状态相同。' }
     return { ok: true, patch: { kind, factKey:key, before:previous ?? null, value, evidenceQuote:quote, sourceMessageId:source.id, stateKey } }
   }
   if (kind === 'money_balance') {
     const amount = Number(input.value)
-    if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000) return { ok: false, error: 'Số dư không hợp lệ.' }
-    if (!provenPlayerBalance(quote, amount)) return { ok: false, error: 'Không tìm thấy số dư CHÍNH người chơi được xác nhận trong chính văn.' }
-    if (alreadyApplied(source, kind, null, null)) return { ok: false, error: 'Lượt này đã có một giao dịch tiền trong ledger; cần kiểm tra trước để tránh ghi đè sai.' }
-    if (amount === Number(money)) return { ok: false, error: 'Số dư hiện tại đã đúng.' }
+    if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1_000_000_000) return { ok: false, error: '余额无效。' }
+    if (!provenPlayerBalance(quote, amount)) return { ok: false, error: '正文中找不到明确属于玩家本人的余额。' }
+    if (alreadyApplied(source, kind, null, null)) return { ok: false, error: '本回合已有金钱交易记录，请先核对，避免误覆盖。' }
+    if (amount === Number(money)) return { ok: false, error: '当前余额已经正确。' }
     return { ok: true, patch: { kind, before: Number(money) || 0, value: amount, evidenceQuote: quote, sourceMessageId: source.id } }
   }
-  return { ok: false, error: 'Loại sửa không được hỗ trợ; không cho phép đổi loài/UID Pokémon hoặc chỉnh IV/EV/level tùy ý.' }
+  return { ok: false, error: '不支持此类修正。禁止更改宝可梦的物种或 UID，也不能随意调整个体值、努力值或等级。' }
 }
 
 export function repairEvidenceMessages(messages, limit = 80) {

@@ -1,18 +1,8 @@
-// ============ CẦU NỐI CORS — BẢN CLOUDFLARE PAGES (đợt 57) ============
-// Cloudflare Pages Functions: file này tự động phục vụ đường dẫn /api-bridge
-// (theo tên file trong thư mục /functions). Cùng nhiệm vụ với bản Netlify
-// (netlify/edge-functions/api-bridge.ts) — dự án chạy được trên CẢ HAI nền
-// tảng, deploy ở đâu thì bản của nền tảng đó hoạt động.
+// Cloudflare Pages 的 /api-bridge 转发入口（第 57 版），与 Workers 共用。
 //
-// Vì sao cần: nhiều proxy AI (VD gcli.*) KHÔNG gửi header
-// Access-Control-Allow-Origin nên trình duyệt chặn thẳng. SillyTavern gọi
-// được vì ST chạy như một server trên máy người dùng. Cầu nối này gọi hộ ở
-// phía máy chủ rồi trả về kèm header CORS hợp lệ.
+// 浏览器会拦截缺少 Access-Control-Allow-Origin 的响应。这里与 SillyTavern 类似，通过服务器转发。
 //
-// An toàn: chỉ nhận request từ chính site này, chỉ cho đích HTTP/HTTPS công khai,
-// chặn địa chỉ nội bộ, không ghi log — API key chỉ đi xuyên qua tới đích người
-// dùng tự chọn. HTTP được hỗ trợ để tương thích các proxy cũ, nhưng người dùng
-// nên ưu tiên HTTPS vì đoạn bridge → provider sẽ không được mã hoá khi dùng HTTP.
+// 仅转发本站到公网 HTTP 或 HTTPS 的请求。拒绝内部地址，不记录密钥。
 
 const ALLOWED_METHODS = 'POST, GET, OPTIONS'
 
@@ -56,9 +46,9 @@ function isPrivateHost(host) {
 }
 
 function targetError(targetUrl) {
-  if (!['http:', 'https:'].includes(targetUrl.protocol)) return 'Chỉ hỗ trợ đích http hoặc https.'
-  if (targetUrl.username || targetUrl.password) return 'Không cho phép thông tin đăng nhập nằm trực tiếp trong URL.'
-  if (isPrivateHost(targetUrl.hostname)) return 'Đích nội bộ/local không được phép đi qua cầu nối.'
+  if (!['http:', 'https:'].includes(targetUrl.protocol)) return '仅支持 HTTP 或 HTTPS 地址。'
+  if (targetUrl.username || targetUrl.password) return '网址中不能直接包含登录信息。'
+  if (isPrivateHost(targetUrl.hostname)) return '禁止通过转发服务访问本机或内网地址。'
   return ''
 }
 
@@ -74,13 +64,13 @@ async function fetchPublicTarget(startUrl, init, maxRedirects = 4) {
 
     const location = upstream.headers.get('location')
     if (!location) return upstream
-    if (hop === maxRedirects) throw new Error('Đích chuyển hướng quá nhiều lần.')
+    if (hop === maxRedirects) throw new Error('目标地址重定向次数过多。')
 
     const next = new URL(location, current)
     const redirectProblem = targetError(next)
-    if (redirectProblem) throw new Error(`Chuyển hướng bị chặn: ${redirectProblem}`)
+    if (redirectProblem) throw new Error(`已拦截重定向： ${redirectProblem}`)
 
-    // Không chuyển API key sang host khác khi redirect để tránh rò credential.
+    // 重定向到其他主机时不转发密钥。
     if (next.origin !== current.origin) {
       const headers = new Headers(requestInit.headers || {})
       headers.delete('authorization')
@@ -88,8 +78,7 @@ async function fetchPublicTarget(startUrl, init, maxRedirects = 4) {
       requestInit = { ...requestInit, headers }
     }
 
-    // Theo semantics phổ biến của fetch/browser: 303 luôn đổi sang GET;
-    // 301/302 của POST cũng đổi sang GET. 307/308 giữ nguyên method/body.
+    // 按浏览器惯例处理重定向。303 和 POST 后的 301、302 改用 GET，307 和 308 保留原方法和正文。
     const method = String(requestInit.method || 'GET').toUpperCase()
     if (upstream.status === 303 || ((upstream.status === 301 || upstream.status === 302) && method === 'POST')) {
       const headers = new Headers(requestInit.headers || {})
@@ -98,7 +87,7 @@ async function fetchPublicTarget(startUrl, init, maxRedirects = 4) {
     }
     current = next
   }
-  throw new Error('Đích chuyển hướng quá nhiều lần.')
+  throw new Error('目标地址重定向次数过多。')
 }
 
 export async function onRequest(context) {
@@ -110,17 +99,16 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers: corsHeaders(origin || selfOrigin) })
   }
 
-  // Chỉ phục vụ chính trang này (không thành proxy mở cho người ngoài).
+  // 校验来源，防止成为对外开放的代理。
   if (origin && origin !== selfOrigin) {
-    return json({ error: { message: 'Origin không được phép dùng cầu nối này.' } }, 403, origin)
+    return json({ error: { message: '当前来源无权使用转发服务。' } }, 403, origin)
   }
 
   const target = request.headers.get('x-target-url')
-  // GET không kèm target = người dùng tự mở /api-bridge trên trình duyệt để
-  // kiểm tra cầu nối đã deploy chưa → trả lời rõ ràng.
+  // 直接打开且未指定目标时返回部署检查信息。
   if (!target) {
     return json(
-      { ok: true, bridge: 'online', message: 'Cầu nối CORS đang hoạt động. Thiếu header x-target-url (bình thường khi mở trực tiếp).' },
+      { ok: true, bridge: 'online', message: '跨域转发服务正常。缺少 x-target-url 请求头，直接打开时属于正常现象。' },
       200,
       origin || selfOrigin,
     )
@@ -130,7 +118,7 @@ export async function onRequest(context) {
   try {
     targetUrl = new URL(target)
   } catch {
-    return json({ error: { message: 'x-target-url không phải URL hợp lệ.' } }, 400, origin || selfOrigin)
+    return json({ error: { message: 'x-target-url 不是有效的网址。' } }, 400, origin || selfOrigin)
   }
   const problem = targetError(targetUrl)
   if (problem) {
@@ -157,7 +145,7 @@ export async function onRequest(context) {
     return new Response(upstream.body, { status: upstream.status, headers: outHeaders })
   } catch (err) {
     return json(
-      { error: { message: `Cầu nối không gọi được tới đích: ${err.message}` } },
+      { error: { message: `服务器无法访问目标地址： ${err.message}` } },
       502,
       origin || selfOrigin,
     )

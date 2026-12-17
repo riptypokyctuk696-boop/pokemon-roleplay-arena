@@ -1,7 +1,4 @@
-// ============ QUYỀN SỞ HỮU TRẬN ĐẤU (đợt 119) ============
-// [[BATTLE]] là side-effect dành cho NGƯỜI CHƠI. Một cảnh NPC/bạn đồng hành
-// thách đấu Gym trong khi người chơi chỉ đứng xem không được biến thành trận
-// của party người chơi chỉ vì model đặt marker ở cuối response.
+// 判断对战归属（第 119 次更新）。[[BATTLE]] 只触发玩家本人的对战。即便模型在末尾加了标记，也不能把玩家旁观 NPC 或同伴挑战道馆的情节变成玩家队伍的对战。
 
 const PLAYER_BATTLE_RE = /(?:\b(?:tôi|mình|ta|main|người\s*chơi|nhân\s*vật\s*chính|(?<!của\s)cậu)\b.{0,28}(?:thách\s*đấu|khiêu\s*chiến|giao\s*đấu|tham\s*gia\s*(?:trận|đấu)|bước\s*(?:ra|vào)\s*sân|vào\s*trận|đấu\s+với|đánh\s+với|sẽ\s+đấu|muốn\s+đấu)|(?:đối\s*thủ|trận\s*đấu)\s+của\s+(?:tôi|mình|cậu)|(?:你|玩家|主角).{0,28}(?:接受挑战|迎战|应战|进入战斗|开始战斗|参加对战|发起挑战|进行对战)|(?:向你|向玩家|向主角).{0,18}(?:发起挑战|挑战|发动攻击))/iu
 
@@ -31,21 +28,15 @@ function ownMonIsActive(text, ownNames = []) {
   return false
 }
 
-/**
- * false chỉ khi có bằng chứng rõ trận thuộc về NPC/người bạn và không có
- * bằng chứng người chơi tham chiến. Trường hợp mơ hồ giữ true để tương thích
- * với các encounter cũ; gate canon khác vẫn phải xác nhận đối thủ/cue battle.
- */
+/** 只有明确是 NPC 或同伴的对战且没有玩家参战证据时才返回 false。含糊时保留 true 以兼容旧遭遇，交给其他检查确认对手和开战信号。 */
 export function battleBelongsToPlayer({ storyText = '', userText = '', ownNames = [] } = {}) {
   const combined = `${String(userText ?? '')}\n${String(storyText ?? '')}`
   if (/(?:我|你|玩家|主角).{0,12}(?:旁观|观战|围观|看着同伴|看着朋友)|(?:朋友|同伴|两名训练家).{0,20}(?:互相对战|彼此对战)|(?:I|you) (?:watch|spectate).{0,30}(?:battle|fight)/iu.test(combined)) return false
   const ownActive = ownMonIsActive(combined, ownNames)
   if (ownActive) return true
-  // Watching a friend battle is not the player's battle, including 中文
-  // without an explicit opponent's name or a Gym keyword.
+  // 中文叙述中即使没写对手名字或道馆，旁观朋友对战也不算玩家参战。
   if (/(?:你|玩家|主角).{0,18}(?:站在一旁|站在旁边|站在一边|旁观|观战|看着|围观).{0,38}(?:朋友|同伴|别人的|朋友进行|别人进行).{0,24}(?:对战|战斗|打架|交战)/u.test(combined)) return false
-  // Câu kiểu “tôi tới Gym xem bạn thách đấu” không được để regex thấy chữ
-  // “tôi ... thách đấu” ở cùng câu rồi gán nhầm trận cho người chơi.
+  // “我去道馆看朋友挑战”虽同时出现“我”和“挑战”，仍要避免误判玩家参战。
   if (PLAYER_SPECTATES_THIRD_PARTY_RE.test(combined)) return false
   if (PLAYER_BATTLE_RE.test(combined) || PLAYER_SENDS_MON_RE.test(combined)) return true
 

@@ -1,17 +1,14 @@
 {
-  // Cấu hình deploy bằng CLOUDFLARE WORKERS (đợt 60).
+  // Cloudflare Workers 部署配置（第 60 版）
   "name": "pokemon-roleplay-arena",
   "main": "worker/index.js",
   "compatibility_date": "2026-07-01",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // App là SPA: đường dẫn không khớp file nào thì trả index.html.
+    // 单页应用的未知路径回退到 index.html。
     "not_found_handling": "single-page-application",
-    // BẮT BUỘC (đợt 60): chế độ SPA ở trên chặn mọi request điều hướng và
-    // trả index.html TRƯỚC khi worker chạy — nên /api-bridge cũng bị nuốt,
-    // trả về trang game thay vì JSON của cầu nối. Khai báo run_worker_first
-    // để riêng đường dẫn này cho worker xử lý trước. (Cần wrangler >= 4.20)
+    // Wrangler 4.20 及以上版本让转发入口先交给 Worker 处理，避免被页面回退规则截获并返回 HTML。
     "run_worker_first": ["/api-bridge"]
   }
 }

@@ -20,9 +20,7 @@ function GearIcon() {
   )
 }
 
-// ===== MOBILE (đợt 53) =====
-// Bố cục 3 cột (HUD trái + truyện + HUD phải) không vừa màn hình điện thoại.
-// Dưới 820px: xếp DỌC, 2 HUD thu vào 2 tab bật/tắt để chính văn được ưu tiên.
+// 移动端（第 53 版）。窄于 820 像素时收起左右两栏，按需展开，让正文占满可用宽度。
 function useIsMobile(breakpoint = 820) {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth <= breakpoint,
@@ -43,12 +41,12 @@ export default function App() {
   const [showDev, setShowDev] = useState(false)
   const [adminOpen, setAdminOpen] = useState(false)
   const isMobile = useIsMobile()
-  // Trên mobile: mở/đóng từng HUD (mặc định đóng — chính văn là chính).
+  // 两侧面板默认关闭，独立控制。
   const [mobilePanel, setMobilePanel] = useState(null) // null | 'left' | 'right'
   const configured = Boolean(apiConfig.baseUrl && apiConfig.model)
   const wideLayout = !isMobile && chatPreferences?.layoutMode === 'wide'
 
-  // Giao thức kín: không có nút, query URL hay gợi ý trên UI thường.
+  // 仅接受原有内部触发方式，常规界面和网址参数不提供入口。
   useEffect(() => {
     const onKeyDown = (event) => {
       if (!isAdminShortcut(event)) return
@@ -76,10 +74,7 @@ export default function App() {
   if (showDev && adminMode) {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--bg-deep)' }}>
-        {/* onEnterGame (đợt 45): SimulationTester setGameStarted(true) xong
-            PHẢI đóng luôn màn Dev — vì App check showDev TRƯỚC gameStarted,
-            không đóng thì người chơi kẹt lại ở màn Dev dù truyện đã sẵn sàng
-            (bug "giả lập xong không vào màn chơi"). */}
+        {/** 模拟器进入游戏时需同步退出开发页，因为开发页的渲染优先级更高。 */}
         <DevPage onBack={() => setShowDev(false)} onEnterGame={() => setShowDev(false)} />
         {adminOverlay}
       </div>
@@ -87,7 +82,7 @@ export default function App() {
   }
 
   if (!gameStarted) {
-    // Màn hình mở đầu full-bleed, không có header chung để giữ cảm giác title screen.
+    // 标题画面占满视口，不显示通用页头。
     return <><IntroScreen onOpenSettings={() => setShowSettings(true)} />{adminOverlay}</>
   }
 
@@ -115,7 +110,7 @@ export default function App() {
         <div className="btn-row" style={{ gap: isMobile ? 6 : 12, flexWrap: 'wrap' }}>
           <LanguageSwitcher compact={isMobile} />
           <span className={`status-pill ${configured ? 'status-pill--ok' : ''}`}>
-            {configured ? apiConfig.model : 'Chưa cấu hình API'}
+            {configured ? apiConfig.model : '尚未配置 API'}
           </span>
           <button
             className="btn"
@@ -123,7 +118,7 @@ export default function App() {
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
           >
             <GearIcon />
-            {isMobile ? 'API' : 'Cài đặt API'}
+            {isMobile ? 'API' : 'API 设置'}
           </button>
         </div>
       </header>
@@ -131,12 +126,12 @@ export default function App() {
       <MoveLearnModal />
       {adminOverlay}
 
-      {/* Mobile (đợt 53): 2 nút bật/tắt HUD thay cho 2 cột dọc. */}
+      {/** 移动端使用两个按钮切换侧栏。 */}
       {isMobile && (
         <div style={{ display: 'flex', gap: 8, padding: '8px 12px 0' }}>
           {[
-            { key: 'left', label: '👤 Nhân vật' },
-            { key: 'right', label: '🗺 Bản đồ & menu' },
+            { key: 'left', label: '👤 角色' },
+            { key: 'right', label: '🗺 地图与菜单' },
           ].map((t) => (
             <button
               key={t.key}
@@ -167,7 +162,7 @@ export default function App() {
           gap: wideLayout ? 18 : 0,
         }}
       >
-        {/* HUD dọc trái kiểu Phàm Nhân Tu Tiên — chỉ hiện trong màn chơi. */}
+        {/** 游戏期间显示左侧角色面板。 */}
         {(!isMobile || mobilePanel === 'left') && <PlayerHUD mobile={isMobile} />}
         <main
           style={{
@@ -181,13 +176,13 @@ export default function App() {
         >
           <RoleplayChat />
         </main>
-        {/* Cột phải (đợt 26): mini map + Cài đặt + Màn hình chính. */}
+        {/** 右栏提供小地图、设置和返回主界面的入口。 */}
         {(!isMobile || mobilePanel === 'right') && (
         <RightHUD
           mobile={isMobile}
           onOpenSettings={() => setShowSettings(true)}
           onHome={() => {
-            if (window.confirm('Về màn hình chính? Truyện hiện tại đã được LƯU — bấm "Tiếp tục hành trình" ở màn hình chính để chơi tiếp; "Bắt đầu một hành trình mới" sẽ tạo truyện mới.')) {
+            if (window.confirm('返回主界面吗？当前进度已保存。选择“继续旅程”可接着玩，选择“开始新的旅程”会创建新故事。')) {
               setGameStarted(false)
             }
           }}

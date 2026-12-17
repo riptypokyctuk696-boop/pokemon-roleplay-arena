@@ -2,25 +2,15 @@ import React, { useEffect, useState } from 'react'
 import { genderSymbol } from '../data/pokemonGender.js'
 
 const labels = {
-  vi: {
-    title: 'Hiệu chỉnh trạng thái', manualNote: 'Chỉ sửa theo bằng chứng có thật trong chính văn. Cấm đổi loài Pokémon, UID, level, IV/EV. Phải kiểm chứng và xác nhận; có hoàn tác.', gender: 'Giới tính', nickname: 'Biệt danh', current: 'hiện có', manual: 'Tự sửa theo chính văn', ai: 'AI kiểm tra Pokémon', fact: 'Biến truyện đã xác lập', factKey: 'Tên biến/canon', factValue: 'Giá trị nguyên văn', source: 'Lượt chính văn làm bằng chứng', quote: 'Trích nguyên văn (sao chép từ đoạn đã chọn)', kind: 'Loại biến cần sửa', pokemon: 'Thuộc tính Pokémon', item: 'Vật phẩm nhận/tiêu', money: 'Số dư ví', field: 'Thuộc tính', value: 'Giá trị đúng', itemName: 'Tên vật phẩm như trong chính văn', delta: 'Số lượng thay đổi (+ nhận, − tiêu)', check: 'Kiểm chứng đoạn dẫn', choose: 'Chọn Pokémon', question: 'Điều gì đang sai?', placeholder: 'Ví dụ: Pikachu đã được xác nhận là đực ở lượt trước, nhưng save lại là cái.',
-    examine: 'AI đối chiếu chính văn', wait: 'Đang kiểm tra bằng chứng…', candidate: 'Đề xuất sửa', proof: 'Bằng chứng chính văn', approve: 'Xác nhận sửa',
-    close: 'Đóng', undo: 'Hoàn tác sửa gần nhất', none: 'Chưa có bằng chứng đủ rõ để sửa. Không thay đổi save.', history: 'Lịch sử', note: 'Không sinh thêm lượt truyện. Chỉ sửa thuộc tính Pokémon khi AI trích nguyên văn được bằng chứng; bạn phải xác nhận. Hiện hỗ trợ giới tính, biệt danh, Shiny.',
-  },
-  en: {
-    title: 'State correction', manualNote: 'Only corrections supported by saved story prose are allowed. Species, UID, level and IV/EV cannot be edited. Verify evidence, confirm, or undo.', gender: 'Gender', nickname: 'Nickname', current: 'current', manual: 'Manual canon repair', ai: 'AI Pokémon review', fact: 'Established story fact', factKey: 'Fact key', factValue: 'Verbatim fact value', source: 'Source story turn', quote: 'Exact quotation from this turn', kind: 'State change', pokemon: 'Pokémon attribute', item: 'Item received/used', money: 'Wallet balance', field: 'Attribute', value: 'Correct value', itemName: 'Item name as shown in story', delta: 'Quantity change (+ gain, − use)', check: 'Check evidence', choose: 'Select Pokémon', question: 'What is incorrect?', placeholder: 'Example: Pikachu was explicitly male in the story but saved as female.',
-    examine: 'AI review canon', wait: 'Checking evidence…', candidate: 'Proposed change', proof: 'Verbatim story evidence', approve: 'Apply correction',
-    close: 'Close', undo: 'Undo last correction', none: 'No safe evidence found. Save was not changed.', history: 'History', note: 'No story turn is generated. The AI must cite exact prose and you must approve. Currently supports gender, nickname, and Shiny.',
-  },
   zh: {
     title: '状态纠错', manualNote: '只能根据已保存的正文修正变量，不能更改宝可梦种类、UID、等级或 IV/EV。先验证证据，再确认修改；可撤销最近一次。', gender: '性别', nickname: '昵称', current: '当前', manual: '依据正文手动修正', ai: 'AI 核对宝可梦', fact: '既有剧情事实', factKey: '事实名称', factValue: '原文中的事实值', source: '证据所在正文回合', quote: '精确复制正文引用', kind: '修正变量类型', pokemon: '宝可梦属性', item: '物品增减', money: '钱包余额', field: '属性', value: '正确数值', itemName: '正文中的物品名称', delta: '数量变化（+获得，−消耗）', check: '验证证据', choose: '选择宝可梦', question: '哪里有错误？', placeholder: '例如：剧情中皮卡丘明确是雄性，但队伍里显示雌性。',
     examine: 'AI 核对正文', wait: '正在核对原文证据…', candidate: '建议修正', proof: '原文证据', approve: '确认修正',
-    close: '关闭', undo: '撤销上次修正', none: '未找到足够可靠的原文证据，存档未修改。', history: '修正记录', note: '不会推进剧情。AI 必须引用真实原文，并经你确认。现支持性别、昵称和闪光属性。',
+    close: '关闭', undo: '撤销上次修正', none: '未找到足够可靠的原文证据，存档未修改。', history: '修正记录', note: '不会推进剧情。AI 必须引用真实原文，并经你确认。现支持性别、昵称和异色属性。',
   },
 }
 
-export default function StateCorrectionModal({ language = 'vi', roster = [], inventory = [], money = 0, facts = {}, evidenceMessages = [], busy = false, initialHistory = [], onReview, onReviewManual, onApply, onUndo, onClose }) {
-  const t = labels[language] ?? labels.vi
+export default function StateCorrectionModal({ language = 'zh', roster = [], inventory = [], money = 0, facts = {}, evidenceMessages = [], busy = false, initialHistory = [], onReview, onReviewManual, onApply, onUndo, onClose }) {
+  const t = labels[language] ?? labels.zh
   const [tab, setTab] = useState('manual')
   const [manualKind, setManualKind] = useState('pokemon_attribute')
   const [manualField, setManualField] = useState('gender')
@@ -68,7 +58,7 @@ export default function StateCorrectionModal({ language = 'vi', roster = [], inv
       const next = onApply(proposal)
       setHistory(next ?? [])
       setProposal(null)
-      setResult(language === 'zh' ? '已修正。' : language === 'en' ? 'Correction saved.' : 'Đã lưu hiệu chỉnh.')
+      setResult('已修正。')
     } catch (err) { setResult(err.message) }
   }
   const undo = () => {
@@ -104,7 +94,7 @@ export default function StateCorrectionModal({ language = 'vi', roster = [], inv
           <select style={{width:'100%',padding:10,borderRadius:8,background:'var(--bg-deep)',color:'var(--text-hi)'}} value={manualField} onChange={(e)=>{setManualField(e.target.value);setManualValue(e.target.value==='shiny'?'true':e.target.value==='nickname'?'':'male');setProposal(null)}}>
             <option value="gender">{t.gender}</option>
             <option value="nickname">{t.nickname}</option>
-            <option value="shiny">Shiny</option>
+            <option value="shiny">异色</option>
           </select>
         </>}
         {manualKind === 'canon_fact' && <>
@@ -123,7 +113,7 @@ export default function StateCorrectionModal({ language = 'vi', roster = [], inv
         {(manualKind === 'money_balance' || manualKind === 'pokemon_attribute') && <>
           <label style={{display:'block',margin:'12px 0 6px'}}>{t.value}{manualKind==='money_balance'?` (${t.current}: ₽${money})`:''}</label>
           {manualKind === 'pokemon_attribute' && manualField !== 'nickname' ? <select style={{width:'100%',padding:10,borderRadius:8,background:'var(--bg-deep)',color:'var(--text-hi)'}} value={manualValue} onChange={(e)=>{setManualValue(e.target.value);setProposal(null)}}>
-            {(manualField === 'gender' ? [['male','♂ Male'],['female','♀ Female'],['unknown','Genderless']] : [['true','Shiny'],['false','Not shiny']]).map(([v,l])=><option key={v} value={v}>{l}</option>)}
+            {(manualField === 'gender' ? [['male','♂ 雄性'],['female','♀ 雌性'],['unknown','无性别']] : [['true','异色'],['false','普通配色']]).map(([v,l])=><option key={v} value={v}>{l}</option>)}
           </select> : <input type={manualKind==='money_balance'?'number':'text'} value={manualValue} onChange={(e)=>{setManualValue(e.target.value);setProposal(null)}} style={{width:'100%',boxSizing:'border-box',padding:10,borderRadius:8,background:'var(--bg-deep)',color:'var(--text-hi)'}} />}
         </>}
         <label style={{display:'block',margin:'12px 0 6px'}}>{t.source}</label>

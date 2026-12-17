@@ -325,7 +325,7 @@ export const ZH_UI_EXTRAS = Object.freeze({
   '(không tên)': '（无名称）',
   '… và': '…以及',
   'entry nữa (vẫn hoạt động).': '个其他条目（仍然有效）。',
-  // Đợt 129: các nhãn động/preset từng còn sót tiếng Việt ở UI 中文.
+  // 第 129 版补充旧版动态标签和预设界面文案。
   'Xem': '查看',
   'Ẩn': '隐藏',
   '← Trước': '← 上一页',

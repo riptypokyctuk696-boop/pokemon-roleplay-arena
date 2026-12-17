@@ -1,7 +1,4 @@
-// ============ POKÉMON SPRITE RESOLVER (đợt 103) ============
-// Một nguồn duy nhất cho thứ tự sprite. Shiny phải được thử HẾT kho shiny thật
-// trước khi fallback về màu thường; như vậy UI không thể ghi Shiny nhưng lại
-// vô tình chọn sprite normal chỉ vì một biến thể giới tính thiếu asset.
+// 统一解析宝可梦精灵图（第 103 次更新）。先尝试所有异色图源，再回退到普通配色，避免因某个性别的异色图缺失而误用普通图。
 
 function sanitizeSpriteSlug(value) {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '')

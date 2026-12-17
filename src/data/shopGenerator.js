@@ -1,17 +1,7 @@
-// ============ BỘ SINH HÀNG HOÁ CỬA HÀNG (đợt 37) ============
-// Mỗi cửa hàng xuất hiện trong chính văn có mặt hàng RIÊNG:
-// - loại 'trainer' → danh sách tĩnh như game (bóng/thuốc/status... từ
-//   shopItems.js) — đúng yêu cầu "cửa hàng trainer bán như trong game".
-// - các loại DÂN DỤNG (tạp hoá/quần áo/dã ngoại/leo núi/bách hoá) → TỰ SINH
-//   30-300 món theo QUY MÔ, tổ hợp: thương hiệu (Silph Co., Devon Corp. +
-//   các hãng nhỏ tự chế) × dòng sản phẩm × biến thể (màu/size/cỡ), giá =
-//   giá gốc × tier thương hiệu × dao động ±15%.
-// DETERMINISTIC: seed từ TÊN cửa hàng (mulberry32) — mở lại đúng cửa hàng
-// đó là đúng từng món từng giá, không "mọc" hàng mới mỗi lần mở.
+// 店名决定随机种子。保持品牌、系列与规格的排列顺序，确保旧商店的货号和价格不变。
+import { localizeShopItem } from '../i18n/shopLocalization.js'
+import { lootItem, SHOP_ITEMS } from './shopItems.js'
 
-import { SHOP_ITEMS } from './shopItems.js'
-
-// ---------- RNG deterministic ----------
 function hashStr(s) {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
@@ -28,81 +18,78 @@ function mulberry32(seed) {
   }
 }
 
-// ---------- Thương hiệu (lore lớn + hãng nhỏ tự chế) ----------
 export const BRANDS = [
-  { name: 'Silph Co.', tier: 1.6, blurb: 'hàng hiệu Saffron, tiền nào của nấy' },
-  { name: 'Devon Corp.', tier: 1.7, blurb: 'đồ kỹ thuật Rustboro, bền nổi tiếng' },
-  { name: 'Macro Cosmos', tier: 1.5, blurb: 'tập đoàn Galar, mẫu mã bóng bẩy' },
-  { name: 'Mossdeep Gear', tier: 1.15, blurb: 'đồ biển đảo Hoenn' },
-  { name: 'Snowbelle Textile', tier: 1.2, blurb: 'vải ấm xứ tuyết Kalos' },
-  { name: 'Hulbury Marine', tier: 1.1, blurb: 'đồ đi biển Galar' },
-  { name: 'Cascarrafa Trading', tier: 1.0, blurb: 'nhà buôn sa mạc Paldea' },
-  { name: 'Jubilife Basics', tier: 0.85, blurb: 'bình dân, dùng được' },
-  { name: 'Old Cedar Workshop', tier: 0.8, blurb: 'xưởng gia đình, mộc mạc' },
-  { name: 'Wela Works', tier: 0.9, blurb: 'đồ chịu nhiệt vùng núi lửa' },
-  { name: 'Azalea Craft', tier: 0.95, blurb: 'thủ công Johto' },
-  { name: 'Route 9 Surplus', tier: 0.7, blurb: 'hàng thanh lý, hên xui' },
+  { name: '西尔佛公司', tier: 1.6, blurb: '金黄市名牌，品质与价格相称' },
+  { name: '得文公司', tier: 1.7, blurb: '卡那兹技术产品，以耐用闻名' },
+  { name: '马洛科蒙集团', tier: 1.5, blurb: '伽勒尔集团产品，外观精致' },
+  { name: '绿岭装备', tier: 1.15, blurb: '丰缘海岛用品' },
+  { name: '映雪纺织', tier: 1.2, blurb: '卡洛斯雪乡保暖织物' },
+  { name: '水舟海事', tier: 1.1, blurb: '伽勒尔海滨用品' },
+  { name: '玻瓶商贸', tier: 1.0, blurb: '帕底亚沙漠商行' },
+  { name: '祝庆日用', tier: 0.85, blurb: '平价实用' },
+  { name: '老杉木工坊', tier: 0.8, blurb: '家庭工坊，朴实耐用' },
+  { name: '维拉工坊', tier: 0.9, blurb: '火山地区耐热用品' },
+  { name: '桧皮手作', tier: 0.95, blurb: '城都手工制品' },
+  { name: '９号道路特卖', tier: 0.7, blurb: '清仓货，品质看运气' },
 ]
 
-// ---------- Dòng sản phẩm theo LOẠI cửa hàng ----------
-// Mỗi family: {base, price, cat, variants?, sizes?, desc}
 const FAMILIES = {
   clothes: [
-    { base: 'Áo khoác gió', price: 900, cat: 'clothes', variants: ['xanh rêu', 'xám tro', 'đỏ gạch', 'đen'], sizes: ['S', 'M', 'L'], desc: 'Chắn gió đi đường dài.' },
-    { base: 'Áo thun trainer', price: 250, cat: 'clothes', variants: ['trắng', 'đen', 'xanh biển', 'vàng'], sizes: ['S', 'M', 'L'], desc: 'Cotton thoáng, in hoạ tiết Pokémon.' },
-    { base: 'Quần trekking', price: 700, cat: 'clothes', variants: ['be', 'xám', 'xanh đen'], sizes: ['S', 'M', 'L'], desc: 'Vải bền, nhiều túi.' },
-    { base: 'Áo mưa trùm', price: 350, cat: 'clothes', variants: ['vàng', 'xanh', 'trong suốt'], desc: 'Trùm cả balo.' },
-    { base: 'Mũ lưỡi trai', price: 200, cat: 'clothes', variants: ['đỏ trắng', 'đen', 'xanh lam', 'kaki'], desc: 'Kiểu dáng trainer kinh điển.' },
-    { base: 'Găng tay', price: 180, cat: 'clothes', variants: ['da', 'len', 'chống nước'], desc: 'Ấm tay mùa lạnh.' },
-    { base: 'Khăn choàng', price: 220, cat: 'clothes', variants: ['len đỏ', 'len xám', 'lụa xanh'], desc: 'Vừa ấm vừa có dáng.' },
-    { base: 'Giày đi bộ', price: 1100, cat: 'clothes', variants: ['nâu', 'đen', 'xám xanh'], sizes: ['38', '40', '42'], desc: 'Đế bám tốt, đi cả ngày không mỏi.' },
-    { base: 'Tất dày', price: 60, cat: 'clothes', variants: ['trắng', 'đen', 'kẻ sọc'], desc: 'Bộ 2 đôi.' },
-    { base: 'Áo len', price: 650, cat: 'clothes', variants: ['kem', 'nâu', 'xanh rêu'], sizes: ['S', 'M', 'L'], desc: 'Đan tay, ấm thật sự.' },
+    { base: '防风外套', price: 900, cat: 'clothes', variants: ['苔绿色', '灰色', '砖红色', '黑色'], sizes: ['S', 'M', 'L'], desc: '适合长途旅行，能够挡风。' },
+    { base: '训练家T恤', price: 250, cat: 'clothes', variants: ['白色', '黑色', '海蓝色', '黄色'], sizes: ['S', 'M', 'L'], desc: '透气棉料，印有宝可梦图案。' },
+    { base: '徒步长裤', price: 700, cat: 'clothes', variants: ['米色', '灰色', '深蓝色'], sizes: ['S', 'M', 'L'], desc: '耐磨面料，多口袋设计。' },
+    { base: '雨披', price: 350, cat: 'clothes', variants: ['黄色', '蓝色', '透明'], desc: '可以连背包一起遮住。' },
+    { base: '鸭舌帽', price: 200, cat: 'clothes', variants: ['红白色', '黑色', '蓝色', '卡其色'], desc: '经典训练家款式。' },
+    { base: '手套', price: 180, cat: 'clothes', variants: ['皮革', '羊毛', '防水'], desc: '寒冷天气里保持双手温暖。' },
+    { base: '围巾', price: 220, cat: 'clothes', variants: ['红色羊毛', '灰色羊毛', '蓝色丝绸'], desc: '保暖又好搭配。' },
+    { base: '徒步鞋', price: 1100, cat: 'clothes', variants: ['棕色', '黑色', '蓝灰色'], sizes: ['38', '40', '42'], desc: '抓地力好，适合全天步行。' },
+    { base: '厚袜', price: 60, cat: 'clothes', variants: ['白色', '黑色', '条纹'], desc: '两双装。' },
+    { base: '毛衣', price: 650, cat: 'clothes', variants: ['奶油色', '棕色', '苔绿色'], sizes: ['S', 'M', 'L'], desc: '手工针织，保暖扎实。' },
   ],
   outdoor: [
-    { base: 'Lều', price: 2500, cat: 'outdoor', variants: ['2 người', '4 người'], desc: 'Chống mưa, dựng nhanh.' },
-    { base: 'Túi ngủ', price: 800, cat: 'outdoor', variants: ['3 mùa', 'mùa đông'], desc: 'Cuộn gọn sau balo.' },
-    { base: 'Bếp dã ngoại', price: 950, cat: 'outdoor', variants: ['gas mini', 'củi gấp'], desc: 'Nấu bữa nóng giữa đường.' },
-    { base: 'Đèn pin', price: 300, cat: 'outdoor', variants: ['cầm tay', 'đội đầu'], desc: 'Pin bền, chống nước nhẹ.' },
-    { base: 'Balo', price: 1400, cat: 'outdoor', variants: ['30L', '45L', '60L'], desc: 'Khung trợ lực, đai hông.' },
-    { base: 'Bình nước', price: 220, cat: 'outdoor', variants: ['giữ nhiệt', 'gấp gọn'], desc: 'Đi đường xa không thể thiếu.' },
-    { base: 'Dao đa năng', price: 550, cat: 'outdoor', variants: ['8 món', '12 món'], desc: 'Từ mở hộp tới cắt dây.' },
-    { base: 'Tấm trải cách nhiệt', price: 280, cat: 'outdoor', desc: 'Ngủ đất không thấm lưng.' },
-    { base: 'Bộ nồi dã ngoại', price: 700, cat: 'outdoor', desc: 'Lồng gọn vào nhau.' },
-    { base: 'Võng du lịch', price: 450, cat: 'outdoor', variants: ['đơn', 'có màn'], desc: 'Mắc giữa hai thân cây.' },
+    { base: '帐篷', price: 2500, cat: 'outdoor', variants: ['2人', '4人'], desc: '防雨，搭建迅速。' },
+    { base: '睡袋', price: 800, cat: 'outdoor', variants: ['三季', '冬季'], desc: '可卷起固定在背包后方。' },
+    { base: '露营炉', price: 950, cat: 'outdoor', variants: ['迷你燃气', '折叠柴炉'], desc: '旅途中也能做一顿热饭。' },
+    { base: '手电筒', price: 300, cat: 'outdoor', variants: ['手持式', '头戴式'], desc: '续航持久，具备基础防水。' },
+    { base: '背包', price: 1400, cat: 'outdoor', variants: ['30L', '45L', '60L'], desc: '带支撑架与腰带。' },
+    { base: '水壶', price: 220, cat: 'outdoor', variants: ['保温', '折叠式'], desc: '长途旅行必备用品。' },
+    { base: '多功能刀', price: 550, cat: 'outdoor', variants: ['8件套', '12件套'], desc: '开罐、割绳等多用途。' },
+    { base: '隔热垫', price: 280, cat: 'outdoor', desc: '隔绝地面湿冷。' },
+    { base: '露营锅具', price: 700, cat: 'outdoor', desc: '可套叠收纳。' },
+    { base: '旅行吊床', price: 450, cat: 'outdoor', variants: ['单人', '带蚊帐'], desc: '可系在两棵树之间。' },
   ],
   climbing: [
-    { base: 'Dây leo núi', price: 1800, cat: 'climbing', variants: ['30m', '50m'], desc: 'Chịu tải chuẩn kiểm định.' },
-    { base: 'Móc khoá carabiner', price: 250, cat: 'climbing', variants: ['thường', 'khoá tự động'], desc: 'Bán theo chiếc.' },
-    { base: 'Đai bảo hộ', price: 1200, cat: 'climbing', sizes: ['S', 'M', 'L'], desc: 'Ôm hông, chia lực tốt.' },
-    { base: 'Mũ bảo hộ', price: 900, cat: 'climbing', variants: ['trắng', 'cam', 'xanh'], desc: 'Đá rơi không đùa được.' },
-    { base: 'Giày bám đá', price: 1600, cat: 'climbing', sizes: ['38', '40', '42'], desc: 'Mũi cứng, đế ma sát cao.' },
-    { base: 'Phấn bám tay', price: 120, cat: 'climbing', desc: 'Túi phấn kèm hộp.' },
-    { base: 'Rìu băng', price: 2200, cat: 'climbing', desc: 'Cho vách băng và dốc tuyết.' },
-    { base: 'Đinh giày băng', price: 1300, cat: 'climbing', variants: ['10 mấu', '12 mấu'], desc: 'Gắn vào giày đi băng.' },
+    { base: '登山绳', price: 1800, cat: 'climbing', variants: ['30米', '50米'], desc: '承重达到检验标准。' },
+    { base: '登山扣', price: 250, cat: 'climbing', variants: ['普通', '自动锁'], desc: '按个出售。' },
+    { base: '安全带', price: 1200, cat: 'climbing', sizes: ['S', 'M', 'L'], desc: '贴合腰部并均匀分散受力。' },
+    { base: '安全头盔', price: 900, cat: 'climbing', variants: ['白色', '橙色', '蓝色'], desc: '为落石环境提供头部保护。' },
+    { base: '攀岩鞋', price: 1600, cat: 'climbing', sizes: ['38', '40', '42'], desc: '鞋头坚固，鞋底摩擦力高。' },
+    { base: '防滑粉', price: 120, cat: 'climbing', desc: '附粉袋与收纳盒。' },
+    { base: '冰镐', price: 2200, cat: 'climbing', desc: '适用于冰壁与雪坡。' },
+    { base: '冰爪', price: 1300, cat: 'climbing', variants: ['10齿', '12齿'], desc: '安装在鞋底用于冰面行走。' },
   ],
   grocery: [
-    { base: 'Gạo', price: 90, cat: 'grocery', variants: ['1kg', '5kg'], hungerPlayer: 25, desc: 'Một khẩu phần đã nấu từ gạo địa phương.' },
-    { base: 'Mì gói', price: 25, cat: 'grocery', variants: ['bò', 'gà', 'chay'], hungerPlayer: 15, desc: 'Cứu đói kinh điển.' },
-    { base: 'Đồ hộp', price: 85, cat: 'grocery', variants: ['cá', 'thịt hầm', 'đậu'], hungerPlayer: 18, desc: 'Để được lâu.' },
-    { base: 'Bánh mì', price: 40, cat: 'grocery', variants: ['ổ thường', 'nguyên cám'], hungerPlayer: 12, desc: 'Ra lò buổi sáng.' },
-    { base: 'Trứng', price: 70, cat: 'grocery', variants: ['vỉ 6', 'vỉ 10'], hungerPlayer: 16, desc: 'Một khẩu phần trứng trại địa phương.' },
-    { base: 'Berry tươi', price: 110, cat: 'grocery', variants: ['Oran', 'Sitrus', 'Pecha', 'Cheri'], hungerPlayer: 8, desc: 'Người ăn được, Pokémon càng thích.' },
-    { base: 'Trà gói', price: 95, cat: 'grocery', variants: ['xanh', 'đen', 'hoa cúc'], hungerPlayer: 5, desc: 'Ấm bụng buổi tối.' },
-    { base: 'Sữa Miltank', price: 130, cat: 'grocery', variants: ['tươi', 'tiệt trùng'], hungerPlayer: 10, desc: 'Nguồn Johto chính hiệu.' },
-    { base: 'Muối - gia vị', price: 45, cat: 'grocery', variants: ['muối', 'tiêu', 'bột nêm'], desc: 'Bếp dã ngoại cần đủ vị.' },
-    { base: 'Thức ăn Pokémon', price: 120, cat: 'pokefood', variants: ['túi thường', 'túi lớn', 'cao cấp'], hungerMon: 30, desc: 'Khẩu phần cân bằng.' },
-    { base: 'Snack Pokémon', price: 55, cat: 'pokefood', variants: ['giòn', 'mềm'], hungerMon: 10, friendship: 1, desc: 'Thưởng khi ngoan.' },
+    { base: '大米', price: 90, cat: 'grocery', variants: ['1公斤', '5公斤'], hungerPlayer: 25, desc: '当地大米，可煮成一份正餐。' },
+    { base: '方便面', price: 25, cat: 'grocery', variants: ['牛肉', '鸡肉', '素食'], hungerPlayer: 15, desc: '经典应急充饥食品。' },
+    { base: '罐头', price: 85, cat: 'grocery', variants: ['鱼肉', '炖肉', '豆类'], hungerPlayer: 18, desc: '便于长期保存。' },
+    { base: '面包', price: 40, cat: 'grocery', variants: ['普通', '全麦'], hungerPlayer: 12, desc: '清晨新鲜出炉。' },
+    { base: '鸡蛋', price: 70, cat: 'grocery', variants: ['6枚装', '10枚装'], hungerPlayer: 16, desc: '当地农场鸡蛋，可做成一份餐食。' },
+    { base: '新鲜树果', price: 110, cat: 'grocery', variants: ['橙橙果', '文柚果', '桃桃果', '樱子果'], hungerPlayer: 8, desc: '人可以吃，宝可梦更喜欢。' },
+    { base: '袋装茶', price: 95, cat: 'grocery', variants: ['蓝色', '黑色', '菊花'], hungerPlayer: 5, desc: '晚上喝一杯很暖胃。' },
+    { base: '大奶罐鲜奶', price: 130, cat: 'grocery', variants: ['鲜奶', '灭菌'], hungerPlayer: 10, desc: '正宗城都来源。' },
+    { base: '盐与调味料', price: 45, cat: 'grocery', variants: ['盐', '胡椒', '调味粉'], desc: '露营做饭常用调味料。' },
+    { base: '宝可梦食品', price: 120, cat: 'pokefood', variants: ['普通袋', '大袋', '高级'], hungerMon: 30, desc: '营养均衡的宝可梦口粮。' },
+    { base: '宝可梦零食', price: 55, cat: 'pokefood', variants: ['酥脆', '软质'], hungerMon: 10, friendship: 1, desc: '适合作为乖巧表现的奖励。' },
   ],
   daily: [
-    { base: 'Xà phòng', price: 35, cat: 'daily', variants: ['bánh', 'nước'], desc: 'Sạch bụi đường.' },
-    { base: 'Khăn tắm', price: 120, cat: 'daily', variants: ['nhỏ', 'lớn'], desc: 'Khô nhanh.' },
-    { base: 'Bàn chải - kem đánh răng', price: 60, cat: 'daily', desc: 'Bộ du lịch.' },
-    { base: 'Pin tiểu', price: 80, cat: 'daily', variants: ['AA vỉ 4', 'AAA vỉ 4'], desc: 'Cho đèn và radio.' },
-    { base: 'Hộp diêm - bật lửa', price: 30, cat: 'daily', variants: ['diêm', 'bật lửa'], desc: 'Lửa là sự sống.' },
-    { base: 'Kim chỉ', price: 25, cat: 'daily', desc: 'Vá đồ giữa đường.' },
-    { base: 'Túi sơ cứu (người)', price: 380, cat: 'human', humanHeal: 18, desc: 'Băng gạc, thuốc đỏ — giảm 18 thương tích một bộ phận.' },
-    { base: 'Ô gấp', price: 160, cat: 'daily', variants: ['đen', 'xanh', 'chấm bi'], desc: 'Gọn trong balo.' },
+    { base: '肥皂', price: 35, cat: 'daily', variants: ['固体', '液体'], desc: '洗去旅途灰尘。' },
+    { base: '毛巾', price: 120, cat: 'daily', variants: ['小号', '大号'], desc: '速干材质。' },
+    { base: '牙刷牙膏旅行装', price: 60, cat: 'daily', desc: '旅行装。' },
+    { base: '电池', price: 80, cat: 'daily', variants: ['AA 4节装', 'AAA 4节装'], desc: '可用于手电筒和收音机。' },
+    { base: '火柴与打火机', price: 30, cat: 'daily', variants: ['火柴', '打火机'], desc: '野外生火的基础用品。' },
+    { base: '针线包', price: 25, cat: 'daily', desc: '旅途中可用于缝补衣物。' },
+    { base: '人用急救包', price: 380, cat: 'human', humanHeal: 18, desc: '包含绷带与消毒用品，可降低一个部位18点伤势。' },
+    { base: '折叠伞', price: 160, cat: 'daily', variants: ['黑色', '蓝色', '波点'], desc: '折叠后便于放进背包。' },
   ],
 }
 
@@ -115,75 +102,69 @@ const TYPE_FAMILIES = {
 }
 
 export const GENERATED_CATEGORY_LABELS = {
-  clothes: 'Quần áo & phụ kiện',
-  outdoor: 'Đồ dã ngoại',
-  climbing: 'Đồ leo núi',
-  grocery: 'Thực phẩm & tạp hoá',
-  daily: 'Đồ dùng sinh hoạt',
+  clothes: '服装与配饰', outdoor: '户外用品', climbing: '登山用品', grocery: '食品与杂货', daily: '日用品',
 }
 
 const LOOT_POOLS = {
   treasure: [
-    { id: 'loot-rough-ruby', name: 'Hồng ngọc thô', price: 2400, category: 'treasure', desc: 'Đá quý thô có thể giám định hoặc bán lại.' },
-    { id: 'loot-sapphire', name: 'Lam ngọc', price: 2600, category: 'treasure', desc: 'Viên đá xanh có giá trị, chưa có giấy giám định.' },
-    { id: 'loot-pearl', name: 'Ngọc trai', price: 1400, category: 'treasure', desc: 'Ngọc trai tự nhiên dùng làm trang sức.' },
-    { id: 'loot-big-pearl', name: 'Ngọc trai lớn', price: 4000, category: 'treasure', desc: 'Ngọc trai lớn hiếm gặp, giá trị cao.' },
-    { id: 'loot-stardust', name: 'Stardust', price: 1000, category: 'treasure', desc: 'Bột đỏ lấp lánh được giới sưu tầm ưa chuộng.' },
-    { id: 'loot-star-piece', name: 'Star Piece', price: 6000, category: 'treasure', desc: 'Mảnh tinh thể đỏ quý hiếm có giá trị sưu tầm.' },
-    { id: 'loot-nugget', name: 'Nugget', price: 5000, category: 'treasure', desc: 'Khối vàng nguyên chất có thể bán với giá cao.' },
+    lootItem('loot-rough-ruby'),
+    lootItem('loot-sapphire'),
+    lootItem('loot-pearl'),
+    lootItem('loot-big-pearl'),
+    lootItem('loot-stardust'),
+    lootItem('loot-star-piece'),
+    lootItem('loot-nugget'),
   ],
   medicine: [
-    { id: 'potion', name: 'Potion', category: 'heal', desc: 'Hồi 20 HP cho Pokémon.' },
-    { id: 'superpotion', name: 'Super Potion', category: 'heal', desc: 'Hồi 60 HP cho Pokémon.' },
-    { id: 'antidote', name: 'Antidote', category: 'status', desc: 'Chữa trúng độc.' },
-    { id: 'paralyzeheal', name: 'Paralyze Heal', category: 'status', desc: 'Chữa tê liệt.' },
-    { id: 'bandage', name: 'Băng gạc', category: 'human', humanHeal: 10, desc: 'Sơ cứu vết thương nhẹ cho người.' },
+    { id: 'potion', category: 'heal' },
+    { id: 'superpotion', category: 'heal' },
+    { id: 'antidote', category: 'status' },
+    { id: 'paralyzeheal', category: 'status' },
+    { id: 'bandage', category: 'human', humanHeal: 10 },
   ],
   trainer: [
-    { id: 'pokeball', name: 'Poké Ball', category: 'ball', desc: 'Bóng bắt Pokémon cơ bản.' },
-    { id: 'greatball', name: 'Great Ball', category: 'ball', desc: 'Bóng bắt Pokémon cải tiến.' },
-    { id: 'repel', name: 'Repel', category: 'misc', desc: 'Xua Pokémon hoang dã yếu trong một thời gian.' },
-    { id: 'escaperope', name: 'Escape Rope', category: 'misc', desc: 'Dùng để thoát nhanh khỏi hang động.' },
+    { id: 'pokeball', category: 'ball' },
+    { id: 'greatball', category: 'ball' },
+    { id: 'repel', category: 'misc' },
+    { id: 'escaperope', category: 'misc' },
   ],
   food: [
-    { id: 'sandwich', name: 'Sandwich', category: 'food', hungerPlayer: 20, desc: 'Một phần ăn nhanh cho người.' },
-    { id: 'driedration', name: 'Lương khô dã ngoại', category: 'food', hungerPlayer: 30, desc: 'Khẩu phần để được lâu.' },
-    { id: 'pokefood', name: 'Thức ăn Pokémon (túi)', category: 'pokefood', hungerMon: 30, desc: 'Khẩu phần tiêu chuẩn cho Pokémon.' },
-    { id: 'pokepuff', name: 'Poké Puff', category: 'pokefood', hungerMon: 10, friendship: 1, desc: 'Bánh ngọt cho Pokémon.' },
+    { id: 'sandwich', category: 'food', hungerPlayer: 20 },
+    { id: 'driedration', category: 'food', hungerPlayer: 30 },
+    { id: 'pokefood', category: 'pokefood', hungerMon: 30 },
+    { id: 'pokepuff', category: 'pokefood', hungerMon: 10, friendship: 1 },
   ],
   technology: [
-    { id: 'loot-data-drive', name: 'Ổ dữ liệu mã hoá', price: 1800, category: 'daily', desc: 'Thiết bị lưu trữ; nội dung cần được giải mã trong chính văn.' },
-    { id: 'loot-circuit-board', name: 'Bo mạch Silph', price: 900, category: 'daily', desc: 'Linh kiện điện tử còn dùng được.' },
-    { id: 'loot-lab-notes', name: 'Tập ghi chép phòng thí nghiệm', price: 0, category: 'special', desc: 'Tài liệu cốt truyện; nội dung do chính văn xác lập.' },
-    { id: 'flashlight', name: 'Đèn pin', category: 'daily', desc: 'Đèn cầm tay dùng khi thám hiểm.' },
+    lootItem('loot-data-drive'),
+    lootItem('loot-circuit-board'),
+    lootItem('loot-lab-notes'),
+    { id: 'flashlight', category: 'daily' },
   ],
   clothing: [
-    { id: 'loot-travel-coat', name: 'Áo khoác du hành', price: 500, category: 'clothes', desc: 'Áo khoác bền dùng khi đi đường.' },
-    { id: 'loot-leather-gloves', name: 'Găng tay da', price: 220, category: 'clothes', desc: 'Găng tay bảo vệ tay khi làm việc.' },
-    { id: 'raincoat', name: 'Áo mưa', category: 'daily', desc: 'Áo mưa gọn nhẹ.' },
+    lootItem('loot-travel-coat'),
+    lootItem('loot-leather-gloves'),
+    { id: 'raincoat', category: 'daily' },
   ],
 }
 
 function detectLootType(raw) {
-  // Model thường viết giá trị tag dạng snake_case (đá_quý, công_nghệ).
-  // Chuẩn hoá dấu phân cách trước khi dò để chúng không rơi nhầm vào pool tổng hợp.
   const type = String(raw ?? '').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
-  if (/đá\s*quý|da\s*quy|ngọc|jewel|gem|kho\s*báu|treasure/.test(type)) return 'treasure'
-  if (/thuốc|y\s*tế|medical|pharmacy|bệnh\s*viện/.test(type)) return 'medicine'
-  if (/trainer|pok[eé]|bóng|ball/.test(type)) return 'trainer'
-  if (/thực\s*phẩm|đồ\s*ăn|food|grocery|nhà\s*bếp/.test(type)) return 'food'
-  if (/công\s*nghệ|điện\s*tử|tech|lab|phòng\s*thí\s*nghiệm/.test(type)) return 'technology'
-  if (/quần\s*áo|thời\s*trang|clothes|kho\s*vải/.test(type)) return 'clothing'
+  if (/đá\s*quý|da\s*quy|ngọc|jewel|gem|kho\s*báu|treasure|宝石|珠宝|宝藏|财宝|贵重|珍珠/.test(type)) return 'treasure'
+  if (/thuốc|y\s*tế|medical|pharmacy|bệnh\s*viện|药|医疗|医院|医用/.test(type)) return 'medicine'
+  if (/trainer|pok[eé]|bóng|ball|训练家|精灵球|^宝可梦$/.test(type)) return 'trainer'
+  if (/thực\s*phẩm|đồ\s*ăn|food|grocery|nhà\s*bếp|食物|食品|食材|厨房|口粮/.test(type)) return 'food'
+  if (/công\s*nghệ|điện\s*tử|tech|lab|phòng\s*thí\s*nghiệm|科技|电子|实验室|技术/.test(type)) return 'technology'
+  if (/quần\s*áo|thời\s*trang|clothes|kho\s*vải|服装|衣物|衣服|时装|服饰/.test(type)) return 'clothing'
   return 'general'
 }
 
-/** Sinh chiến lợi phẩm nhỏ gọn, deterministic theo nguồn sự kiện để callback lặp không reroll. */
+// 事件源、原始类型和规模共同决定战利品，重复回调不会重新抽取。
 export function generateLootItems(loot = {}, sourceSeed = '') {
   const type = detectLootType(loot.type)
   const rng = mulberry32(hashStr(`loot|${sourceSeed}|${loot.type ?? ''}|${loot.size ?? ''}`))
   const size = String(loot.size ?? '').toLowerCase()
-  const count = /lớn|lon|large|to/.test(size) ? 5 : /nhỏ|nho|small|ít|it/.test(size) ? 2 : 3
-  const scale = /lớn|lon|large|to/.test(size) ? 3 : /nhỏ|nho|small|ít|it/.test(size) ? 1 : 2
+  const count = /lớn|lon|large|to|大|多/.test(size) ? 5 : /nhỏ|nho|small|ít|it|小|少/.test(size) ? 2 : 3
+  const scale = /lớn|lon|large|to|大|多/.test(size) ? 3 : /nhỏ|nho|small|ít|it|小|少/.test(size) ? 1 : 2
   const general = [...LOOT_POOLS.food, ...LOOT_POOLS.medicine, ...LOOT_POOLS.trainer, ...LOOT_POOLS.technology, ...LOOT_POOLS.clothing]
   const pool = [...(LOOT_POOLS[type] ?? general)]
   for (let i = pool.length - 1; i > 0; i--) {
@@ -192,17 +173,15 @@ export function generateLootItems(loot = {}, sourceSeed = '') {
   }
   return pool.slice(0, Math.min(count, pool.length)).map((item) => ({
     ...item,
+    ...localizeShopItem(item, 'zh'),
     qty: Math.max(1, 1 + Math.floor(rng() * scale)),
   }))
 }
 
-/** Suy LOẠI cửa hàng từ chuỗi loại AI khai (từ khoá VN/EN, mặc định general). */
 export function detectShopType(typeStr, shopName = '') {
   const t = `${typeStr ?? ''} ${shopName ?? ''}`.toLowerCase()
-  // Đợt 125: Poké Mart thường đi vào state chỉ với `name` mà không có
-  // `type`. Phải suy loại từ CẢ tên shop, nếu không Poké Mart bị rơi về
-  // `general` và mất toàn bộ quầy Poké Ball/thuốc. Hỗ trợ cả VI/EN/ZH.
-  if (/trainer|pok[ée]?\s*mart|pokemart|poke\s*mart|mart|poké|poke|bóng|thuốc|宝可梦商店|宝可梦友好商店|友好商店|精灵商店|精灵中心商店/.test(t)) return 'trainer'
+
+  if (/trainer|pok[ée]?\s*mart|pokemart|poke\s*mart|mart|poké|poke|bóng|thuốc|宝可梦商店|宝可梦友好商店|友好商店|精灵商店|精灵中心商店|训练家|精灵球|药店/.test(t)) return 'trainer'
   if (/quần áo|thời trang|clothes|may mặc|服装|时装|衣服|服饰/.test(t)) return 'clothes'
   if (/leo núi|climb|登山|攀岩|攀爬/.test(t)) return 'climbing'
   if (/dã ngoại|cắm trại|lều|outdoor|camping|户外|露营|帐篷/.test(t)) return 'outdoor'
@@ -210,23 +189,17 @@ export function detectShopType(typeStr, shopName = '') {
   return 'general'
 }
 
-/** Số món theo quy mô: nhỏ 30-60, vừa 90-150, lớn 200-300 (seed quyết định số lẻ). */
 function countForSize(sizeStr, rng) {
   const t = (sizeStr ?? '').toLowerCase()
   if (/lớn|to|big|large|大型|大/.test(t)) return 200 + Math.floor(rng() * 101)
   if (/nhỏ|small|bé|小型|小/.test(t)) return 30 + Math.floor(rng() * 31)
-  return 90 + Math.floor(rng() * 61) // vừa (mặc định)
+  return 90 + Math.floor(rng() * 61) // 默认中型
 }
 
-/**
- * Sinh danh sách hàng cho 1 cửa hàng. Trainer → danh sách tĩnh như game.
- * @param {{name: string, type?: string, size?: string}} shop
- * @returns {Array<{id,name,price,category,desc}>}
- */
 export function generateShopItems(shop) {
   const type = detectShopType(shop?.type, shop?.name)
-  // Đợt 72: lọc bỏ món có cờ `noShop` (Kẹo Hiếm) — nó nằm trong SHOP_ITEMS
-  // chỉ để túi đồ tra được tên/mô tả, TUYỆT ĐỐI không được bày bán ở đâu.
+
+  // 训练家商店只出售目录中未标记 noShop 的物品。
   if (type === 'trainer') return SHOP_ITEMS.filter((it) => !it.noShop)
 
   const rng = mulberry32(hashStr(shop?.name ?? 'shop'))
@@ -235,7 +208,6 @@ export function generateShopItems(shop) {
   const famKeys = TYPE_FAMILIES[type] ?? TYPE_FAMILIES.general
   const families = famKeys.flatMap((k) => FAMILIES[k])
 
-  // Tổ hợp family × brand × variant × size, xáo theo rng, lấy đủ target.
   const combos = []
   for (const fam of families) {
     for (const brand of BRANDS) {
@@ -246,7 +218,7 @@ export function generateShopItems(shop) {
       }
     }
   }
-  // Fisher-Yates với rng seed.
+
   for (let i = combos.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[combos[i], combos[j]] = [combos[j], combos[i]]
@@ -256,21 +228,16 @@ export function generateShopItems(shop) {
   for (const c of combos.slice(0, Math.min(target, combos.length))) {
     const jitter = 0.85 + rng() * 0.3 // ±15%
     const price = Math.max(10, Math.round((c.fam.price * c.brand.tier * jitter) / 5) * 5)
-    const parts = [c.v, c.sz].filter(Boolean).join(', ')
-    items.push({
-      // ID phải ổn định nhưng có namespace theo cửa hàng. `gen-0` cũ làm hai
-      // món hoàn toàn khác ở hai shop bị gộp chung một slot trong túi.
+    const item = {
+
       id: `gen-${shopKey}-${items.length}`,
-      name: `${c.brand.name} ${c.fam.base}${parts ? ` (${parts})` : ''}`,
       price,
       category: c.fam.cat,
       hungerPlayer: c.fam.hungerPlayer ?? null,
       hungerMon: c.fam.hungerMon ?? null,
       friendship: c.fam.friendship ?? 0,
       humanHeal: c.fam.humanHeal ?? null,
-      desc: `${c.fam.desc} — ${c.brand.blurb}.`,
-      // Dot144: metadata hiển thị riêng để UI có thể dịch sang 中文 mà
-      // inventory/save/AI vẫn giữ tên canonical ổn định bằng tiếng Việt.
+
       generatedShopItem: true,
       shopBrand: c.brand.name,
       shopBase: c.fam.base,
@@ -278,22 +245,21 @@ export function generateShopItems(shop) {
       shopSize: c.sz ?? null,
       shopSourceDesc: c.fam.desc,
       shopBrandBlurb: c.brand.blurb,
-    })
+    }
+    items.push({ ...item, ...localizeShopItem(item, 'zh') })
   }
   return items
 }
 
-// ---------- Tính cách chủ quán (giao thức suy nghĩ NPC) ----------
 export const SHOPKEEPER_PERSONALITIES = [
-  { key: 'xoiloi', desc: 'xởi lởi, thích buôn chuyện, dễ mềm lòng với khách lễ phép — chịu giảm 5-15% nếu khách dễ mến hoặc mua nhiều', bias: 'dễ' },
-  { key: 'keokiet', desc: 'kỹ tính về tiền, ghét mặc cả, chỉ nhượng bộ khi khách mua số lượng lớn hoặc chỉ ra đúng khuyết điểm món hàng — tối đa 5-8%', bias: 'khó' },
-  { key: 'metmoi', desc: 'cuối ngày mệt mỏi, muốn chốt nhanh — giảm nhanh 10% cho đơn gọn để khỏi đôi co, nhưng cáu nếu khách kỳ kèo dai', bias: 'vừa' },
-  { key: 'giaotiep', desc: 'con buôn lão luyện: khen hàng trước, thả giá nhỏ giọt 3-5% mỗi lần, thích khách biết trả giá đúng bài', bias: 'vừa' },
-  { key: 'thangthan', desc: 'giá niêm yết là giá bán, KHÔNG giảm vì nguyên tắc — nhưng hay tặng kèm món nhỏ cho khách mua kha khá', bias: 'khó' },
-  { key: 'mesach', desc: 'chủ quán trẻ mê Pokémon, giảm hào phóng 10-20% cho trainer kể chuyện hành trình hay, hỏi han đội hình của khách', bias: 'dễ' },
+  { key: 'xoiloi', desc: '热情健谈，对有礼貌的顾客容易心软。遇到投缘的顾客或大单，愿意让价 5% 至 15%', bias: '易' },
+  { key: 'keokiet', desc: '精打细算，不喜欢讨价还价。只有顾客大量购买或准确指出商品瑕疵时才肯让价，最多让 5% 至 8%', bias: '难' },
+  { key: 'metmoi', desc: '忙了一天，急着收摊。爽快下单就愿意打九折，碰到反复还价的顾客会不耐烦', bias: '中' },
+  { key: 'giaotiep', desc: '经验丰富，先夸商品，再每次让价 3% 至 5%。欣赏会还价的顾客', bias: '中' },
+  { key: 'thangthan', desc: '坚持明码实价，绝不打折。顾客买得多时常会附赠小礼物', bias: '难' },
+  { key: 'mesach', desc: '年轻又痴迷宝可梦，爱打听顾客的队伍。训练家若能讲出精彩的旅行故事，愿意让价 10% 至 20%', bias: '易' },
 ]
 
-/** Chọn tính cách chủ quán deterministic theo tên shop. */
 export function pickShopkeeperPersonality(shopName) {
   const idx = hashStr(`nv-${shopName ?? ''}`) % SHOPKEEPER_PERSONALITIES.length
   return SHOPKEEPER_PERSONALITIES[idx]

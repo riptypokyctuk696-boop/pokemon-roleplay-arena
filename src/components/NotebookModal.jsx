@@ -10,10 +10,8 @@ import { useGame } from '../context/GameContext.jsx'
 import { getMemoryCount, subscribeMemory, listMemories } from '../utils/storyMemory.js'
 import { getArchiveSnapshot } from '../utils/storyArchive.js'
 
-// ============ SỔ TAY CỐT TRUYỆN (đợt 30) ============
-// Modal xem/quản lý cả 3 lớp trí nhớ: (1) tóm tắt cốt truyện (sửa tay được —
-// bạn toàn quyền nắn lại nếu AI tóm sai), (2) hồ sơ NPC, (3) fact theo
-// keyword. Có nút xoá từng mục — mục sai thì dọn ngay khỏi trí nhớ AI.
+// 第 30 版，剧情笔记
+// 支持手动纠正剧情摘要、管理 NPC 档案和关键词事实，并可逐项删除错误记录。
 
 export default function NotebookModal({ onClose }) {
   const { apiConfig, messages, memoryApiConfig, trainerId } = useGame()
@@ -59,31 +57,29 @@ export default function NotebookModal({ onClose }) {
     >
       <div onClick={(e) => e.stopPropagation()} className="panel" style={{ width: 'min(640px, 96vw)', maxHeight: '88vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span className="page-title" style={{ margin: 0 }}>📓 Sổ tay cốt truyện</span>
-          <button className="btn" style={{ padding: '4px 10px' }} onClick={onClose}>Đóng</button>
+          <span className="page-title" style={{ margin: 0 }}>📓 剧情笔记</span>
+          <button className="btn" style={{ padding: '4px 10px' }} onClick={onClose}>关闭</button>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 10 }}>
-          4 lớp trí nhớ: biên niên sử exact [{archive.count} lượt, không tự xoá] · vector [{vectorOn ? `BẬT · ${memCount} mục` : 'tùy chọn'}] · tóm tắt · sổ tay keyword ({nb.npcs.length} NPC, {nb.facts.length} fact)
+          4 层记忆：精确编年史 [{archive.count} 回合，不自动删除] · 向量 [{vectorOn ? `已启用 · ${memCount} 条` : '可选'}] · 摘要 · 关键词笔记（{nb.npcs.length} 个 NPC、 {nb.facts.length} 条事实）
         </div>
         <div className="btn-row" style={{ gap: 8, marginBottom: 12 }}>
-          {tabBtn('summary', 'Tóm tắt')}
+          {tabBtn('summary', '摘要')}
           {tabBtn('npc', `NPC (${nb.npcs.length})`)}
-          {tabBtn('fact', `Fact (${nb.facts.length})`)}
-          {tabBtn('archive', `Biên niên (${archive.count})`)}
-          {tabBtn('vector', `Vector (${memCount})`)}
+          {tabBtn('fact', `事实 (${nb.facts.length})`)}
+          {tabBtn('archive', `编年史 (${archive.count})`)}
+          {tabBtn('vector', `向量 (${memCount})`)}
         </div>
 
         {tab === 'summary' && (
           <div>
             <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '0 0 8px' }}>
-              Chạy bằng API CHÍNH (Cài đặt API), tự cập nhật mỗi ~12 tin{updating ? ' — ĐANG CẬP NHẬT…' : ''}.
-              Muốn tóm ngay không cần chờ đủ tin thì bấm "Tóm tắt ngay". Bạn sửa tay được — bản này
-              luôn được chèn đầu prompt để giữ mạch truyện.
+              使用主 API（API 设置），每约 12 条消息自动更新{updating ? ' — 正在更新……' : ''}。也可点击“立即摘要”提前生成。你可以手动编辑摘要，系统会始终将它插在提示词开头，保持剧情连贯。
             </p>
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Chưa có tóm tắt — sẽ tự sinh khi truyện đủ dài (hoặc bạn tự viết vào đây)."
+              placeholder="暂无摘要——故事足够长时会自动生成（也可以自行填写）。"
               style={{ width: '100%', minHeight: 180, fontSize: 12.5 }}
             />
             {sumError && (
@@ -91,31 +87,31 @@ export default function NotebookModal({ onClose }) {
             )}
             <div className="btn-row" style={{ gap: 8, marginTop: 8 }}>
               <button className="btn btn--primary" onClick={() => setSummaryText(draft)} disabled={draft === sum.text}>
-                Lưu tóm tắt
+                保存摘要
               </button>
               <button
                 className="btn"
                 disabled={updating || messages.length === 0}
                 onClick={() => {
-                  // Đợt 47: chạy tóm tắt NGAY bằng API chính, bỏ ngưỡng ~12 tin.
+                  // 第 47 版，调用主 API 立即生成摘要，不受约 12 条消息的阈值限制。
                   setSumError(null)
                   forceUpdateSummary(apiConfig, messages)
                     .then((t) => { if (t !== null && t !== undefined) setDraft(t) })
                     .catch((e) => setSumError(e.message))
                 }}
               >
-                {updating ? '⟳ Đang tóm tắt…' : '⟳ Tóm tắt ngay'}
+                {updating ? '⟳ 正在摘要……' : '⟳ 立即摘要'}
               </button>
               <button
                 className="btn"
                 onClick={() => {
-                  if (window.confirm('Xoá bản tóm tắt? (Sẽ được tự sinh lại từ các tin sắp tới.)')) {
+                  if (window.confirm('删除摘要？（之后的新消息会再次自动生成。）')) {
                     clearSummary()
                     setDraft('')
                   }
                 }}
               >
-                Xoá
+                删除
               </button>
             </div>
           </div>
@@ -125,7 +121,7 @@ export default function NotebookModal({ onClose }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {nb.npcs.length === 0 && (
               <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                Chưa có NPC nào — AI sẽ tự khai báo qua tag [[NPC]] khi nhân vật có tên xuất hiện.
+                暂无 NPC——当正文出现有名字的角色时，系统会自动记录 NPC。
               </p>
             )}
             {nb.npcs.map((n) => (
@@ -143,7 +139,7 @@ export default function NotebookModal({ onClose }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {nb.facts.length === 0 && (
               <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                Chưa có fact nào — AI sẽ tự ghi qua tag [[FACT Từ khoá | nội dung]] khi có sự kiện quan trọng.
+                暂无事实记录——重要事件出现时系统会自动记录。
               </p>
             )}
             {[...nb.facts].reverse().map((f, i) => (
@@ -169,22 +165,22 @@ export default function NotebookModal({ onClose }) {
                 color: vectorOn ? 'var(--mint)' : 'var(--text-dim)',
               }}
             >
-              {vectorOn ? '● Ký ức vector ĐANG HOẠT ĐỘNG' : '○ Ký ức vector đang TẮT'}
+              {vectorOn ? '● 向量记忆正在运行' : '○ 向量记忆已关闭'}
             </div>
             <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '0 0 10px', lineHeight: 1.6 }}>
               {vectorOn
-                ? `Mỗi lượt truyện được lưu thành một "ký ức". Khi truyện dài, app tự truy hồi những diễn biến cũ LIÊN QUAN nhất để nhắc lại cho AI. Hiện có ${memCount} mục.`
-                : 'Chưa bật. Vào Cài đặt API → mục "API EMBEDDING" điền endpoint /embeddings để bật ký ức dài hạn — giúp AI không quên diễn biến cũ khi truyện dài.'}
+                ? `每个剧情回合都会存为一条记忆。剧情变长时，应用会自动检索最相关的过往情节，帮助 AI 回忆。当前共 ${memCount} 条。`
+                : '尚未启用。请前往 API 设置，在“嵌入 API”中填写 /embeddings 端点，启用长期记忆，帮助 AI 在长篇故事中记住早期剧情。'}
             </p>
             {vectorOn && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {listMemories().length === 0 && (
-                  <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>Chưa có ký ức nào — sẽ tự tích luỹ khi bạn chơi.</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>暂无记忆——游玩过程中会自动积累。</p>
                 )}
                 {[...listMemories()].reverse().map((m) => (
                   <div key={m.id} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }}>
                     <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 3, fontFamily: 'var(--font-mono)' }}>
-                      lượt #{m.turn}
+                      回合 #{m.turn}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-mid)', lineHeight: 1.5 }}>{m.text}</div>
                   </div>
@@ -197,13 +193,13 @@ export default function NotebookModal({ onClose }) {
         {tab === 'archive' && (
           <div>
             <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '0 0 10px', lineHeight: 1.6 }}>
-              Kho IndexedDB giữ bản ghi exact của từng lượt và không cắt lượt cũ ở mốc 400. Khi bạn nhắc tên, vật chứng, lời hứa, “lượt 5”, “chương 1” hoặc “lần đầu”, app tìm lại bản ghi phù hợp trước khi gọi AI. Danh sách dưới chỉ hiện tối đa 200 lượt mới nhất để giao diện nhẹ.
+              IndexedDB 会保留每个回合的精确记录，不会在 400 回合处截断旧内容。当你提到名字、物证、承诺、“第 5 回合”、“第 1 章”或“第一次”时，应用会在调用 AI 前检索相关记录。下方列表最多只显示最新 200 回合，以保持界面流畅。
             </p>
-            {archive.entries.length === 0 ? <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>Chưa có bản ghi — sẽ tự tích luỹ từ lượt kể tiếp theo.</p> : (
+            {archive.entries.length === 0 ? <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>暂无记录——从下一次叙事开始自动积累。</p> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {[...archive.entries].reverse().map((entry) => (
                   <div key={entry.id} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '8px 10px' }}>
-                    <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 3, fontFamily: 'var(--font-mono)' }}>lượt {entry.storyTurn} · chương {entry.chapter}</div>
+                    <div style={{ fontSize: 10, color: 'var(--text-dim)', marginBottom: 3, fontFamily: 'var(--font-mono)' }}>回合 {entry.storyTurn} · 章节 {entry.chapter}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-mid)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{entry.text}</div>
                   </div>
                 ))}

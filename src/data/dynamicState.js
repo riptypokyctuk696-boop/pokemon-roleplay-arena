@@ -1,8 +1,4 @@
-// ============ DYNAMIC / SEMANTIC STATE (đợt 105) ============
-// Kho biến mở cho những thứ thế giới roleplay tự sáng tạo mà core schema
-// không biết trước: quyền VIP, chìa khóa đặc biệt, trạng thái thiết bị, lời
-// hứa, quyền truy cập, tài sản hư cấu... Core state (money/inventory/Pokémon)
-// vẫn có handler riêng; kho này là phần mở rộng chứ không thay thế chúng.
+// 动态状态仓库（第 105 版）。保存核心结构之外的原创实体、属性和开放变量，沿用现有键和命名空间。
 
 import { canonicalStateIdentity } from '../utils/stateConsistency.js'
 
@@ -73,7 +69,7 @@ export function applyDynamicStateUpdates(current, updates, { turn = null, source
     const update = raw && typeof raw === 'object' ? raw : {}
     const key = dynamicStateKey(update)
     if (!key) {
-      rejected.push({ update, reason: 'thiếu target/key' })
+      rejected.push({ update, reason: '缺少 target/key' })
       continue
     }
     const operation = String(update.operation ?? update.op ?? 'set').toLowerCase()
@@ -90,7 +86,7 @@ export function applyDynamicStateUpdates(current, updates, { turn = null, source
       const before = numeric(previousValue) ?? 0
       const delta = numeric(update.amount ?? update.delta ?? update.value)
       if (delta == null) {
-        rejected.push({ update, reason: 'delta không phải số' })
+        rejected.push({ update, reason: 'delta 必须是数字' })
         continue
       }
       nextValue = before + (operation === 'decrement' ? -Math.abs(delta) : delta)
@@ -104,7 +100,7 @@ export function applyDynamicStateUpdates(current, updates, { turn = null, source
         : (update.details && typeof update.details === 'object' ? update.details : {})
       nextValue = { ...before, ...incoming }
     } else if (nextValue === undefined) {
-      // Nếu model chỉ trả details, details chính là giá trị động cần giữ.
+      // 如果模型只给出 details，就把它作为动态值保留。
       nextValue = update.details && Object.keys(update.details).length ? { ...update.details } : true
     }
 

@@ -9,13 +9,9 @@ import RegionMap from './RegionMap.jsx'
 import SidePicker from './SidePicker.jsx'
 import ShopModal from './ShopModal.jsx'
 
-// ============ TAB TEST GIAO DIỆN (Dev Mode) ============
-// HUD dọc trái chỉ xuất hiện trong màn chơi thật — tab này dựng sẵn 1 bản
-// PREVIEW SỐNG của chính HUD đó (cùng state trong GameContext) cạnh bảng
-// điều khiển chỉnh-mọi-thứ-thật-nhanh: hồ sơ, sinh lực từng bộ phận, đội
-// hình (bấm ô Pokémon trong HUD để xem modal chi tiết), quan hệ NPC, và khu
-// test dò vị trí bản đồ (dán chính văn → xem app nhận ra đúng vùng/khu nào).
-// Mọi chỉnh sửa ghi thẳng vào context nên vào màn chơi thật sẽ thấy y hệt.
+// 开发者模式，界面测试
+// 实时预览正式游戏的左侧状态栏，支持修改档案、各部位伤势、队伍和 NPC 关系，查看宝可梦详情并测试正文地点识别。
+// 所有修改都直接写入 GameContext，在正式游戏中同样生效。
 
 function Row({ label, children }) {
   return (
@@ -46,20 +42,20 @@ export default function UiTester() {
     setInventory,
   } = useGame()
 
-  // --- đội hình ---
+  // 队伍
   const [pickSpecies, setPickSpecies] = useState(null)
   const [pickLevel, setPickLevel] = useState(20)
 
-  // --- quan hệ ---
+  // 关系
   const [npcName, setNpcName] = useState('')
   const [npcAffinity, setNpcAffinity] = useState(0)
   const [npcNote, setNpcNote] = useState('')
 
-  // --- test dò vị trí ---
+  // 地点识别测试
   const [locText, setLocText] = useState('')
   const [locResult, setLocResult] = useState(null) // {found, moved, area, region} | null
 
-  // --- test shop ---
+  // 商店测试
   const [shopOpen, setShopOpen] = useState(false)
   const [lastShopResult, setLastShopResult] = useState(null)
 
@@ -94,22 +90,22 @@ export default function UiTester() {
 
   return (
     <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-      {/* Preview HUD sống — đúng component dùng trong màn chơi */}
+      {/* 与正式游戏共用的状态栏实时预览 */}
       <div style={{ flexShrink: 0, border: '1px dashed var(--amber)', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ fontSize: 10, color: 'var(--amber)', textAlign: 'center', padding: '4px 0', borderBottom: '1px dashed var(--amber)' }}>
-          PREVIEW HUD (bấm ô Pokémon để xem chi tiết)
+          状态栏预览（点击宝可梦格子查看详情）
         </div>
         <PlayerHUD />
       </div>
 
-      {/* Bảng điều khiển */}
+      {/* 控制面板 */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="panel">
-          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Hồ sơ người chơi</h3>
-          <Row label="Tên">
-            <input value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="Tên nhà huấn luyện" />
+          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>玩家档案</h3>
+          <Row label="姓名">
+            <input value={playerName} onChange={(e) => setPlayerName(e.target.value)} placeholder="训练家姓名" />
           </Row>
-          <Row label="Tuổi">
+          <Row label="年龄">
             <input
               type="number"
               value={playerProfile.age}
@@ -117,7 +113,7 @@ export default function UiTester() {
               style={{ width: 90 }}
             />
           </Row>
-          <Row label="Tiền (₽)">
+          <Row label="金钱（₽）">
             <input
               type="number"
               value={playerProfile.money}
@@ -125,21 +121,20 @@ export default function UiTester() {
               style={{ width: 140 }}
             />
           </Row>
-          <Row label="Avatar URL">
+          <Row label="头像地址">
             <input
               value={playerProfile.avatarUrl}
               onChange={(e) => setPlayerProfile({ ...playerProfile, avatarUrl: e.target.value })}
-              placeholder="https://... (ảnh vuông đẹp nhất)"
+              placeholder="https://...（建议使用正方形图片）"
               style={{ flex: 1 }}
             />
           </Row>
         </div>
 
         <div className="panel">
-          <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>Sinh lực theo bộ phận (chế độ chân thực)</h3>
+          <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>各部位生命状态（写实模式）</h3>
           <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '0 0 10px' }}>
-            Kéo slider hoặc BẤM TRỰC TIẾP vào bộ phận trên hình để cộng nhanh +25 (quay vòng về 0).
-            Xám lành lặn → vàng nhẹ → cam vừa → đỏ nặng → đỏ sậm nguy kịch → đen là mất hẳn.
+            拖动滑块，或直接点击图中的身体部位，使伤势增加 25 点，达到上限后循环回到 0。灰色表示健康，黄色轻伤，橙色中伤，红色重伤，深红色危重，黑色表示部位缺失。
           </p>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
             <BodyFigure
@@ -167,7 +162,7 @@ export default function UiTester() {
                   className="btn"
                   onClick={() => setBodyStatus({ head: 0, torso: 0, leftArm: 0, rightArm: 0, leftLeg: 0, rightLeg: 0 })}
                 >
-                  Hồi phục hết
+                  全部恢复
                 </button>
                 <button
                   className="btn"
@@ -177,7 +172,7 @@ export default function UiTester() {
                     )
                   }
                 >
-                  Random thương tích
+                  随机伤势
                 </button>
               </div>
             </div>
@@ -185,9 +180,9 @@ export default function UiTester() {
         </div>
 
         <div className="panel">
-          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Đội hình ({party.length}/6)</h3>
+          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>队伍（{party.length}/6)</h3>
           <SidePicker
-            label="Thêm Pokémon vào đội"
+            label="添加宝可梦到队伍"
             species={pickSpecies}
             onChangeSpecies={setPickSpecies}
             level={pickLevel}
@@ -196,10 +191,10 @@ export default function UiTester() {
           />
           <div className="btn-row">
             <button className="btn btn--primary" onClick={addToParty} disabled={!pickSpecies || party.length >= 6}>
-              Thêm vào đội
+              加入队伍
             </button>
             <button className="btn" onClick={() => setParty([])} disabled={party.length === 0}>
-              Xoá cả đội
+              清空队伍
             </button>
           </div>
           {party.length > 0 && (
@@ -210,7 +205,7 @@ export default function UiTester() {
                     {i + 1}. {mon.name} Lv{mon.level}
                   </span>
                   <button className="btn" style={{ fontSize: 10, padding: '2px 8px' }} onClick={() => setParty(party.filter((_, j) => j !== i))}>
-                    Bỏ
+                    移除
                   </button>
                 </div>
               ))}
@@ -219,22 +214,22 @@ export default function UiTester() {
         </div>
 
         <div className="panel">
-          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Quan hệ NPC (hảo cảm -100..100)</h3>
-          <Row label="Tên NPC">
-            <input value={npcName} onChange={(e) => setNpcName(e.target.value)} placeholder="VD: Misty" />
+          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>NPC 关系（好感度 -100 至 100）</h3>
+          <Row label="NPC 姓名">
+            <input value={npcName} onChange={(e) => setNpcName(e.target.value)} placeholder="例如 小霞" />
           </Row>
-          <Row label={`Hảo cảm: ${npcAffinity}`}>
+          <Row label={`好感度： ${npcAffinity}`}>
             <input type="range" min="-100" max="100" value={npcAffinity} onChange={(e) => setNpcAffinity(Number(e.target.value))} style={{ flex: 1 }} />
           </Row>
-          <Row label="Ghi chú">
-            <input value={npcNote} onChange={(e) => setNpcNote(e.target.value)} placeholder="VD: đội trưởng gym Cerulean" style={{ flex: 1 }} />
+          <Row label="备注">
+            <input value={npcNote} onChange={(e) => setNpcNote(e.target.value)} placeholder="例如 华蓝道馆馆主" style={{ flex: 1 }} />
           </Row>
           <div className="btn-row">
             <button className="btn btn--primary" onClick={addNpc} disabled={!npcName.trim()}>
-              Thêm NPC
+              添加 NPC
             </button>
             <button className="btn" onClick={() => setRelationships([])} disabled={relationships.length === 0}>
-              Xoá hết
+              全部删除
             </button>
           </div>
           {relationships.length > 0 && (
@@ -250,7 +245,7 @@ export default function UiTester() {
                     style={{ fontSize: 10, padding: '2px 8px' }}
                     onClick={() => setRelationships(relationships.filter((x) => x.id !== r.id))}
                   >
-                    Bỏ
+                    移除
                   </button>
                 </div>
               ))}
@@ -259,18 +254,16 @@ export default function UiTester() {
         </div>
 
         <div className="panel">
-          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>Test Shop (giỏ hàng)</h3>
+          <h3 style={{ margin: '0 0 10px', fontSize: 14 }}>商店测试（购物车）</h3>
           <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '0 0 8px' }}>
-            Mở đúng giao diện giỏ hàng dùng trong truyện (trong truyện thật, AI chèn tag
-            [[SHOP Tên]] khi nhân vật bước vào cửa hàng → hiện nút 🛒). Mua ở đây TRỪ TIỀN
-            THẬT + cộng túi đồ thật để test end-to-end.
+            打开剧情中使用的购物车界面。正式游玩时，玩家进入商店后，AI 会插入 [[SHOP 店名]] 标签，界面随即显示 🛒 按钮。为了测试整个购买流程，这里会实际扣除玩家的金钱并将商品加入背包。
           </p>
           <div className="btn-row">
             <button className="btn btn--primary" onClick={() => setShopOpen(true)}>
-              Mở shop test (ví: ₽{Number(playerProfile.money).toLocaleString('vi-VN')})
+              打开测试商店（余额 ₽{Number(playerProfile.money).toLocaleString('zh-CN')})
             </button>
             <button className="btn" onClick={() => setInventory([])} disabled={inventory.length === 0}>
-              Xoá túi đồ
+              清空背包
             </button>
           </div>
           {lastShopResult && (
@@ -280,18 +273,18 @@ export default function UiTester() {
           )}
           {inventory.length > 0 && (
             <div style={{ marginTop: 10, fontSize: 12 }}>
-              Túi đồ: {inventory.map((it) => `${it.name} x${it.qty}`).join(', ')}
+              背包： {inventory.map((it) => `${it.name} x${it.qty}`).join(', ')}
             </div>
           )}
           {shopOpen && (
             <ShopModal
-              shopName="PokéMart (Dev Test)"
+              shopName="友好商店（开发测试）"
               money={Number(playerProfile.money)}
               onClose={() => setShopOpen(false)}
               onFinish={(bought, total) => {
                 setShopOpen(false)
                 if (bought.length === 0) {
-                  setLastShopResult('Rời shop không mua gì.')
+                  setLastShopResult('未购买商品，已离开商店。')
                   return
                 }
                 setPlayerProfile({ ...playerProfile, money: Math.max(0, Number(playerProfile.money) - total) })
@@ -302,26 +295,25 @@ export default function UiTester() {
                   else inv.push({ id: b.id, name: b.name, qty: b.qty })
                 }
                 setInventory(inv)
-                setLastShopResult(`Đã mua ${bought.map((b) => `${b.name} x${b.qty}`).join(', ')} — tổng ₽${total.toLocaleString('vi-VN')}.`)
+                setLastShopResult(`已购买 ${bought.map((b) => `${b.name} x${b.qty}`).join(', ')} — 合计 ₽${total.toLocaleString('zh-CN')}.`)
               }}
             />
           )}
         </div>
 
         <div className="panel">
-          <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>Test dò vị trí bản đồ</h3>
+          <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>地图位置识别测试</h3>
           <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '0 0 8px' }}>
-            Dán 1 đoạn chính văn bất kỳ → bấm "Dò vị trí" để xem app nhận ra ĐÚNG vùng/khu nào
-            (kết quả áp luôn vào vị trí thật + HUD). Bên dưới là bản đồ đầy đủ để đối chiếu/chỉnh tay.
+            粘贴一段正文并点击“识别位置”，检查应用识别出的地区和区域。结果会直接应用到实际位置和状态栏。下方的完整地图可供对照及手动调整。
           </p>
           <textarea
             value={locText}
             onChange={(e) => setLocText(e.target.value)}
-            placeholder='VD: "Cả nhóm băng qua Rock Tunnel, ánh đèn pin quét lên những vách đá ẩm ướt..."'
+            placeholder='例如“一行人穿过岩山隧道（Rock Tunnel），手电筒的光束扫过潮湿的岩壁……”'
             style={{ width: '100%', minHeight: 60, marginBottom: 8 }}
           />
           <button className="btn btn--primary" onClick={runLocTest} disabled={!locText.trim()}>
-            Dò vị trí
+            识别位置
           </button>
           {locResult && (
             <div
@@ -329,8 +321,8 @@ export default function UiTester() {
               style={{ display: 'block', width: 'fit-content', marginTop: 10 }}
             >
               {locResult.found
-                ? `Nhận ra: ${locResult.area.name} — vùng ${locResult.region.name} (Gen ${locResult.region.gen}), wild Lv${locResult.area.level[0]}-${locResult.area.level[1]}`
-                : 'Không nhận ra địa danh nào trong đoạn này (hoặc vẫn đang đứng đúng khu hiện tại).'}
+                ? `识别结果： ${locResult.area.name} — 地区 ${locResult.region.name} (第 ${locResult.region.gen})，野生 Lv${locResult.area.level[0]}-${locResult.area.level[1]}`
+                : '没有识别到地名，或角色仍在当前区域。'}
             </div>
           )}
           <div style={{ marginTop: 12 }}>

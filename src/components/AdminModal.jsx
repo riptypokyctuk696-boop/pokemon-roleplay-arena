@@ -41,14 +41,14 @@ export default function AdminModal({ onClose, onOpenDev }) {
     event.preventDefault()
     if (unlockAdmin(code)) {
       setCode('')
-      setNotice('Admin Mode đã mở cho phiên này.')
-    } else setNotice('Mã không đúng.')
+      setNotice('本会话已启用管理员模式。')
+    } else setNotice('代码不正确。')
   }
 
   function changeMoney(mode) {
     const amount = Math.max(0, Math.floor(Number(moneyValue) || 0))
     setPlayerProfile((cur) => ({ ...cur, money: mode === 'set' ? amount : Math.max(0, Number(cur.money) + amount) }))
-    setNotice(mode === 'set' ? `Đã đặt tiền = ₽${amount.toLocaleString('vi-VN')}.` : `Đã cộng ₽${amount.toLocaleString('vi-VN')}.`)
+    setNotice(mode === 'set' ? `金额已设为 ₽${amount.toLocaleString('zh-CN')}.` : `已增加 ₽${amount.toLocaleString('zh-CN')}.`)
   }
 
   function giveItem() {
@@ -62,7 +62,7 @@ export default function AdminModal({ onClose, onOpenDev }) {
       else next.push({ id: item.id, name: item.name, qty })
       return next
     })
-    setNotice(`Đã cấp ${item.name} x${qty}.`)
+    setNotice(`已发放 ${item.name} x${qty}.`)
   }
 
   function spawnPokemon(destination = 'party') {
@@ -70,87 +70,87 @@ export default function AdminModal({ onClose, onOpenDev }) {
     const entry = pokedexSpecies.find((candidate) =>
       candidate.name?.toLowerCase() === query || candidate.species?.toLowerCase() === query,
     )
-    if (!entry) { setNotice(`Không tìm thấy loài “${speciesName}” trong Pokédex đã tải.`); return }
+    if (!entry) { setNotice(`已加载的图鉴中没有“${speciesName}”这一种类。`); return }
     const lv = Math.max(1, Math.min(200, Math.floor(Number(level) || 1)))
-    // Admin là công cụ kiểm thử: tạo đúng level đã nhập, không áp trần boss hay sinh thái.
+    // 管理员测试直接采用输入等级，跳过首领和生态等级限制。
     const mon = ensurePokemonIdentity({ ...normalizeAcquiredMon(buildWildMon(entry, lv, movesDb)), shiny }, trainerId)
     if (destination === 'pc' || party.length >= 6) {
       setPcBox((cur) => [...cur, mon])
-      setNotice(`Đã tạo ${mon.name} Lv.${mon.level}${shiny ? ' Shiny' : ''} trong PC.`)
+      setNotice(`已创建 ${mon.name} Lv.${mon.level}${shiny ? ' 异色' : ''} 并存入 PC。`)
       return
     }
     setParty((cur) => [...cur, mon])
     if (!playerMon) setPlayerMon(mon)
-    setNotice(`Đã tạo ${mon.name} Lv.${mon.level}${shiny ? ' Shiny' : ''} trong đội.`)
+    setNotice(`已创建 ${mon.name} Lv.${mon.level}${shiny ? ' 异色' : ''} 并加入队伍。`)
   }
 
   function unlockProgress() {
     setWorldProgress((cur) => ({
       ...cur,
       badges: Array.from({ length: 8 }, (_, index) => cur.badges[index] ?? {
-        id: `admin-badge-${index + 1}`, name: `Huy hiệu Admin ${index + 1}`, region: 'test', gym: 'Admin Lab', leader: 'Admin', earnedTurn: -1,
+        id: `admin-badge-${index + 1}`, name: `管理员徽章 ${index + 1}`, region: 'test', gym: '管理员实验室', leader: '管理员', earnedTurn: -1,
       }),
       legendaryPermits: [...new Set([...(cur.legendaryPermits ?? []), 'low', 'mid', 'high'])],
     }))
-    setNotice('Đã mở 8 huy hiệu thử nghiệm và cổng huyền thoại mọi bậc.')
+    setNotice('已解锁 8 枚测试徽章与所有等级的传说入口。')
   }
 
   function clearWanted() {
-    setWorldProgress((cur) => ({ ...cur, wanted: { ...cur.wanted, level: 0, bounty: 0, regions: [], history: [...(cur.wanted?.history ?? []), { delta: -99, reason: 'Admin reset', turn: -1 }] } }))
-    setNotice('Đã xoá truy nã để test.')
+    setWorldProgress((cur) => ({ ...cur, wanted: { ...cur.wanted, level: 0, bounty: 0, regions: [], history: [...(cur.wanted?.history ?? []), { delta: -99, reason: '管理员重置', turn: -1 }] } }))
+    setNotice('已清除通缉状态以便测试。')
   }
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 160, padding: 16, display: 'grid', placeItems: 'center', background: 'rgba(1,4,8,.90)', backdropFilter: 'blur(10px)' }}>
       <div onClick={(event) => event.stopPropagation()} className="panel" style={{ width: 'min(900px, 98vw)', maxHeight: '94vh', overflowY: 'auto', borderRadius: 16, padding: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div><div style={{ color: 'var(--amber)', fontSize: 9, letterSpacing: '.18em', fontWeight: 900 }}>HIDDEN TEST PROTOCOL</div><h2 className="page-title" style={{ margin: 0 }}>Admin Mode</h2></div>
-          <button className="btn" onClick={onClose}>✕ Đóng</button>
+          <div><div style={{ color: 'var(--amber)', fontSize: 9, letterSpacing: '.18em', fontWeight: 900 }}>隐藏测试入口</div><h2 className="page-title" style={{ margin: 0 }}>管理员模式</h2></div>
+          <button className="btn" onClick={onClose}>✕ 关闭</button>
         </div>
 
         {!adminMode ? (
           <form onSubmit={submitCode} style={{ marginTop: 18, display: 'grid', gap: 10 }}>
-            <p style={{ color: 'var(--text-mid)', margin: 0 }}>Nhập mã quản trị. Giao diện này không xuất hiện trong menu thường.</p>
-            <input autoFocus type="password" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Mã quản trị" style={{ maxWidth: 320 }} />
-            <button className="btn btn--primary" type="submit" style={{ width: 'fit-content' }}>Xác thực</button>
+            <p style={{ color: 'var(--text-mid)', margin: 0 }}>请输入管理员代码。此界面不会出现在普通菜单中。</p>
+            <input autoFocus type="password" inputMode="numeric" value={code} onChange={(event) => setCode(event.target.value)} placeholder="管理员代码" style={{ maxWidth: 320 }} />
+            <button className="btn btn--primary" type="submit" style={{ width: 'fit-content' }}>验证</button>
             {notice && <div style={{ color: 'var(--amber)' }}>{notice}</div>}
           </form>
         ) : (
           <>
             <div style={{ marginTop: 12, padding: 10, border: '1px solid rgba(232,184,74,.5)', borderRadius: 9, color: 'var(--amber)', fontSize: 11 }}>
-              Quyền admin đang bật cho mọi chế độ. Luật Thực tế, cổng huyền thoại và giới hạn trao đổi chỉ được bỏ qua bởi các nút trong bảng này; input thường vẫn chịu luật của chế độ.
+              管理员权限对所有模式生效。现实模式规则、传说入口与交换限制只能通过本面板按钮绕过；普通输入仍受当前模式规则约束。
             </div>
             {notice && <div style={{ marginTop: 10, color: 'var(--mint)' }}>{notice}</div>}
             <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: 10 }}>
-              <ToolBox title={`Tiền · hiện ₽${Number(playerProfile.money).toLocaleString('vi-VN')}`}>
-                <Field label="Số tiền"><input type="number" min="0" value={moneyValue} onChange={(event) => setMoneyValue(event.target.value)} /></Field>
-                <div className="btn-row"><button className="btn" onClick={() => changeMoney('add')}>+ Cộng</button><button className="btn" onClick={() => changeMoney('set')}>Đặt đúng số</button></div>
+              <ToolBox title={`金钱 · 现有 ₽${Number(playerProfile.money).toLocaleString('zh-CN')}`}>
+                <Field label="金额"><input type="number" min="0" value={moneyValue} onChange={(event) => setMoneyValue(event.target.value)} /></Field>
+                <div className="btn-row"><button className="btn" onClick={() => changeMoney('add')}>+ 增加</button><button className="btn" onClick={() => changeMoney('set')}>设为指定数值</button></div>
               </ToolBox>
 
-              <ToolBox title="Vật phẩm">
-                <Field label="Món"><select value={itemId} onChange={(event) => setItemId(event.target.value)}>{itemOptions.map((item) => <option key={item.id} value={item.id}>{item.name}{item.noShop ? ' · không bán' : ''}</option>)}</select></Field>
-                <Field label="Số lượng"><input type="number" min="1" max="9999" value={itemQty} onChange={(event) => setItemQty(event.target.value)} /></Field>
-                <button className="btn" onClick={giveItem}>Cấp vào túi</button>
+              <ToolBox title="道具">
+                <Field label="物品"><select value={itemId} onChange={(event) => setItemId(event.target.value)}>{itemOptions.map((item) => <option key={item.id} value={item.id}>{item.name}{item.noShop ? ' · 不出售' : ''}</option>)}</select></Field>
+                <Field label="数量"><input type="number" min="1" max="9999" value={itemQty} onChange={(event) => setItemQty(event.target.value)} /></Field>
+                <button className="btn" onClick={giveItem}>加入背包</button>
               </ToolBox>
 
-              <ToolBox title="Tạo Pokémon">
-                <Field label="Tên loài chính xác"><input value={speciesName} onChange={(event) => setSpeciesName(event.target.value)} placeholder="Rayquaza" /></Field>
-                <Field label="Level"><input type="number" min="1" max="200" value={level} onChange={(event) => setLevel(event.target.value)} /></Field>
-                <label style={{ color: 'var(--text-mid)', fontSize: 11 }}><input type="checkbox" checked={shiny} onChange={(event) => setShiny(event.target.checked)} /> Shiny</label>
-                <div className="btn-row"><button className="btn" onClick={() => spawnPokemon('party')}>Tạo vào đội</button><button className="btn" onClick={() => spawnPokemon('pc')}>Tạo vào PC</button></div>
+              <ToolBox title="创建宝可梦">
+                <Field label="准确种类名称"><input value={speciesName} onChange={(event) => setSpeciesName(event.target.value)} placeholder="Rayquaza" /></Field>
+                <Field label="等级"><input type="number" min="1" max="200" value={level} onChange={(event) => setLevel(event.target.value)} /></Field>
+                <label style={{ color: 'var(--text-mid)', fontSize: 11 }}><input type="checkbox" checked={shiny} onChange={(event) => setShiny(event.target.checked)} /> 异色</label>
+                <div className="btn-row"><button className="btn" onClick={() => spawnPokemon('party')}>创建到队伍</button><button className="btn" onClick={() => spawnPokemon('pc')}>创建到 PC</button></div>
               </ToolBox>
 
-              <ToolBox title="Tiến trình & kiểm thử">
-                <button className="btn" onClick={healAll}>Hồi đầy toàn đội</button>
-                <button className="btn" onClick={unlockProgress}>Mở huy hiệu + cổng huyền thoại</button>
-                <button className="btn" onClick={clearWanted}>Xoá truy nã</button>
-                <button className="btn" onClick={() => setTradeOpen(true)}>Mở test trao đổi ở chế độ hiện tại</button>
-                <button className="btn" onClick={() => { onClose(); onOpenDev?.() }}>Mở phòng Dev đầy đủ</button>
+              <ToolBox title="进度与测试">
+                <button className="btn" onClick={healAll}>完全恢复全队</button>
+                <button className="btn" onClick={unlockProgress}>解锁徽章 + 传说入口</button>
+                <button className="btn" onClick={clearWanted}>清除通缉</button>
+                <button className="btn" onClick={() => setTradeOpen(true)}>在当前模式开启交换测试</button>
+                <button className="btn" onClick={() => { onClose(); onOpenDev?.() }}>打开完整开发者页面</button>
               </ToolBox>
             </div>
             <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, color: 'var(--text-dim)', fontSize: 10 }}>
-              <span>Mở lại bảng: {ADMIN_SHORTCUT_LABEL}</span>
-              <button className="btn" onClick={() => { lockAdmin(); setNotice('Đã khoá Admin Mode.'); }}>Khoá quyền admin</button>
+              <span>重新打开面板： {ADMIN_SHORTCUT_LABEL}</span>
+              <button className="btn" onClick={() => { lockAdmin(); setNotice('管理员模式已锁定。'); }}>锁定管理员权限</button>
             </div>
           </>
         )}

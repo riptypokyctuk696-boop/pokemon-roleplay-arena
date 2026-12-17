@@ -2,11 +2,11 @@ import { createStableId, ensurePokemonIdentity } from './persistentIdentity.js'
 import { ensurePokemonGender } from './pokemonGender.js'
 
 export const CONTEST_CATEGORIES = [
-  { key: 'cool', label: 'Cool', stat: 'atk' },
-  { key: 'beauty', label: 'Beauty', stat: 'spa' },
-  { key: 'cute', label: 'Cute', stat: 'spd' },
-  { key: 'clever', label: 'Clever', stat: 'spe' },
-  { key: 'tough', label: 'Tough', stat: 'def' },
+  { key: 'cool', label: '帅气', stat: 'atk' },
+  { key: 'beauty', label: '美丽', stat: 'spa' },
+  { key: 'cute', label: '可爱', stat: 'spd' },
+  { key: 'clever', label: '聪明', stat: 'spe' },
+  { key: 'tough', label: '强壮', stat: 'def' },
 ]
 
 export const DEFAULT_POKEMON_LIFE = { eggs: [], contestRecords: [], campLog: [] }
@@ -27,36 +27,34 @@ export function rollPokemonLifeTraits(mon, ownerTrainerId = null, speciesEntry =
   const sizeClass = mon.sizeClass ?? (Math.random() < 0.06 ? 'tiny' : Math.random() > 0.94 ? 'jumbo' : 'average')
   const marks = [...(base.marks ?? [])]
   if (marks.length === 0 && Math.random() < 1 / 80) {
-    const pool = ['Dấu Ấn Hiếu Kỳ', 'Dấu Ấn Điềm Tĩnh', 'Dấu Ấn Năng Động', 'Dấu Ấn Hay Đói', 'Dấu Ấn Lang Thang']
+    const pool = ['好奇之证', '冷静之证', '活力之证', '贪吃之证', '流浪之证']
     marks.push(pool[Math.floor(Math.random() * pool.length)])
   }
   return ensurePokemonGender({ ...base, shiny, sizeClass, marks }, speciesEntry)
 }
 
 export function breedingCompatibility(first, second) {
-  if (!first || !second || first.uid === second.uid) return { ok: false, reason: 'Cần hai cá thể khác nhau.' }
+  if (!first || !second || first.uid === second.uid) return { ok: false, reason: '请选择两只不同的宝可梦。' }
   const a = String(first.species ?? first.name ?? '').toLowerCase()
   const b = String(second.species ?? second.name ?? '').toLowerCase()
   const ditto = a === 'ditto' || b === 'ditto'
   const firstGroups = new Set((first.eggGroups ?? []).map((group) => String(group).toLowerCase()))
   const secondGroups = new Set((second.eggGroups ?? []).map((group) => String(group).toLowerCase()))
-  // Dữ liệu Egg Group mới là nguồn luật. Nhờ vậy hầu hết huyền thoại vẫn bị
-  // chặn bởi Undiscovered, nhưng ngoại lệ canon Manaphy/Phione + Ditto hoạt
-  // động thay vì bị một lệnh cấm "mọi boss" quá rộng chặn nhầm.
+  // 按蛋群判定生蛋条件。未发现群会排除大多数传说宝可梦，同时保留玛纳霏或霏欧纳与百变怪配对的例外。
   if (firstGroups.has('undiscovered') || secondGroups.has('undiscovered')) {
-    return { ok: false, reason: 'Một Pokémon thuộc Egg Group Undiscovered nên không thể sinh sản.' }
+    return { ok: false, reason: '其中一只宝可梦属于未发现群，无法生蛋。' }
   }
-  if (ditto && (a === 'ditto' && b === 'ditto')) return { ok: false, reason: 'Hai Ditto không thể tạo trứng.' }
+  if (ditto && (a === 'ditto' && b === 'ditto')) return { ok: false, reason: '两只百变怪无法生蛋。' }
   if (!ditto && (!firstGroups.size || !secondGroups.size || ![...firstGroups].some((group) => secondGroups.has(group)))) {
-    return { ok: false, reason: 'Hai Pokémon không có Egg Group tương thích.' }
+    return { ok: false, reason: '这两只宝可梦没有共同的蛋群。' }
   }
   if (!ditto && (first.gender === 'unknown' || second.gender === 'unknown')) {
-    return { ok: false, reason: 'Pokémon vô giới tính cần ghép với Ditto.' }
+    return { ok: false, reason: '无性别的宝可梦需要与百变怪配对。' }
   }
   if (!ditto && first.gender === second.gender) {
-    return { ok: false, reason: 'Hai Pokémon cùng giới tính không thể tạo trứng.' }
+    return { ok: false, reason: '两只同性别的宝可梦无法生蛋。' }
   }
-  return { ok: true, reason: 'Tương thích.' }
+  return { ok: true, reason: '可以配对。' }
 }
 
 export function createEgg(first, second, trainerId, storyDate) {
@@ -95,7 +93,7 @@ export function careForEgg(egg, storyDate = null) {
     && storyDate.day === egg.lastCareDate.day
     && storyDate.month === egg.lastCareDate.month
     && storyDate.year === egg.lastCareDate.year
-  if (sameDay) throw new Error('Trứng đã được chăm sóc trong ngày này; hãy để thời gian chính văn trôi tiếp.')
+  if (sameDay) throw new Error('今天已经照料过这枚蛋，请等剧情推进到下一天。')
   const care = Math.min(egg.neededCare ?? 4, (egg.care ?? 0) + 1)
   return { ...egg, care, lastCareDate: storyDate ? { ...storyDate } : egg.lastCareDate, status: care >= (egg.neededCare ?? 4) ? 'ready' : 'incubating' }
 }
@@ -121,7 +119,10 @@ export function contestScore(mon, categoryKey) {
 
 export function awardContest(mon, categoryKey, rank = 'Normal') {
   const category = CONTEST_CATEGORIES.find((item) => item.key === categoryKey) ?? CONTEST_CATEGORIES[0]
-  const ribbon = `${category.label} Ribbon · ${rank}`
+  const rankName = { Master: '大师级', Hyper: '高级', Great: '超级', Normal: '普通级' }[rank] ?? rank
+  // 同一级别的旧版奖章仍有效，避免重复计入得分。
+  const legacy = `${category.key[0].toUpperCase()}${category.key.slice(1)} Ribbon · ${rank}`
+  const ribbon = mon.ribbons?.includes(legacy) ? legacy : `${category.label}奖章 · ${rankName}`
   const ribbons = [...new Set([...(mon.ribbons ?? []), ribbon])]
   return { ...mon, ribbons }
 }

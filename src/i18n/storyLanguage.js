@@ -1,8 +1,8 @@
 import { normalizeUiLanguage } from './uiLanguage.js'
 
 export const STORY_LANGUAGES = Object.freeze({
-  vi: Object.freeze({ key: 'vi', label: 'Vietnamese', nativeLabel: 'Tiếng Việt' }),
-  en: Object.freeze({ key: 'en', label: 'English', nativeLabel: 'English' }),
+  vi: Object.freeze({ key: 'vi', label: 'Vietnamese', nativeLabel: '越南语' }),
+  en: Object.freeze({ key: 'en', label: 'English', nativeLabel: '英语' }),
   zh: Object.freeze({ key: 'zh', label: 'Simplified Chinese', nativeLabel: '简体中文' }),
 })
 
@@ -85,24 +85,20 @@ export function detectPresetStoryLanguage(mainPreset) {
   return detectStoryLanguageInstruction(presetText(mainPreset))
 }
 
-export function resolveStoryLanguage(uiLanguage = 'vi', mainPreset = null, stylePreset = '') {
+export function resolveStoryLanguage(uiLanguage = 'zh', mainPreset = null, stylePreset = '') {
   return detectPresetStoryLanguage(mainPreset)
     ?? detectStoryLanguageInstruction(stylePreset)
     ?? normalizeUiLanguage(uiLanguage)
 }
 
-export function storyLanguageInfo(language = 'vi') {
-  return STORY_LANGUAGES[language] ?? STORY_LANGUAGES.vi
+export function storyLanguageInfo(language = 'zh') {
+  return STORY_LANGUAGES[language] ?? STORY_LANGUAGES.zh
 }
 
-/**
- * System instruction used by the main story pipeline. It is deliberately
- * written in English so its meaning is stable no matter which UI language is
- * currently selected.
- */
-export function buildStoryLanguageInstruction(language = 'vi') {
+// 正文语言尊重预设中的明确指令，默认使用简体中文。
+export function buildStoryLanguageInstruction(language = 'zh') {
   const lang = storyLanguageInfo(language)
-  return `STORY OUTPUT LANGUAGE: ${lang.label} (${lang.nativeLabel}). Write ALL player-visible narrative and dialogue in ${lang.label}. The <actions> suggestion block is governed by a separate UI-language instruction and MUST NOT be forced to this story language. Internal control tags such as [[BATTLE]] and XML wrappers must keep their exact machine-readable syntax. Do not translate the user's proper names, Pokémon names or custom item names unless the supplied canon/preset already does so.`
+  return `正文语言为${lang.nativeLabel}（${lang.label}）。所有面向玩家的叙述和对白都使用该语言。<actions> 的建议按独立的界面语言指令生成，不要强制套用正文语言。[[BATTLE]] 等控制标记和 XML 包装必须严格保持机器可读的原始格式。用户的专名、宝可梦名及原创物品名沿用原文，只有剧情设定或预设已给出译名时才采用译名。`
 }
 
 /**
@@ -110,7 +106,7 @@ export function buildStoryLanguageInstruction(language = 'vi') {
  * the source text is safer than blindly following UI: a preset is allowed to
  * explicitly choose another output language.
  */
-export function buildSameLanguageInstruction(fallbackLanguage = 'vi') {
+export function buildSameLanguageInstruction(fallbackLanguage = 'zh') {
   const lang = storyLanguageInfo(fallbackLanguage)
-  return `LANGUAGE: Preserve and use the SAME language as the supplied player-visible story text. Never translate it to another language. If the supplied story text is empty or genuinely ambiguous, use ${lang.label} (${lang.nativeLabel}).`
+  return `保持玩家所见正文的原始语言，不要改译。只有正文缺失或确实无法判断语言时才使用${lang.nativeLabel}（${lang.label}）。`
 }

@@ -1,9 +1,4 @@
-// ============ LỰA CHỌN HÀNH ĐỘNG THEO CHƯƠNG TRUYỆN (đợt 100) ============
-// Chỉ coi một block là "lựa chọn hành động" khi nó thực sự mang ngữ nghĩa
-// hành động cho người chơi. Preset SillyTavern thường dùng <selection>/<choice>
-// cho scaffold văn phong, hướng truyện, phân đoạn... Nếu parser vơ tất cả các
-// block đó thì UI sẽ hiện các câu kiểu "Góc nhìn", "Tag trạng thái" thay cho
-// hành động. Vì vậy parser mới dùng whitelist + bộ lọc semantic fail-closed.
+// 行动选项（第 100 次更新）。只接受玩家能实际执行的行动。SillyTavern 预设也用 <selection> 或 <choice> 编排文风、剧情走向和段落，因此先限定标签，再用语义检查排除视角说明、状态标签等内容。
 
 const ACTION_LABELS = Object.freeze({
   vi: ['Thận trọng', 'Chủ động', 'Kết nối', 'Sáng tạo'],
@@ -12,43 +7,43 @@ const ACTION_LABELS = Object.freeze({
 })
 
 const ACTION_LANGUAGE_NAMES = Object.freeze({
-  vi: 'Vietnamese (Tiếng Việt)',
-  en: 'English',
-  zh: 'Simplified Chinese (简体中文)',
+  vi: '越南语',
+  en: '英语',
+  zh: '简体中文',
 })
 
-function normalizeActionLanguage(language = 'vi') {
-  return ACTION_LABELS[language] ? language : 'vi'
+function normalizeActionLanguage(language = 'zh') {
+  return ACTION_LABELS[language] ? language : 'zh'
 }
 
-export function actionChoiceLabel(index, language = 'vi') {
+export function actionChoiceLabel(index, language = 'zh') {
   const lang = normalizeActionLanguage(language)
   return ACTION_LABELS[lang][index] ?? `${String.fromCharCode(65 + index)}`
 }
 
-export function buildActionChoicesInstruction(language = 'vi') {
+export function buildActionChoicesInstruction(language = 'zh') {
   const lang = normalizeActionLanguage(language)
   const labels = ACTION_LABELS[lang]
   const languageName = ACTION_LANGUAGE_NAMES[lang]
-  return `PLAYER ACTION CHOICES — UI LANGUAGE RULE:
-- After the narrative, output exactly one <actions>...</actions> block unless the turn is stopped at [[BATTLE]] or waiting for a dedicated shop/heal/PC interaction.
-- CHOICE OUTPUT LANGUAGE: ${languageName}. This comes from the language selected in the app UI. It applies ONLY to the <actions> block and overrides the story/preset language inside this block. Do not copy another language from the narrative when the UI language differs.
-- Create exactly 4 choices. Each choice must be a concrete action or line the player can send next, grounded in the scene and the player character.
-- The four directions must be distinct: A cautious/observe; B proactive/advance the scene; C interact with an NPC or Pokémon; D creative/risky/comedic while remaining logically valid.
-- Do not use knowledge the character does not have. Do not decide NPC reactions/results for them. Do not claim success before it happens. Do not invent items, Pokémon or powers the player does not possess.
-- Keep each choice concise (1-2 sentences). Never include prompt rules, writing directions, point-of-view notes, state tags, metadata or story-planning commentary.
-- The labels are fixed by the UI language. Use these exact labels and do not translate them to the narrative language.
-Required format:
+  return `玩家行动选项与界面语言
+- 正文之后只输出一个 <actions>...</actions> 区块。若本回合停在 [[BATTLE]]，或正在等待购物、治疗或 PC 操作，则省略该区块。
+- 行动选项的输出语言为${languageName}。该语言由界面设置决定，仅在 <actions> 内优先于剧情及预设的语言要求。若正文语言不同，不能照搬正文语言。
+- 恰好生成 4 个选项。每项都应符合当前场景和玩家人设，写成玩家下一步可直接发送的具体行动或台词。
+- 四个选项各有侧重。A 谨慎观察，B 主动推进剧情，C 与 NPC 或宝可梦互动，D 在合乎情理的前提下尝试有创意、冒险或幽默的做法。
+- 不得使用角色尚未知晓的信息，不得替 NPC 决定反应或结果。不要提前宣告成功，不要虚构玩家没有的物品、宝可梦或能力。
+- 每项简短写 1 至 2 句，不得包含提示词规则、写作指引、视角说明、状态标签、元数据或剧情规划。
+- 标签由界面语言确定，必须原样使用下列标签，不得改成正文语言。
+严格按以下格式输出
 <actions>
 [A|${labels[0]}] ...
 [B|${labels[1]}] ...
 [C|${labels[2]}] ...
 [D|${labels[3]}] ...
 </actions>
-The <actions> block is UI data. Do not mention these rules in the narrative.`
+<actions> 仅供界面使用，正文中不得提及这些规则。`
 }
 
-const DEFAULT_LABELS = ACTION_LABELS.vi
+const DEFAULT_LABELS = ACTION_LABELS.zh
 const REQUIRED_CHOICES = 4
 const TRUSTED_ACTION_TAG = /<(actions?|action_choices?|actionchoices|player_actions?)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi
 const LEGACY_GENERIC_TAG = /<(choices?|selection)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi
@@ -68,7 +63,7 @@ function cleanText(text) {
     .replace(/<br\s*\/?\s*>/gi, '\n')
     .replace(/<!--([\s\S]*?)-->/g, '')
     .replace(/<[^>]+>/g, '')
-    // Không cho tag điều khiển state đi ngược vào ô nhập qua nút gợi ý.
+    // 防止点击建议时把状态控制标签带回输入框。
     .replace(/\[\[[^\]\n]+\]\]/g, '')
     .replace(/^\s*[-–—•]\s*/, '')
     .replace(/\s+/g, ' ')
@@ -81,19 +76,16 @@ function fold(text) {
     .toLowerCase().replace(/đ/g, 'd')
 }
 
-function normalizeLabel(_label, index, language = 'vi') {
-  // Dot134: the four category labels are UI chrome, not model-authored prose.
-  // Always render them in the language selected in the app instead of trusting
-  // whatever language the model/preset happened to emit inside [A|...].
+function normalizeLabel(_label, index, language = 'zh') {
+  // 第 134 次更新。四个类别标签属于界面，始终按界面语言显示，忽略模型或预设在 [A|...] 中生成的原标签。
   return actionChoiceLabel(index, language)
 }
 
-function splitLabelAndText(body, index, language = 'vi') {
+function splitLabelAndText(body, index, language = 'zh') {
   let text = cleanText(body)
   if (!text) return null
 
-  // Một số preset viết "Thúc đẩy cốt truyện bình thường - hành động cụ thể".
-  // Chỉ tách nhãn khi phần trước ngắn, tránh cắt nhầm dấu gạch trong câu.
+  // 有的预设按“正常推进剧情 - 具体行动”输出。只在前缀较短时拆分标签，以免误切句中的连字符。
   const dash = text.match(/^([^\n]{2,42}?)\s+[\-–—:]\s+(.{6,})$/)
   const labels = ACTION_LABELS[language] ?? DEFAULT_LABELS
   let label = labels[index]
@@ -111,11 +103,7 @@ function splitLabelAndText(body, index, language = 'vi') {
   return { label: normalizeLabel(label, index, language), text }
 }
 
-/**
- * Những cụm này là scaffold/prompt chứ không phải hành động của nhân vật.
- * Danh sách cố tình chỉ chặn tín hiệu meta mạnh; không chặn từ phổ thông như
- * "không" để các lựa chọn kiểu "Không vội đáp, quan sát..." vẫn hợp lệ.
- */
+/** 只拦截明确的提示词或写作框架。保留“不”等常用词，允许“不急着回答，先观察……”之类的行动。 */
 export function isActionChoiceMetaScaffold(value) {
   const text = fold(value)
   if (!text) return true
@@ -136,13 +124,13 @@ export function isUsableActionChoice(choice) {
   if (!choice?.text || isActionChoiceMetaScaffold(choice.text)) return false
   const text = cleanText(choice.text)
   if (text.length < 6 || text.length > 420) return false
-  // JSON/XML/prompt fragment không phải input nhập vai có thể gửi trực tiếp.
+  // 排除无法直接作为角色扮演输入的 JSON、XML 或提示词片段。
   if (/^\s*[<{][\s\S]*[>}]\s*$/.test(text)) return false
   if (/^\s*(?:system|assistant|user)\s*:/i.test(text)) return false
   return true
 }
 
-function parseBlock(block, language = 'vi') {
+function parseBlock(block, language = 'zh') {
   const normalized = String(block ?? '')
     .replace(/<br\s*\/?\s*>/gi, '\n')
     .replace(/<\/p>|<\/li>/gi, '\n')
@@ -173,7 +161,7 @@ function parseBlock(block, language = 'vi') {
       continue
     }
 
-    // Dự phòng markdown chỉ trong một block action đã xác thực.
+    // 只在已确认的行动区块内接受 Markdown 列表。
     match = line.match(/^[-–—•]\s+(.+)$/)
     if (match) {
       const item = splitLabelAndText(match[1], parsed.length, language)
@@ -198,12 +186,11 @@ function collectBlocks(raw) {
   TRUSTED_ACTION_TAG.lastIndex = 0
   while ((match = TRUSTED_ACTION_TAG.exec(text)) !== null) blocks.push(match[2])
 
-  // Ako/Tawa đôi khi bọc UI action bằng <details> có summary rõ nghĩa.
+  // Ako 和 Tawa 有时用带明确摘要的 <details> 包裹行动选项。
   const details = /<details\b[^>]*>\s*<summary\b[^>]*>[^<]*(?:tùy\s*chọn\s*hành\s*động|lựa\s*chọn\s*hành\s*động|action choices?)[^<]*<\/summary>([\s\S]*?)<\/details>/gi
   while ((match = details.exec(text)) !== null) blocks.push(match[1])
 
-  // Tương thích preset cũ: <selection>/<choice> CHỈ được nhận nếu block dùng
-  // marker [A|Nhãn] rõ ràng. Không còn coi mọi <selection> là action nữa.
+  // 兼容旧预设。仅接受有明确行动类型或 [A|标签] 标记的 <selection> 和 <choice>。
   LEGACY_GENERIC_TAG.lastIndex = 0
   while ((match = LEGACY_GENERIC_TAG.exec(text)) !== null) {
     const attrs = String(match[2] ?? '')
@@ -212,8 +199,7 @@ function collectBlocks(raw) {
       || hasExplicitActionMarkers(body)) blocks.push(body)
   }
 
-  // Model quên thẻ bọc: chỉ nhận cụm [A|...]/[B|...]...; không còn nhận
-  // danh sách A. hoặc 1. chung vì preset rất hay dùng dạng đó cho scaffold.
+  // 模型漏掉外层标签时，只接受连续的 [A|...]、[B|...] 等标记。普通字母或数字列表可能只是预设模板。
   if (!blocks.length) {
     const loose = text.match(/(?:^|\n)\s*\[\s*A\s*\|[^\]]+\][^\n]*(?:\n\s*\[\s*[B-D]\s*\|[^\]]+\][^\n]*){2,3}/i)
     if (loose) blocks.push(loose[0])
@@ -221,7 +207,7 @@ function collectBlocks(raw) {
   return blocks
 }
 
-function normalizeActionChoices(items, language = 'vi') {
+function normalizeActionChoices(items, language = 'zh') {
   const seen = new Set()
   const out = []
   for (const item of items) {
@@ -236,8 +222,7 @@ function normalizeActionChoices(items, language = 'vi') {
     })
     if (out.length >= REQUIRED_CHOICES) break
   }
-  // Fail closed: 1-3 lựa chọn lẻ thường là parser ăn nhầm scaffold. Lúc này
-  // RoleplayChat sẽ gọi API chuyên sinh lựa chọn thay vì đem rác lên UI.
+  // 零散的 1 至 3 条选项很可能是误读的预设模板。此时交给 RoleplayChat 通过专用 API 重新生成。
   return out.length === REQUIRED_CHOICES ? out : []
 }
 
@@ -249,14 +234,8 @@ function countMatches(text, regex) {
   return String(text ?? '').match(regex)?.length ?? 0
 }
 
-/**
- * Fail-closed language guard for model-generated suggestions.
- * It intentionally uses lightweight script/stop-word evidence instead of a
- * remote translator or language API. If the main model ignores the selected
- * UI language, RoleplayChat can discard the block and ask the dedicated
- * action-choice generator to retry in the correct language.
- */
-export function actionChoicesMatchLanguage(choices, language = 'vi') {
+/** 用字符集和常用词检查模型生成的建议，无需远程翻译或语言识别。若与界面语言不符，RoleplayChat 可丢弃整组并让专用生成器重试。 */
+export function actionChoicesMatchLanguage(choices, language = 'zh') {
   if (!Array.isArray(choices) || choices.length !== REQUIRED_CHOICES) return false
   const lang = normalizeActionLanguage(language)
   const text = choices.map((choice) => cleanText(choice?.text)).join(' ').trim()
@@ -267,8 +246,7 @@ export function actionChoicesMatchLanguage(choices, language = 'vi') {
   const folded = ` ${fold(text)} `
 
   if (lang === 'zh') {
-    // Four 1-2 sentence Chinese choices should contain clear Han evidence even
-    // when Pokémon/proper names remain Latin.
+    // 即使保留拉丁字母专名，四条各一两句的中文建议也应含有足够的汉字。
     return hanCount >= 8
   }
 
@@ -283,7 +261,7 @@ export function actionChoicesMatchLanguage(choices, language = 'vi') {
   return viMarkCount >= 2 || vietnameseSignals >= 4
 }
 
-export function extractActionChoices(raw, language = 'vi') {
+export function extractActionChoices(raw, language = 'zh') {
   if (!raw) return []
   return normalizeActionChoices(collectBlocks(raw).flatMap((block) => parseBlock(block, language)), language)
 }
@@ -303,20 +281,19 @@ function legacyBlockIsMetaScaffold(body) {
   return isActionChoiceMetaScaffold(body)
 }
 
-/** Gỡ block lựa chọn thật khỏi văn bản hiển thị nhưng KHÔNG đụng scaffold preset. */
+/** 从显示文本移除行动选项，保留其他预设内容。 */
 export function stripActionChoiceBlocks(text) {
   if (!text) return text
   let output = String(text)
     .replace(/<(actions?|action_choices?|actionchoices|player_actions?)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<details\b[^>]*>\s*<summary\b[^>]*>[^<]*(?:tùy\s*chọn\s*hành\s*động|lựa\s*chọn\s*hành\s*động|action choices?)[^<]*<\/summary>[\s\S]*?<\/details>/gi, '')
 
-  // Generic <selection>/<choice> có thể là prompt scaffold. Chỉ xóa khi
-  // chính nội dung của block vượt qua parser action nghiêm ngặt.
+  // 通用标签 <selection> 和 <choice> 也可能用于预设。只清理通过严格检查的行动或已识别的提示模板。
   output = output.replace(/<(choices?|selection)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (whole, _tag, attrs, body) => (
     legacyBlockIsRealAction(body, attrs) || legacyBlockIsMetaScaffold(body) ? '' : whole
   ))
 
-  // Loose fallback cũng chỉ xóa khi parse được đủ 4 action thật.
+  // 没有外层标签时，必须完整解析出四个行动才移除。
   const looseTail = output.match(/(?:^|\n)\s*\[\s*A\s*\|[^\]]+\][^\n]*(?:\n\s*\[\s*[B-D]\s*\|[^\]]+\][^\n]*){3}\s*$/i)
   if (looseTail && normalizeActionChoices(parseBlock(looseTail[0])).length === REQUIRED_CHOICES) {
     output = output.slice(0, looseTail.index).trimEnd()

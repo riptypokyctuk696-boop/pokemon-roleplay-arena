@@ -1,13 +1,4 @@
-// Đọc character card từ file .json hoặc .png (chuẩn SillyTavern/TavernAI V1/V2).
-//
-// - .json: đọc thẳng, hỗ trợ cả dạng "phẳng" (V1: {name, description, ...})
-//   lẫn dạng bọc (V2: {spec: "chara_card_v2", data: {name, description, ...}}).
-// - .png: theo chuẩn card V2, dữ liệu JSON (base64) được nhúng trong chunk
-//   tEXt với keyword "chara". Hàm bên dưới tự đọc byte PNG để tìm chunk đó,
-//   không cần thư viện ngoài.
-//
-// Giới hạn hiện tại: chỉ đọc chunk tEXt (không nén). Nếu card dùng chunk zTXt
-// (nén zlib) sẽ báo lỗi rõ ràng thay vì im lặng thất bại.
+// 读取 SillyTavern 或 TavernAI V1/V2 的 JSON 和 PNG 角色卡。支持 V1 的平铺属性和 V2 的 spec、data 封装结构。PNG 卡从关键字为 chara 的 tEXt 块读取 Base64 编码的 JSON，无需外部库。目前只支持未压缩的 tEXt，遇到压缩格式会给出明确提示。
 
 function normalizeLorebook(raw) {
   const data = raw?.data && typeof raw.data === 'object' ? raw.data : raw
@@ -15,7 +6,7 @@ function normalizeLorebook(raw) {
   const rawEntries = book?.entries
   if (!rawEntries) return []
 
-  // character_book.entries có thể là mảng hoặc object {id: entry} tuỳ bản export.
+  // 不同导出版本的 character_book.entries 可能是数组或以 ID 为键的对象。
   const list = Array.isArray(rawEntries) ? rawEntries : Object.values(rawEntries)
 
   return list
@@ -52,19 +43,19 @@ async function parseJsonFile(file) {
   try {
     raw = JSON.parse(text)
   } catch {
-    throw new Error('File JSON không hợp lệ (parse thất bại).')
+    throw new Error('JSON 文件无效，解析失败。')
   }
   return normalizeCardData(raw)
 }
 
-// Đọc các chunk của 1 file PNG, trả về mảng {type, data(Uint8Array)}.
+// 读取 PNG 各数据块并返回由 {type, data} 组成的数组，data 为 Uint8Array。
 function readPngChunks(buffer) {
   const view = new DataView(buffer)
   const bytes = new Uint8Array(buffer)
   const signature = [137, 80, 78, 71, 13, 10, 26, 10]
   for (let i = 0; i < 8; i++) {
     if (bytes[i] !== signature[i]) {
-      throw new Error('File không phải PNG hợp lệ.')
+      throw new Error('文件不是有效的 PNG 图片。')
     }
   }
   const chunks = []
@@ -75,17 +66,13 @@ function readPngChunks(buffer) {
     const dataStart = offset + 8
     const data = bytes.slice(dataStart, dataStart + length)
     chunks.push({ type, data })
-    offset = dataStart + length + 4 // +4 bỏ qua CRC
+    offset = dataStart + length + 4 // 加 4 跳过 CRC
     if (type === 'IEND') break
   }
   return chunks
 }
 
-// Chunk tEXt: "keyword\0text" (Latin-1). Card V2 lưu keyword "chara", value là base64(JSON).
-// QUAN TRỌNG: không dùng String.fromCharCode(...bytes) với spread — card có
-// lorebook lớn (chunk hàng trăm KB) sẽ vượt giới hạn số đối số của hàm và ném
-// RangeError (Maximum call stack size exceeded). Dùng TextDecoder latin1
-// (giải mã 1-byte-1-ký-tự, đúng spec tEXt của PNG) an toàn với mọi kích thước.
+// tEXt 数据块使用 Latin-1，格式为“关键字、空字节、文本”。V2 卡的关键字是 chara，值为 Base64 编码的 JSON。大型设定集可能超过 String.fromCharCode(...bytes) 的参数上限，故用 TextDecoder 按单字节解码。
 const latin1 = new TextDecoder('latin1')
 function decodeTextChunk(data) {
   let nullIndex = data.indexOf(0)
@@ -109,18 +96,14 @@ async function parsePngFile(file) {
     const hasCompressed = chunks.some((c) => c.type === 'zTXt' || c.type === 'iTXt')
     if (hasCompressed) {
       throw new Error(
-        'Ảnh này nhúng dữ liệu ở dạng nén (zTXt/iTXt), phiên bản hiện tại chưa hỗ trợ giải nén. Hãy thử xuất card ra .json thay vì .png.',
+        '图片内嵌了压缩数据（zTXt 或 iTXt），当前版本暂不支持解压。请尝试将角色卡导出为 .json 文件。',
       )
     }
-    throw new Error('Không tìm thấy dữ liệu character card ("chara") trong file PNG này.')
+    throw new Error('这张 PNG 图片中没有找到角色卡数据（chara）。')
   }
 
   const { value } = decodeTextChunk(textChunk.data)
-  // atob() trả về "binary string" (mỗi ký tự = 1 byte thô). JSON trong card
-  // được mã hoá UTF-8, nên PHẢI chuyển binary string → mảng byte → giải mã
-  // UTF-8 thật. Bug cũ: JSON.parse(atob(...)) trực tiếp khiến mọi ký tự
-  // ngoài ASCII (tiếng Việt có dấu, emoji, tiếng Nhật...) trong card .png bị
-  // vỡ font (mojibake) sau khi import.
+  // atob() 返回每个字符代表一个字节的二进制字符串。角色卡采用 UTF-8 编码，必须先转回字节数组再解码，否则中文、日文、带音标的字母和表情都会乱码。
   let json
   try {
     const binary = atob(value)
@@ -128,24 +111,21 @@ async function parsePngFile(file) {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
     json = new TextDecoder('utf-8').decode(bytes)
   } catch {
-    throw new Error('Không giải mã được base64 trong chunk "chara".')
+    throw new Error('无法解码 chara 数据块中的 Base64 内容。')
   }
   let raw
   try {
     raw = JSON.parse(json)
   } catch {
-    throw new Error('Dữ liệu giải mã được không phải JSON hợp lệ.')
+    throw new Error('解码后的数据不是有效的 JSON。')
   }
   return normalizeCardData(raw)
 }
 
-/**
- * Đọc 1 File (từ <input type="file">) và trả về object character card
- * chuẩn hoá: { name, description, personality, scenario, first_mes, mes_example }.
- */
+/** 读取文件输入控件中的角色卡，返回标准对象 { name, description, personality, scenario, first_mes, mes_example }。 */
 export async function importCharacterCard(file) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (ext === 'json') return parseJsonFile(file)
   if (ext === 'png') return parsePngFile(file)
-  throw new Error('Chỉ hỗ trợ file .json hoặc .png.')
+  throw new Error('仅支持 .json 或 .png 文件。')
 }

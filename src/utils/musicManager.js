@@ -1,21 +1,4 @@
-// ============ QUẢN LÝ NHẠC NỀN (đợt 28) ============
-// Singleton độc lập với React (Dev tab / modal nào cũng gọi thẳng được).
-//
-// Kiến trúc:
-// - "base": nhạc nền theo ngữ cảnh chính (title / khu vực bản đồ) — do
-//   MusicController set.
-// - "override stack": các ngữ cảnh đè lên tạm thời (trận theo lượt, combat
-//   anime, shop). push/pop theo id → idempotent, an toàn với StrictMode
-//   (effect chạy 2 lần trong dev) và với việc enemyMon đổi HP mỗi lượt.
-// - Mỗi track key được thử phát theo chuỗi fallback: /music/<key>.mp3 →
-//   /music/<key>.ogg → ứng viên kế tiếp → im lặng. File thiếu KHÔNG gây lỗi.
-// - Autoplay policy: trình duyệt chặn play() trước cú click đầu tiên →
-//   tự gắn listener pointerdown/keydown 1 lần để "mở khoá" rồi phát lại.
-// - Crossfade ~700ms giữa 2 thẻ <audio> khi đổi track.
-// - Jingle (victory/defeat): phát 1 lần, ambient fade nhỏ, xong tự quay lại.
-//
-// Cài đặt (bật/tắt + âm lượng) persist localStorage, có subscribe() cho
-// widget React hiển thị trạng thái.
+// 背景音乐管理器（第 28 次更新）。全局单例独立于 React，可从开发页或弹窗直接调用。|MusicController 设置标题或地图区域的基础曲目。对战、商店等场景按 ID 临时入栈或出栈，重复调用无副作用，兼容 StrictMode 和每回合的 HP 变动。|依次尝试 MP3、OGG 和下一候选曲目，缺失时静音。首次交互解除自动播放限制，切歌时用两个音频元素交叉淡入淡出约 700 毫秒。|胜负短曲只播放一次，结束后恢复背景音乐。开关和音量持久化到 localStorage，React 可通过 subscribe() 订阅。
 
 const SETTINGS_KEY = 'trainer-arena:music-settings'
 const FADE_MS = 700
@@ -31,16 +14,11 @@ function loadSettings() {
         volume: Math.min(1, Math.max(0, Number(parsed.volume ?? 0.5) || 0)),
       }
     }
-  } catch { /* ignore */ }
+  } catch { /** 忽略错误 */ }
   return { enabled: true, volume: 0.5 }
 }
 
-/** Đường dẫn file nhạc — tôn trọng base path của Vite khi deploy dưới subpath.
- * Đợt 71: MÃ HOÁ tên file. Các file mới có DẤU CÁCH trong tên
- * ("title and adventure.mp3", "low hp.mp3", "pokemon center.mp3") — để
- * nguyên dấu cách trong URL là một số máy chủ/proxy trả 404, nhạc câm mà
- * không báo lỗi gì. encodeURIComponent xử lý cả dấu cách lẫn tiếng Việt có
- * dấu (VD "huyền ảo.mp3"). */
+/** 按 Vite 基础路径拼接音乐文件地址，支持部署在子路径下。第 71 次更新起用 encodeURIComponent 编码文件名，以免空格或带音标的字符在部分服务器和代理上触发 404。 */
 function trackUrl(key, ext) {
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/+$/, '')
   return `${base}/music/${encodeURIComponent(key)}.${ext}`
@@ -49,29 +27,29 @@ function trackUrl(key, ext) {
 class MusicManager {
   constructor() {
     this.settings = loadSettings()
-    this.baseKeys = null // string[] | null — nhạc nền chính
-    this.overrides = [] // [{id, keys: string[]}] — phần tử CUỐI thắng
-    this.current = null // {key, audio} — track ambient đang phát
-    this.jingle = null // {audio} — jingle đang phát (đè ambient)
-    this.probeCache = new Map() // key → url phát được | null (đã thử hết, fail)
-    this.playSeq = 0 // chống race: chỉ lượt playList mới nhất được áp dụng
+    this.baseKeys = null // string[] 或 null，基础背景音乐
+    this.overrides = [] // [{id, keys: string[]}]，末项优先
+    this.current = null // {key, audio}，正在播放的背景音乐
+    this.jingle = null // {audio}，当前优先播放的短曲
+    this.probeCache = new Map() // 从曲目键映射到可播放的地址，全部尝试失败则为 null
+    this.playSeq = 0 // 只应用最新一次 playList 请求，避免竞态
     this.unlockAttached = false
     this.unlocked = false
     this.listeners = new Set()
     this.fadeTimers = new Set()
   }
 
-  // ---------- pub/sub cho widget React ----------
+  // React 组件的订阅与通知
   subscribe(fn) {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
   }
   _notify() {
     for (const fn of this.listeners) {
-      try { fn() } catch { /* ignore */ }
+      try { fn() } catch { /** 忽略错误 */ }
     }
   }
-  /** Trạng thái cho UI: {enabled, volume, currentKey, locked}. */
+  /** 供界面读取的状态 {enabled, volume, currentKey, locked}。 */
   getState() {
     return {
       enabled: this.settings.enabled,
@@ -81,9 +59,9 @@ class MusicManager {
     }
   }
 
-  // ---------- cài đặt ----------
+  // 设置
   _persist() {
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)) } catch { /* ignore */ }
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.settings)) } catch { /** 忽略错误 */ }
   }
   setEnabled(enabled) {
     this.settings = { ...this.settings, enabled: Boolean(enabled) }
@@ -92,7 +70,7 @@ class MusicManager {
       this._stopJingle()
       this._stopCurrent(true)
     } else {
-      // Bật lại: xoá cache probe để nhặt được file người dùng vừa thêm vào.
+      // 重新启用时清除探测缓存，以便发现用户新增的文件。
       this.probeCache.clear()
       this.refresh()
     }
@@ -107,7 +85,7 @@ class MusicManager {
     this._notify()
   }
 
-  // ---------- ngữ cảnh ----------
+  // 播放场景
   setBase(keys) {
     if (sameKeys(this.baseKeys, keys)) return
     this.baseKeys = keys ? [...keys] : null
@@ -115,7 +93,7 @@ class MusicManager {
   }
   pushOverride(id, keys) {
     const existing = this.overrides.find((o) => o.id === id)
-    if (existing && sameKeys(existing.keys, keys)) return // idempotent
+    if (existing && sameKeys(existing.keys, keys)) return // 重复操作无副作用
     this.overrides = [...this.overrides.filter((o) => o.id !== id), { id, keys: [...keys] }]
     this.refresh()
   }
@@ -129,33 +107,32 @@ class MusicManager {
     return this.baseKeys
   }
 
-  /** Đồng bộ nhạc đang phát với ngữ cảnh hiện tại. */
+  /** 让当前曲目与场景保持同步。 */
   refresh() {
     if (!this.settings.enabled) return
-    if (this.jingle) return // jingle xong (onended) sẽ tự gọi refresh lại
+    if (this.jingle) return // 短曲结束后由 onended 自动刷新
     const keys = this._activeKeys()
     if (!keys?.length) {
       this._stopCurrent(true)
       this._notify()
       return
     }
-    // Nếu track đang phát vẫn là ứng viên ĐẦU TIÊN phát được của danh sách
-    // mới thì giữ nguyên (VD đổi khu cùng chất nhạc → không cắt nhạc).
+    // 若当前曲目仍是新列表中第一首可播放的音乐，则继续播放，避免在音乐相同的区域间切换时中断。
     const seq = ++this.playSeq
     this._resolveFirstPlayable(keys).then((resolved) => {
-      if (seq !== this.playSeq) return // đã có yêu cầu mới hơn
+      if (seq !== this.playSeq) return // 有更新的请求
       if (!this.settings.enabled || this.jingle) return
       if (!resolved) {
         this._stopCurrent(true)
         this._notify()
         return
       }
-      if (this.current?.key === resolved.key) return // đang phát đúng bài
+      if (this.current?.key === resolved.key) return // 已在播放目标曲目
       this._crossfadeTo(resolved.key, resolved.url, true)
     })
   }
 
-  /** Phát jingle 1 lần (victory/defeat...) rồi tự quay lại nhạc nền. */
+  /** 播放一次胜负等短曲后自动恢复背景音乐。 */
   playJingle(keys) {
     if (!this.settings.enabled) return
     const seq = ++this.playSeq
@@ -163,7 +140,7 @@ class MusicManager {
       if (seq !== this.playSeq) return
       if (!resolved || !this.settings.enabled) return
       this._stopJingle()
-      this._stopCurrent(false) // fade ambient ra nhanh
+      this._stopCurrent(false) // 快速淡出背景音乐
       const audio = new Audio(resolved.url)
       audio.loop = false
       audio.volume = this.settings.volume
@@ -182,21 +159,21 @@ class MusicManager {
     })
   }
 
-  /** Tắt hết (VD khi rời app) — hiện chưa cần gọi ở đâu, để sẵn. */
+  /** 停止全部播放，供退出应用等场景使用。 */
   stopAll() {
     this._stopJingle()
     this._stopCurrent(true)
     this._notify()
   }
 
-  // ---------- nội bộ: dò file phát được ----------
-  /** Thử lần lượt keys, trả {key, url} đầu tiên tồn tại, hoặc null. */
+  // 内部方法，检测文件是否可播放
+  /** 按序尝试各曲目键，返回首个可用的 {key, url}，全部失败返回 null。 */
   async _resolveFirstPlayable(keys) {
     for (const key of keys) {
       if (this.probeCache.has(key)) {
         const cached = this.probeCache.get(key)
         if (cached) return { key, url: cached }
-        continue // đã biết là không có file → thử key sau
+        continue // 已确认文件不存在，尝试下一首
       }
       for (const ext of ['mp3', 'ogg']) {
         const url = trackUrl(key, ext)
@@ -212,7 +189,7 @@ class MusicManager {
     return null
   }
 
-  // ---------- nội bộ: phát / fade ----------
+  // 内部方法，播放与音量渐变
   _crossfadeTo(key, url, loop) {
     const old = this.current
     const audio = new Audio(url)
@@ -266,7 +243,7 @@ class MusicManager {
     this.fadeTimers.add(timer)
   }
 
-  // ---------- nội bộ: autoplay unlock ----------
+  // 内部方法，解除自动播放限制
   _tryPlay(audio) {
     const p = audio.play()
     if (p?.catch) {
@@ -274,7 +251,7 @@ class MusicManager {
         this.unlocked = true
         this._notify()
       }).catch(() => {
-        // Trình duyệt chặn autoplay — chờ tương tác đầu tiên rồi phát lại.
+        // 浏览器阻止自动播放时，等待首次交互再重试。
         this._attachUnlock()
         this._notify()
       })
@@ -288,11 +265,11 @@ class MusicManager {
       document.removeEventListener('keydown', unlock)
       this.unlockAttached = false
       this.unlocked = true
-      // Phát lại thứ đang chờ (jingle ưu tiên, không thì ambient).
+      // 恢复等待中的音频，短曲优先于背景音乐。
       const target = this.jingle?.audio ?? this.current?.audio
       if (target && this.settings.enabled) {
         const p = target.play()
-        if (p?.catch) p.catch(() => { /* vẫn chặn — thôi */ })
+        if (p?.catch) p.catch(() => { /** 仍被拦截，停止重试 */ })
       }
       this._notify()
     }
@@ -311,11 +288,7 @@ function sameKeys(a, b) {
   return a.length === b.length && a.every((k, i) => k === b[i])
 }
 
-/**
- * Kiểm tra url audio có tồn tại + decode được không, KHÔNG phát tiếng.
- * Dùng thẻ Audio preload=metadata: 404 / file hỏng / SPA rewrite trả về HTML
- * đều bắn 'error'. Timeout 8s coi như fail để không treo chuỗi fallback.
- */
+/** 静音检查音频地址是否存在且可解码。只预加载元数据，遇到 404、文件损坏或单页应用重写返回 HTML 时触发 error。8 秒后超时，避免阻塞后续曲目。 */
 function probeAudio(url) {
   return new Promise((resolve) => {
     const a = new Audio()
@@ -336,5 +309,5 @@ function probeAudio(url) {
   })
 }
 
-/** Singleton dùng chung toàn app. */
+/** 全应用共用的单例。 */
 export const musicManager = new MusicManager()

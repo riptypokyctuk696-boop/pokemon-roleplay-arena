@@ -1,31 +1,14 @@
-// ============ GIAO THỨC LEVEL ĐA YẾU TỐ (đợt 40) ============
-// Triết lý: level KHÔNG xoay quanh người chơi và KHÔNG phải "trần cứng" theo
-// đội hình. Mỗi Pokémon có level là KẾT QUẢ của hoàn cảnh thế giới của NÓ:
-//   • Pokémon HOANG: khu vực an toàn hay hiểm, có champion/tổ chức bảo kê
-//     không, sâu trong hang/đỉnh núi hay ven thị trấn, con NON hay ĐẦU ĐÀN,
-//     loài đang ở giai đoạn tiến hoá nào (một Charizard hoang thì phải cao
-//     level — nhưng nó gần như không xuất hiện ở khu an toàn).
-//   • Pokémon của NPC TRAINER: thân phận + tuổi + kinh nghiệm của trainer đó
-//     quyết định (một Elite/Gym Leader mạnh hơn hẳn học sinh mới; một lão
-//     làng nhiều năm mạnh hơn thiếu niên; trùm tổ chức tội phạm rất mạnh).
-//
-// Cơ chế: gom các HỆ SỐ/CỘNG-TRỪ từ nhiều nguồn → ra một "level trung tâm"
-// + biên độ, rồi bốc ngẫu nhiên trong dải đó. Không chặn cứng — chỉ là các
-// lực kéo có lý do. AI vẫn có thể ghi đè bằng tag tường minh khi cần.
+// 等级由世界环境决定，不随玩家队伍缩放。野生个体考虑区域风险、地形深度、守护者、族群地位和进化阶段。训练家的队伍考虑身份、年龄和经验。汇总修正后围绕中心等级随机取值，必要时可由 AI 明确指定。
 
 import { getArea, getRegion } from './regions.js'
 
-// ---------- 1. NỀN THEO KHU VỰC ----------
-// Dải level nền lấy từ area.level (đã có sẵn trong regions.js). Đây là
-// "khí hậu sức mạnh" của vùng — Pallet [2,5], Victory Road [40,50]...
+// 从 regions.js 的 area.level 读取基础范围，例如真新镇为 2 到 5 级，冠军之路为 40 到 50 级。
 function areaBand(location) {
   const area = location ? getArea(location.regionKey, location.areaKey) : null
   return area?.level ?? [4, 10]
 }
 
-// ---------- 2. HỆ SỐ ĐỊA HÌNH / CHIỀU SÂU ----------
-// Khu an toàn (có champion/giáo sư/thị trấn lớn canh) kéo GIẢM; nơi hiểm sâu
-// (hang, đỉnh, hầm ngục, endgame) kéo TĂNG. Dò theo tên/khoá khu.
+// 按区域名称和键判断地形深度。受保护的城镇降低等级，洞穴深处、山顶、迷宫和最终区域提高等级。
 const SAFE_KEYWORDS = ['pallet', 'town', 'village', 'littleroot', 'twinleaf', 'nuvema', 'postwick', 'cabo', 'aquacorde']
 const DANGER_KEYWORDS = ['cave', 'tunnel', 'mt.', 'mount', 'victory road', 'chamber', 'pillar', 'crater', 'zero', 'stark', 'cerulean cave', 'giant chasm']
 
@@ -37,27 +20,25 @@ function terrainShift(location) {
   let shift = 0
   if (SAFE_KEYWORDS.some((k) => hay.includes(k))) shift -= 1
   if (DANGER_KEYWORDS.some((k) => hay.includes(k))) shift += 4
-  if (area.safari) shift -= 1 // khu safari: quần thể được quản lý, hiền hơn
+  if (area.safari) shift -= 1 // 狩猎地带的种群受到管理，性情更温和。
   return shift
 }
 
-// Một số khu "được canh giữ" bởi champion/giáo sư đời trước → giảm mạnh
-// (Pallet có Giáo sư Oak — cựu champion — nên Pokémon mạnh gần như không mò
-// tới). Có thể mở rộng danh sách này theo lore.
+// 受冠军或教授守护的地区大幅降低等级，例如大木博士所在的真新镇。可按剧情扩充。
 const GUARDED_AREAS = new Set(['kanto:pallet', 'kanto:viridian-route', 'johto:newbark', 'hoenn:littleroot', 'sinnoh:twinleaf', 'unova:nuvema', 'galar:postwick', 'paldea:cabo-poco'])
 function guardedShift(location) {
   if (!location) return 0
   return GUARDED_AREAS.has(`${location.regionKey}:${location.areaKey}`) ? -1 : 0
 }
 
-// ---------- 3. VAI TRÒ CÁ THỂ (con non / thường / đầu đàn) ----------
+// 个体在族群中的地位，包括幼崽、普通个体和首领。
 export const WILD_ROLES = {
-  young: { label: 'con non', shift: -3, spread: 1 },
-  normal: { label: 'cá thể thường', shift: 0, spread: 2 },
-  alpha: { label: 'đầu đàn', shift: +4, spread: 1 }, // to con, mạnh, hiếm
-  ancient: { label: 'lão làng lãnh thổ', shift: +7, spread: 2 },
+  young: { label: '幼崽', shift: -3, spread: 1 },
+  normal: { label: '普通个体', shift: 0, spread: 2 },
+  alpha: { label: '族群首领', shift: +4, spread: 1 }, // 体型大、实力强、较为罕见。
+  ancient: { label: '领地中的老将', shift: +7, spread: 2 },
 }
-// Bốc vai trò ngẫu nhiên có trọng số (đa số là thường).
+// 按权重抽取角色，通常是普通个体。
 function rollRole(rng, allowAlpha = true) {
   const r = rng()
   if (r < 0.18) return WILD_ROLES.young
@@ -66,32 +47,21 @@ function rollRole(rng, allowAlpha = true) {
   return WILD_ROLES.normal
 }
 
-// ---------- 4. GIAI ĐOẠN TIẾN HOÁ CỦA LOÀI ----------
-// Không phải "trần" — mà là XU HƯỚNG: loài đã tiến hoá hết (Charizard) tự
-// nhiên xuất hiện ở level cao hơn; loài cơ bản còn non thì thấp hơn. Đây là
-// lực kéo nhẹ để mức khớp với hình hài loài, nhưng KHÔNG chặn.
+// 进化阶段只作轻微修正。最终形态倾向较高等级，初始形态通常较低。
 function evoBias(entry) {
   if (!entry) return 0
   const { hasPrevo, hasEvo } = entry
-  if (!hasPrevo && hasEvo) return -1 // dạng cơ bản (Charmander): kéo nhẹ xuống
-  if (hasPrevo && !hasEvo) return +4 // dạng cuối (Charizard): kéo lên
-  if (hasPrevo && hasEvo) return +1 // dạng giữa
-  return 0 // không nhánh tiến hoá / huyền thoại: để nền quyết định
+  if (!hasPrevo && hasEvo) return -1 // 初始形态如小火龙，略微下调。
+  if (hasPrevo && !hasEvo) return +4 // 最终形态如喷火龙，向上调整。
+  if (hasPrevo && hasEvo) return +1 // 中间形态。
+  return 0 // 无进化分支或传说宝可梦按区域基础值处理。
 }
 
 function clampLv(n) {
   return Math.max(2, Math.min(100, Math.round(n)))
 }
 
-/**
- * LEVEL POKÉMON HOANG DÃ — tổng hợp mọi yếu tố thế giới.
- * @param {object} params
- * @param {{regionKey,areaKey}|null} params.location
- * @param {object} params.entry pokedex entry (hasPrevo/hasEvo/bst)
- * @param {'young'|'normal'|'alpha'|'ancient'} [params.role] ép vai trò (mặc định random)
- * @param {() => number} [params.rng]
- * @returns {{level: number, role: string}}
- */
+/** 结合各项环境因素计算野生个体等级。可指定 role，默认随机。 */
 export function wildLevel({ location, entry, role, rng = Math.random }) {
   const [lo, hi] = areaBand(location)
   const base = (lo + hi) / 2
@@ -104,105 +74,66 @@ export function wildLevel({ location, entry, role, rng = Math.random }) {
     pickedRole.shift
   const spread = Math.max(1, Math.round((hi - lo) / 2)) + pickedRole.spread
   const lv = center + (rng() * 2 - 1) * spread
-  // Sàn mềm theo dải khu (không thấp hơn lo-2), trần mềm (không quá hi + shift đầu đàn).
-  // Sàn mềm = lo-1 (giữ dải nền của khu, không dồn hết về 2).
+  // 按区域下限设置软性保护，避免低等级过度集中在 2 级。
   return { level: clampLv(Math.max(lo - 1, lv)), role: pickedRole.label }
 }
 
-// ---------- 5. POKÉMON CỦA NPC TRAINER ----------
-// Level = hàm của THÂN PHẬN + TUỔI + KINH NGHIỆM của trainer sở hữu, cộng
-// nền vùng (trainer ở vùng cao thì đội cũng nhỉnh hơn chút).
+// 训练家的宝可梦等级由训练家身份、年龄和经验共同决定，高等级地区略有加成。
 export const TRAINER_TIERS = {
-  child: { label: 'trẻ con/mới tập', base: 6, perYear: 0.3 },
-  youth: { label: 'thiếu niên tập sự', base: 10, perYear: 0.5 },
-  rookie: { label: 'trainer non', base: 14, perYear: 0.6 },
-  veteran: { label: 'trainer kỳ cựu', base: 30, perYear: 0.4 },
-  ace: { label: 'ace/tinh nhuệ', base: 42, perYear: 0.3 },
-  gym: { label: 'gym leader', base: 40, perYear: 0.3 },
-  elite: { label: 'tứ thiên vương/elite', base: 55, perYear: 0.2 },
-  champion: { label: 'nhà vô địch', base: 62, perYear: 0.2 },
-  grunt: { label: 'lính tổ chức tội phạm', base: 16, perYear: 0.5 },
-  admin: { label: 'admin tổ chức', base: 38, perYear: 0.3 },
-  boss: { label: 'trùm tổ chức', base: 52, perYear: 0.2 },
+  child: { label: '儿童或新手', base: 6, perYear: 0.3 },
+  youth: { label: '少年见习训练家', base: 10, perYear: 0.5 },
+  rookie: { label: '新手训练家', base: 14, perYear: 0.6 },
+  veteran: { label: '资深训练家', base: 30, perYear: 0.4 },
+  ace: { label: '王牌或精英训练家', base: 42, perYear: 0.3 },
+  gym: { label: '道馆馆主', base: 40, perYear: 0.3 },
+  elite: { label: '四天王级', base: 55, perYear: 0.2 },
+  champion: { label: '冠军', base: 62, perYear: 0.2 },
+  grunt: { label: '犯罪组织喽啰', base: 16, perYear: 0.5 },
+  admin: { label: '组织干部', base: 38, perYear: 0.3 },
+  boss: { label: '组织首领', base: 52, perYear: 0.2 },
 }
 
-/**
- * LEVEL 1 Pokémon trong đội của NPC trainer.
- * @param {object} params
- * @param {keyof TRAINER_TIERS} params.tier thân phận/đẳng cấp trainer
- * @param {number} [params.age] tuổi trainer (kinh nghiệm ~ theo tuổi)
- * @param {number} [params.experience] số năm kinh nghiệm (nếu biết rõ)
- * @param {number} [params.slot] vị trí trong đội (0 = quân đầu yếu hơn quân chủ lực)
- * @param {{regionKey,areaKey}|null} [params.location]
- * @param {() => number} [params.rng]
- */
+/** 计算 NPC 训练家队伍中指定位置的宝可梦等级。 */
 export function trainerMonLevel({ tier, age, experience, slot = 0, teamSize = 1, location, rng = Math.random }) {
   const t = TRAINER_TIERS[tier] ?? TRAINER_TIERS.rookie
-  // Kinh nghiệm: dùng experience nếu có, không thì suy từ tuổi (trên 10 tuổi
-  // mới đi huấn luyện, mỗi năm thêm perYear).
+  // 优先使用明确的训练年数，否则按十岁后开始训练估算，每年增加 perYear。
   const years = experience != null ? experience : age != null ? Math.max(0, age - 10) : 4
   let lv = t.base + years * t.perYear
-  // Nền vùng: trainer ở vùng level cao thì đội nhỉnh hơn (tối đa +6).
+  // 高等级地区最多增加 6 级。
   const [, hi] = areaBand(location)
   lv += Math.min(6, hi * 0.12)
-  // Quân chủ lực (slot cuối) mạnh hơn quân mở đầu: dàn đều trong ±3 quanh lv.
+  // 主力通常排在队末，队伍成员按位置在中心等级上下 3 级间均匀分布。
   if (teamSize > 1) lv += ((slot / (teamSize - 1)) - 0.5) * 6
-  // Nhiễu nhẹ.
+  // 加入轻微随机扰动。
   lv += (rng() * 2 - 1) * 2
   return clampLv(lv)
 }
 
-/**
- * Level cho Pokémon người chơi NHẬN qua chính văn ([[POKEMON]]). KHÔNG chặn
- * cứng — nhưng nếu AI ghi mức lệch xa hoàn cảnh (starter Lv35 ngày đầu) thì
- * kéo mềm về vùng hợp lý theo nền khu + giai đoạn tiến hoá. Nếu AI KHÔNG ghi
- * level (0), tự sinh theo hoàn cảnh.
- */
+/** 通过正文 [[POKEMON]] 获得的个体按地区和进化阶段校正明显不合理的等级，例如首日 35 级的初始宝可梦。未提供等级时依据情境生成。 */
 export function receivedMonLevel({ entry, requestedLevel, location, rng = Math.random }) {
   if (requestedLevel && requestedLevel > 0) {
-    // Có level AI đề xuất: tôn trọng, chỉ nắn nếu lệch quá xa nền + evo.
+    // 通常沿用 AI 提出的等级，只有偏差过大才调整。
     const [lo, hi] = areaBand(location)
     const reasonableHi = hi + Math.max(0, evoBias(entry)) + 6
     if (requestedLevel <= reasonableHi) return clampLv(requestedLevel)
-    // Lệch quá cao → kéo về mức hợp lý nhưng không dưới lo.
+    // 过高时调回合理范围，但不低于 lo。
     return clampLv(Math.max(lo, reasonableHi))
   }
-  // AI không ghi level → sinh theo hoàn cảnh (như một cá thể thường của vùng).
+  // 未指定等级时按本地普通个体生成。
   return wildLevel({ location, entry, role: 'normal', rng }).level
 }
 
 
-// ============ LEVEL TRẬN VỚI TRAINER TRONG TRUYỆN (đợt 71, viết lại đợt 72) ============
-// ĐỢT 71 tôi cho level trainer bám theo đội người chơi để beta khỏi chết
-// ngay. CHỦ DỰ ÁN BÁC BỎ, và bác bỏ đúng: "không muốn kiểu ép lv người khác
-// xuống cho bằng người chơi — mình yếu thì tự mà mạnh lên chứ sao lại ép cả
-// thế giới yếu theo mình, yếu thì nên ở bìa rừng tân thủ thôi". Đó cũng
-// chính là tinh thần đã ghi trong levelLogic từ đợt 40 ("thế giới có logic
-// riêng, KHÔNG xoay quanh người chơi"). Nên đợt 72 gỡ sạch phần bám theo
-// người chơi: level trainer quay về đúng thân phận + khu vực.
-//
-// RIÊNG CHỦ GYM thì KHOÁ CỨNG, không random, không theo khu vực:
-//   • Đội thử người mới  — Lv15 chằn chặn. Gym là bài kiểm tra đầu đời của
-//     mọi trainer nên phải là một cái thước ĐO ĐƯỢC: người chơi luôn biết
-//     chính xác mình cần mạnh tới đâu mới qua ải, không phụ thuộc may rủi.
-//   • Đội hình THẬT (easter egg) — Lv70-80. Chủ gym là người bảo vệ thành
-//     phố; ai chủ động đòi họ ra hết sức thì phải gánh đúng cái mình đòi.
+// 第 72 版取消随玩家队伍缩放的规则。训练家等级取决于身份和地区。道馆馆主的新人考验固定为 15 级，便于衡量实力。主动挑战其真正阵容时则为 70 到 80 级。
 export const GYM_TEST_LEVEL = 15
 export const GYM_REAL_TEAM_MIN = 70
 export const GYM_REAL_TEAM_MAX = 80
 
-// Đợt 84: Liên đoàn là endgame thật, không dùng công thức trainer thường.
-// Mỗi Tứ Thiên Vương có đội 6 Pokémon theo ba nấc, mỗi nấc hai cá thể.
-// Champion cũng đủ 6 Pokémon nhưng dồn sát trần Lv100.
+// 联盟采用独立的终局配置。四天王各有六只宝可梦，每两只一档，共三档。冠军的六只宝可梦都接近 100 级。
 export const ELITE_FOUR_TEAM_LEVELS = Object.freeze([85, 85, 90, 90, 95, 95])
 export const CHAMPION_TEAM_LEVELS = Object.freeze([98, 98, 99, 99, 100, 100])
 
-/**
- * Level theo Ô trong đội hình Liên đoàn.
- * @param {'elite'|'champion'} tier
- * @param {number|null|undefined} slot vị trí 0..5; thiếu slot thì bốc trong bảng
- * @param {() => number} rng
- */
+/** 按联盟队伍中的位置获取等级。 */
 export function leagueTeamLevel(tier, slot, rng = Math.random) {
   const table = tier === 'champion'
     ? CHAMPION_TEAM_LEVELS
@@ -217,27 +148,17 @@ export function leagueTeamLevel(tier, slot, rng = Math.random) {
   return table[Math.min(table.length - 1, Math.floor(rng() * table.length))]
 }
 
-/**
- * Level 1 Pokémon của trainer trong trận phát sinh từ chính văn.
- * @param {object} params
- * @param {string} params.tier thân phận (khoá của TRAINER_TIERS)
- * @param {{regionKey,areaKey}|null} params.location
- * @param {boolean} params.realTeam người chơi có đòi đội hình thật không
- */
+/** 计算正文对战中一只训练家宝可梦的等级。 */
 export function trainerBattleLevel({ tier, location, realTeam = false, slot, rng = Math.random }) {
-  // Tứ Thiên Vương / Champion luôn dùng bảng endgame cố định. `realTeam`
-  // không nhân level thêm nữa, tránh vượt 100 hoặc lệch khỏi đội hình đã duyệt.
+  // 四天王与冠军始终使用固定表，realTeam 不再额外提高等级，以免超过 100 级或偏离指定配置。
   if (tier === 'elite' || tier === 'champion') return leagueTeamLevel(tier, slot, rng)
   if (tier === 'gym') {
     if (!realTeam) return GYM_TEST_LEVEL
     const span = GYM_REAL_TEAM_MAX - GYM_REAL_TEAM_MIN
     return clampLv(GYM_REAL_TEAM_MIN + Math.floor(rng() * (span + 1)))
   }
-  // Mọi thân phận khác: đúng công thức canon của đợt 40 (thân phận + tuổi +
-  // kinh nghiệm + khí hậu sức mạnh của khu vực). Người chơi yếu thì tránh
-  // khu mạnh, chứ khu mạnh không hạ mình xuống theo người chơi.
+  // 其他训练家按身份、年龄、经验和区域强度计算，不因玩家等级较低而降低。
   const lv = trainerMonLevel({ tier, location, rng })
-  // Đòi đội hình thật với thân phận khác gym cũng được tôn trọng: cộng thêm
-  // một quãng đáng kể chứ không nhảy thẳng lên mốc gym.
+  // 要求其他训练家派出真正阵容时增加一定幅度的等级，沿用各自的实力基础。
   return realTeam ? clampLv(Math.round(lv * 1.6) + 10) : lv
 }

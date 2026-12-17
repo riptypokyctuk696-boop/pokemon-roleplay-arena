@@ -1,8 +1,4 @@
-// ============ DÒ ĐÚNG CÁ THỂ POKÉMON TỪ TAG TRẠNG THÁI (đợt 74) ============
-// Model không phải lúc nào cũng ghi đúng tên trần. Nó có thể trả
-// "Froakie của tôi", "Pokémon Froakie" hoặc "Pokémon đang ra trận".
-// Các hàm thuần ở đây dùng cho cả luồng áp biến và regression test để DNA
-// không tuyên bố tăng cấp khi app thực tế không tìm thấy Pokémon tương ứng.
+// 从状态标签定位具体宝可梦（第 74 次更新）。模型可能写“我的呱呱泡蛙”“宝可梦呱呱泡蛙”或“出战中的宝可梦”。共用纯函数处理变量和回归测试，避免实际找不到目标却报告升级。
 
 import { isSameMon } from '../data/pokemonSpecies.js'
 
@@ -29,7 +25,7 @@ export function isActiveMonTarget(target) {
   ].includes(t)
 }
 
-/** Khớp đúng cá thể đã chốt trước đó; ưu tiên uid, save cũ mới lùi về tên. */
+/** 匹配已确定的个体。优先按 UID 查找，旧存档才回退到名称。 */
 export function monIdentityMatches(mon, identity) {
   if (!mon || !identity) return false
   if (identity.uid && mon.uid) return identity.uid === mon.uid
@@ -56,10 +52,7 @@ function monTargetScore(mon, target, activeMon = null) {
   return best
 }
 
-/**
- * Dò target cho [[LEVEL]]. Exact/uid luôn thắng; câu đời thường được phép chứa
- * tên. Chỉ khi người chơi có đúng một Pokémon mới fallback sang cá thể đó.
- */
+/** 查找 [[LEVEL]] 目标，优先 UID 和精确匹配，也允许自然语言中包含名称。仅在玩家只有一只宝可梦时才默认选它。 */
 export function resolveOwnedMonTarget(target, activeMon, party) {
   const unique = []
   for (const mon of [activeMon, ...(party ?? [])]) {
@@ -76,7 +69,7 @@ export function resolveOwnedMonTarget(target, activeMon, party) {
   return unique.length === 1 ? unique[0] : null
 }
 
-/** Dò loài đã sở hữu cho nhánh tương thích [[POKEMON Loài | LvN]]. */
+/** 为旧版 [[POKEMON 物种 | LvN]] 语法查找已有物种。 */
 export function resolveOwnedSpeciesTarget(species, activeMon, party) {
   const wanted = normalizeMonTarget(species)
   const unique = []

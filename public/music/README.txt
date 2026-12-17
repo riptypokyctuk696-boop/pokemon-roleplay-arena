@@ -1,27 +1,23 @@
-THƯ MỤC NHẠC NỀN — Trainer Arena
-=================================
+Trainer Arena 背景音乐
+======================
 
-Chỉ cần bỏ file nhạc của bạn vào thư mục public/music/ với ĐÚNG tên file bên
- dưới (không phân biệt hoa thường, nhưng nên giữ đúng cho gọn). App sẽ tự dò
- lần lượt .mp3 rồi .ogg; thiếu file thì tự fallback, KHÔNG gây lỗi.
+请将有权使用的曲目放入源码的 public/music/ 目录。
+文件名请按下表填写，保留小写字母、连字符和空格。每个候选曲目先试
+.mp3，再试同名 .ogg。两种格式都没有时继续查找下一首，全部缺失时静音。
+无需提供全部文件。更换音乐后请刷新页面，正式发布前请重新构建。
 
-LUỒNG NHẠC MÀN HÌNH KHỞI ĐẦU
-----------------------------
-1) intro.mp3
-   - Phát 1 lần ở đoạn tri ân màn mở đầu Pokémon Red/Blue.
-   - Trong lúc bài này còn chạy, menu chính sẽ hiện ra dần.
-2) title and adventure.mp3 → title.mp3 → exploration.mp3
-   - Khi intro.mp3 phát xong, app tự chuyển sang danh sách nhạc title này.
-   - Nếu thiếu bài đầu, app tự lùi xuống bài kế tiếp.
+开场与主菜单
+------------
+intro.mp3                      片头短曲
+title and adventure.mp3        首选标题曲
+title.mp3                      备用标题曲
+exploration.mp3                通用探索曲，也是最后的备用标题曲
 
-Danh sách file chuẩn
---------------------
-intro.mp3
+片头短曲只播放一次，主菜单逐渐出现。标题曲按上面的优先级选用。
+浏览器限制自动播放时，先点击页面并检查游戏内的静音与音量设置。
 
-title and adventure.mp3
-title.mp3
-exploration.mp3
-
+地点与事件
+----------
 pokecenter.mp3
 pokemon center.mp3
 shop.mp3
@@ -31,6 +27,11 @@ low hp.mp3
 victory.mp3
 defeat.mp3
 
+打开宝可梦中心时依次查找 pokecenter、pokemon center、rest、area-town。
+找不到 low hp 时沿用对战曲。
+
+对战
+----
 battle.mp3
 battle-wild.mp3
 battle-trainer.mp3
@@ -41,6 +42,10 @@ battle-legendary.mp3
 battle-legendary-high.mp3
 battle-champion.mp3
 battle-champion-cynthia.mp3
+
+探索
+----
+先按场景类型查找，再尝试所在地区的曲目，最后使用 exploration。
 
 area-town.mp3
 area-city.mp3
@@ -63,9 +68,8 @@ region-alola.mp3
 region-galar.mp3
 region-paldea.mp3
 
-Gợi ý nhanh
------------
-- Nếu chỉ muốn game có nhạc tối thiểu: bỏ ít nhất exploration.mp3, battle.mp3,
-  title.mp3 (hoặc title and adventure.mp3), pokecenter.mp3.
-- Nếu bạn đã đưa bài intro riêng lên GitHub, chỉ cần đảm bảo lúc build/deploy,
-  file được copy thành public/music/intro.mp3 là app sẽ tự phát đúng thứ tự.
+快速配置
+--------
+可先准备 exploration.mp3、battle.mp3、title.mp3 和 pokecenter.mp3。
+如需片头曲，请确保构建前已放入 public/music/intro.mp3。
+选曲规则见 src/data/musicTracks.js，加载与切换见 src/utils/musicManager.js。

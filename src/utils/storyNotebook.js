@@ -1,12 +1,4 @@
-// ============ SỔ TAY THẾ GIỚI — trí nhớ CHI TIẾT theo keyword (đợt 30) ============
-// Phương pháp nhớ số 3 (bên cạnh RAG vector đợt 29 và tóm tắt cốt truyện
-// storySummary.js): AI khai báo THÔNG TIN CỨNG qua tag [[NPC]] / [[FACT]]
-// trong chính văn → app lưu thành sổ tay có KEY (tên nhân vật, tên Pokémon,
-// địa điểm, thời gian...). Trước mỗi lượt gọi AI, app dò xem ngữ cảnh gần
-// đây nhắc tới key nào thì chèn đúng các mục đó vào prompt — hoạt động y hệt
-// World Info/Lorebook của SillyTavern nhưng do AI TỰ XÂY trong lúc chơi.
-// Mục đích: chống AI bịa quá khứ — tên/tuổi/nghề/đội Pokémon của NPC, lời
-// hứa, mốc thời gian... đều có "giấy trắng mực đen".
+// 世界笔记本（第 30 次更新）。除向量记忆和剧情摘要外，也按关键词保存具体设定。AI 在正文中用 [[NPC]] 或 [[FACT]] 声明事实，应用按人物、宝可梦、地点或时间等关键词记录。每次请求前匹配近期上下文并插入相关条目。类似 SillyTavern 的世界书，由 AI 在游玩中逐步生成，避免后续编造与既有设定冲突的经历。
 
 import { deterministicNpcId } from '../data/persistentIdentity.js'
 import { getBossTier } from '../data/bossTiers.js'
@@ -31,7 +23,7 @@ function load() {
         return cache
       }
     }
-  } catch { /* làm mới */ }
+  } catch { /** 重新初始化 */ }
   cache = { npcs: [], facts: [] }
   return cache
 }
@@ -41,16 +33,16 @@ function persist() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
   } catch {
     try {
-      // Quota: bỏ bớt fact cũ nhất rồi thử lại.
+      // 存储配额不足时删除最早的部分事实，再重试。
       cache.facts = cache.facts.slice(Math.ceil(cache.facts.length / 4))
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
-    } catch { /* giữ RAM */ }
+    } catch { /** 保留内存副本 */ }
   }
 }
 
 function notify() {
   for (const fn of listeners) {
-    try { fn() } catch { /* ignore */ }
+    try { fn() } catch { /** 忽略错误 */ }
   }
 }
 
@@ -71,12 +63,12 @@ export function getNotebookCounts() {
 
 export function clearNotebook() {
   cache = { npcs: [], facts: [] }
-  try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+  try { localStorage.removeItem(STORAGE_KEY) } catch { /** 忽略错误 */ }
   notify()
 }
 
 function teamField(fields = {}) {
-  const key = Object.keys(fields).find((field) => /^(đội|doi|team)$/i.test(field.trim()))
+  const key = Object.keys(fields).find((field) => /^(đội|doi|team|队伍|隊伍|阵容|陣容)$/i.test(field.trim()))
   return key ? fields[key] : ''
 }
 
@@ -104,7 +96,7 @@ function normalizeNpc(npc) {
   }
 }
 
-/** Upsert NPC theo tên (không phân biệt hoa thường) — field mới GHI ĐÈ field cũ cùng tên, field cũ khác giữ nguyên. */
+/** 按名称新增或更新 NPC，不区分大小写。同名字段由新值覆盖，保留其他字段。 */
 export function upsertNpc(name, fields, turn) {
   const s = load()
   const idx = s.npcs.findIndex((n) => n.name.toLowerCase() === name.toLowerCase())
@@ -119,7 +111,7 @@ export function upsertNpc(name, fields, turn) {
   notify()
 }
 
-/** NPC có tên dài nhất được nhắc trong đoạn — dùng để tái sử dụng đội cũ. */
+/** 查找文中提到的名字最长的 NPC，以便沿用原队伍。 */
 export function findNpcProfileInText(text) {
   const lower = String(text ?? '').toLowerCase()
   return load().npcs.map(normalizeNpc)
@@ -140,10 +132,9 @@ export function recordNpcBattle(npcId, team = null) {
     })).slice(0, 6)
     : npc.team
   const fields = { ...(npc.fields ?? {}) }
-  const existingTeamKey = Object.keys(fields).find((field) => /^(đội|doi|team)$/i.test(field.trim()))
+  const existingTeamKey = Object.keys(fields).find((field) => /^(đội|doi|team|队伍|隊伍|阵容|陣容)$/i.test(field.trim()))
   fields[existingTeamKey ?? 'đội'] = battleTeam.map((mon) => `${mon.species} Lv${mon.level}`).join(', ')
-  // Lưu đúng đội THỰC SỰ đã xuất trận (kể cả đội được app sinh khi tag NPC
-  // ban đầu chưa khai đội), để lần tái đấu không reroll sang Pokémon khác.
+  // 保存实际参战队伍，包括最初未在 NPC 标签中指定、后由应用生成的队伍，避免再次挑战时重新随机生成。
   s.npcs[at] = { ...npc, fields, team: battleTeam, battles: npc.battles + 1 }
   persist()
   notify()
@@ -156,7 +147,7 @@ export function removeNpc(name) {
   notify()
 }
 
-/** Thêm 1 fact theo key. Trùng hệt (key+text) thì bỏ qua; mỗi key giữ tối đa MAX_FACTS_PER_KEY mục mới nhất. */
+/** 按键新增事实。忽略键和内容完全相同的条目，每个键最多保留最新 MAX_FACTS_PER_KEY 条。 */
 export function addFact(key, text, turn) {
   const s = load()
   const kLow = key.toLowerCase()
@@ -179,8 +170,7 @@ export function removeFact(fact) {
   notify()
 }
 
-/** Dot150: update the latest semantic state for the same canonical key.
- * Legacy free-form addFact remains append-only for intentionally multi-valued lore. */
+/** 第 150 次更新。对同一规范键更新最新语义状态。旧版自由格式的 addFact 仍采用追加方式，支持同一设定的多条记录。 */
 export function upsertSemanticFact(key, text, turn) {
   const s = load()
   const normalize = (raw) => String(raw ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -198,21 +188,20 @@ export function upsertSemanticFact(key, text, turn) {
   notify()
 }
 
-/** Format 1 NPC thành 1 dòng gọn cho prompt. */
+/** 将 NPC 格式化为单行提示词。 */
 export function formatNpcLine(npc) {
+  const labels = new Map([['tuổi', '年龄'], ['nghề', '职业'], ['đội', '队伍'], ['ghi chú', '备注']])
   const stable = normalizeNpc(npc)
   const parts = Object.entries(stable.fields ?? {})
     .filter(([, v]) => v)
-    .map(([k, v]) => `${k}: ${v}`)
-  return `NPC ${stable.name} [mã ${stable.id}]${parts.length ? ` — ${parts.join('; ')}` : ''}${stable.team.length ? `; đội cố định: ${stable.team.map((m) => `${m.species} Lv${m.level}`).join(', ')}` : ''}; đã gặp ${stable.encounters} lần, đấu ${stable.battles} trận`
+    .map(([k, v]) => `${labels.get(k) ?? k}：${v}`)
+  return `NPC ${stable.name} [编号 ${stable.id}]${parts.length ? ` — ${parts.join('；')}` : ''}${stable.team.length ? `；固定队伍：${stable.team.map((m) => `${m.species} Lv${m.level}`).join(', ')}` : ''}；已见面 ${stable.encounters} 次，对战 ${stable.battles} 场`
 }
 
 /**
- * Dò ngữ cảnh (văn bản các tin gần + input người chơi) xem nhắc tới key nào
- * trong sổ tay → trả về các mục khớp (NPC ưu tiên trước fact, key DÀI ưu
- * tiên trước — bài học "Cerulean Cave" > "Cerulean"). Tối đa MAX_INJECT mục.
+ * 扫描近期消息与玩家输入，优先选取 NPC 和较长的匹配键。例如优先匹配“华蓝洞窟”而非“华蓝”。最多返回 MAX_INJECT 行。
  * @param {string} scanText
- * @returns {string[]} các dòng đã format sẵn để chèn prompt
+ * @returns {string[]} 可直接插入提示词的内容
  */
 export function findRelevantNotes(scanText) {
   if (!scanText) return []
@@ -226,10 +215,7 @@ export function findRelevantNotes(scanText) {
     }
   }
   for (const f of s.facts) {
-    // Đợt 47: 1 fact có thể mang NHIỀU từ khoá kích hoạt (cách nhau bằng
-    // dấu phẩy / gạch chéo) — y hệt entry World Info của SillyTavern. Khớp
-    // BẤT KỲ từ khoá nào là chèn cả nội dung chi tiết vào prompt. Fact cũ
-    // 1 keyword vẫn chạy nguyên (split trả về 1 phần tử).
+    // 第 47 次更新。每条事实支持多个用逗号或斜线分隔的触发词，匹配任一即插入完整内容。旧版单关键词记录仍然适用。
     const keywords = f.key.split(/[,/]/).map((k) => k.trim()).filter((k) => k.length >= 2)
     let bestLen = 0
     for (const k of keywords) {
@@ -240,7 +226,7 @@ export function findRelevantNotes(scanText) {
     }
   }
   hits.sort((a, b) => (a.kind !== b.kind ? a.kind - b.kind : b.keyLength - a.keyLength))
-  // Khử trùng lặp dòng (NPC nhắc nhiều lần / fact trùng key).
+  // 去除重复出现的 NPC 或同键事实产生的重复行。
   const seen = new Set()
   const lines = []
   for (const h of hits) {
@@ -252,11 +238,11 @@ export function findRelevantNotes(scanText) {
   return lines
 }
 
-/** Dựng note sổ tay chèn vào prompt. */
+/** 构建笔记本的提示词注记。 */
 export function buildNotebookNote(lines) {
   if (!lines?.length) return null
   return [
-    '[Hệ thống — SỔ TAY THẾ GIỚI: thông tin ĐÃ XÁC LẬP trong truyện, liên quan tới ngữ cảnh hiện tại. Phải giữ NHẤT QUÁN tuyệt đối với các thông tin này (tên, tuổi, nghề, đội Pokémon, lời hứa, mốc thời gian...) — KHÔNG bịa lại khác đi, không nhắc tới ghi chú này.]',
+    '[系统：世界笔记本。下列信息均已在故事中确立，且与当前情境相关。姓名、年龄、职业、宝可梦队伍、承诺和时间节点等必须保持一致，不得另行编造，也不要提及这条提示。]',
     ...lines.map((l, i) => `${i + 1}. ${l}`),
   ].join('\n')
 }

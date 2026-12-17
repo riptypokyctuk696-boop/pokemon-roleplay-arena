@@ -1,51 +1,39 @@
-// Phân bậc Boss cho Pokémon huyền thoại/huyền ảo — dùng cho tab "Test Boss"
-// trong Dev Mode và (sau này) cho trận đấu boss thật trong truyện. Đây là
-// phân loại thủ công dựa theo thiết kế game gốc (bộ ba/tứ, huyền ảo, huyền
-// thoại đại diện game) — không lấy tự động từ pokedex.json vì Showdown không
-// phân "độ hoành tráng" theo đúng tinh thần này.
+// 为开发模式的首领测试和剧情对战手工划分传说与幻之宝可梦的级别。Showdown 图鉴未区分组合、幻之宝可梦与封面代表等定位。
 
-// Bậc 1 — huyền thoại BỘ BA/TỨ (chim, thú, kiếm sĩ trừ Keldeo, titan, hồ,
-// thần đảo, tam trụ tai ương, tam trụ trung thành...). Lv tối đa 120, 1 thanh máu (đợt 26: bỏ nhiều thanh máu theo yêu cầu, giữ trần level).
+// 第一级为传说组合，最高 120 级，使用一条 HP。第 26 版取消多条 HP，保留等级限制。
 const LOW_TIER = [
-  // Bộ ba chim huyền thoại (Kanto) + biến thể Galar
+  // 关都三圣鸟及伽勒尔形态
   'Articuno', 'Zapdos', 'Moltres', 'Articuno-Galar', 'Zapdos-Galar', 'Moltres-Galar',
-  // Bộ ba thú huyền thoại (Johto)
+  // 城都三圣兽
   'Raikou', 'Entei', 'Suicune',
-  // Bộ ba hồ (Sinnoh)
+  // 神奥湖之众神
   'Uxie', 'Mesprit', 'Azelf',
-  // Bộ ba kiếm sĩ chính nghĩa (Unova) — trừ Keldeo theo yêu cầu
+  // 合众三位圣剑士，不含凯路迪欧
   'Cobalion', 'Terrakion', 'Virizion',
-  // Titan cổ đại (Hoenn) + bổ sung Gen 8
+  // 丰缘的传说巨人和第八世代新增成员
   'Regirock', 'Regice', 'Registeel', 'Regigigas', 'Regieleki', 'Regidrago',
-  // Thần đảo Alola
+  // 阿罗拉的岛屿守护神
   'Tapu Koko', 'Tapu Lele', 'Tapu Bulu', 'Tapu Fini',
-  // Tam trụ tai ương (Paldea)
+  // 帕底亚的灾祸之宝
   'Wo-Chien', 'Chien-Pao', 'Ting-Lu', 'Chi-Yu',
-  // Tam trụ trung thành (Paldea DLC)
+  // 帕底亚扩展内容中的宝伴
   'Okidogi', 'Munkidori', 'Fezandipiti',
-  // Shaymin dạng thường (Land Forme) và Phione — nhẹ hơn hẳn dạng/họ hàng
-  // huyền ảo của chúng (Shaymin-Sky, Manaphy), nên hạ xuống bậc thấp.
+  // 谢米陆上形态及霏欧纳弱于谢米天空形态和玛纳霏，因此归入第一级。
   'Shaymin', 'Phione',
 ]
 
-// Bậc 2 — huyền ảo (Mythical) + vài huyền thoại mạnh dạng đơn lẻ không phải
-// đại diện game. Lv tối đa 150, 1 thanh máu (đợt 26).
+// 第二级为幻之宝可梦及部分强大的非封面传说宝可梦，最高 150 级，使用一条 HP。
 const MID_TIER = [
-  // Huyền ảo (Mythical) — không thể bắt bình thường trong game gốc
+  // 原作中通常无法直接捕获的幻之宝可梦。
   'Mew', 'Celebi', 'Jirachi', 'Deoxys', 'Deoxys-Attack', 'Deoxys-Defense', 'Deoxys-Speed',
   'Manaphy', 'Darkrai', 'Shaymin-Sky', 'Victini', 'Keldeo', 'Keldeo-Resolute',
   'Meloetta', 'Meloetta-Pirouette', 'Genesect', 'Diancie', 'Hoopa',
   'Volcanion', 'Magearna', 'Marshadow', 'Zeraora', 'Meltan', 'Melmetal', 'Zarude', 'Pecharunt',
-  // Huyền thoại mạnh dạng đơn/đôi, không phải "đại diện" 1 bản game cụ thể
+  // 单独或成对出现、未作为版本代表的强大传说宝可梦。
   'Latios', 'Latias', 'Cresselia', 'Heatran',
 ]
 
-// Bậc 3 — huyền thoại "đại diện" bản game (thường lên bìa hộp game). Lv tối
-// đa 200, 1 thanh máu (đợt 26).
-//
-// LƯU Ý CÂN BẰNG (đợt 22): trần level 3 bậc hạ từ 150/200/300 xuống
-// 120/150/200 theo yêu cầu — với công thức stat thật, level 300 khiến
-// huyền thoại bậc cao gần như bất khả chiến bại.
+// 第三级为版本代表，通常出现在游戏封面上。最高 200 级，使用一条 HP。按实际能力公式，300 级首领几乎无法战胜，因此三级上限由 150、200、300 调整为 120、150、200。
 const HIGH_TIER = [
   'Mewtwo', 'Lugia', 'Ho-Oh', 'Kyogre', 'Groudon', 'Rayquaza',
   'Dialga', 'Palkia', 'Giratina', 'Giratina-Origin',
@@ -55,15 +43,14 @@ const HIGH_TIER = [
   'Zacian', 'Zacian-Crowned', 'Zamazenta', 'Zamazenta-Crowned', 'Eternatus',
   'Koraidon', 'Miraidon', 'Terapagos', 'Terapagos-Stellar',
   'Arceus',
-  // Hoopa-Unbound: form giải phóng sức mạnh thật, mạnh vượt xa Hoopa
-  // (Confined) — xứng đáng bậc cao thay vì chung rổ với bậc huyền ảo thường.
+  // 解放胡帕远强于惩戒胡帕，单独列为最高级。
   'Hoopa-Unbound',
 ]
 
 export const BOSS_TIERS = {
-  low: { key: 'low', label: 'Bậc thấp (bộ ba/tứ)', maxLevel: 120, hpBars: 1, species: LOW_TIER },
-  mid: { key: 'mid', label: 'Huyền ảo & huyền thoại mạnh', maxLevel: 150, hpBars: 1, species: MID_TIER },
-  high: { key: 'high', label: 'Đại diện bản game', maxLevel: 200, hpBars: 1, species: HIGH_TIER },
+  low: { key: 'low', label: '基础级（三只或四只一组）', maxLevel: 120, hpBars: 1, species: LOW_TIER },
+  mid: { key: 'mid', label: '幻之宝可梦与强大的传说宝可梦', maxLevel: 150, hpBars: 1, species: MID_TIER },
+  high: { key: 'high', label: '封面宝可梦', maxLevel: 200, hpBars: 1, species: HIGH_TIER },
 }
 
 const NAME_TO_TIER = new Map()
@@ -73,7 +60,7 @@ for (const tier of Object.values(BOSS_TIERS)) {
   }
 }
 
-/** Trả về tier {key,label,maxLevel,hpBars} nếu tên loài nằm trong danh sách boss, ngược lại null. */
+/** 按物种名返回首领级别 {key,label,maxLevel,hpBars}，不在表中时返回 null。 */
 export function getBossTier(name) {
   if (!name) return null
   return NAME_TO_TIER.get(name.toLowerCase()) ?? null

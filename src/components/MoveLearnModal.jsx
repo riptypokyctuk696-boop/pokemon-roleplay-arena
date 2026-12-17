@@ -10,9 +10,9 @@ function accuracyLabel(value) {
 }
 
 function categoryLabel(value) {
-  if (value === 'Physical') return 'Vật lý'
-  if (value === 'Special') return 'Đặc biệt'
-  return 'Trạng thái'
+  if (value === 'Physical') return '物理'
+  if (value === 'Special') return '特殊'
+  return '变化'
 }
 
 function MoveFacts({ move, compact = false }) {
@@ -20,8 +20,8 @@ function MoveFacts({ move, compact = false }) {
     <div className={`move-learn__facts ${compact ? 'move-learn__facts--compact' : ''}`}>
       <TypeBadge type={move.type ?? 'normal'} />
       <span>{categoryLabel(move.category)}</span>
-      <span>Lực {move.power > 0 ? move.power : '—'}</span>
-      <span>C.Xác {accuracyLabel(move.accuracy)}</span>
+      <span>威力 {move.power > 0 ? move.power : '—'}</span>
+      <span>命中 {accuracyLabel(move.accuracy)}</span>
       <span>PP {move.pp ?? '—'}</span>
     </div>
   )
@@ -48,10 +48,10 @@ export default function MoveLearnModal() {
       <div className="move-learn__window">
         <header className="move-learn__header">
           <div>
-            <div className="move-learn__eyebrow">HỌC CHIÊU MỚI</div>
-            <h2 id="move-learn-title">{target.name} muốn học {candidateDisplayName}!</h2>
+            <div className="move-learn__eyebrow">学习新招式</div>
+            <h2 id="move-learn-title">{target.name} 想要学习 {candidateDisplayName}!</h2>
           </div>
-          <div className="move-learn__queue">Còn {queueCount} chiêu</div>
+          <div className="move-learn__queue">还有 {queueCount} 招式</div>
         </header>
 
         <div className="move-learn__body">
@@ -63,18 +63,18 @@ export default function MoveLearnModal() {
             <div className="move-learn__hp-track">
               <div style={{ width: `${Math.max(0, Math.min(100, ((target.hp ?? 0) / Math.max(1, target.maxHp ?? 1)) * 100))}%` }} />
             </div>
-            <p>Pokémon có thể giữ nhiều chiêu; học chiêu mới không làm mất chiêu cũ.</p>
+            <p>宝可梦可以保留多个招式；学习新招式不会删除旧招式。</p>
           </section>
 
           <section className="move-learn__moves-panel">
             <div className="move-learn__new-move">
-              <div className="move-learn__new-label">CHIÊU MỚI · Lv.{candidate.learnedAtLevel ?? target.level}</div>
+              <div className="move-learn__new-label">新招式 · Lv.{candidate.learnedAtLevel ?? target.level}</div>
               <div className="move-learn__new-name" title={candidateDisplayName !== candidate.name ? candidate.name : undefined}>{candidateDisplayName}</div>
               <MoveFacts move={candidate} />
-              <p>{candidate.description || 'Chiêu thức mới được học khi Pokémon đạt cấp độ này.'}</p>
+              <p>{candidate.description || '宝可梦达到该等级时可学会此招式。'}</p>
             </div>
 
-            <div className="move-learn__list-title">CHIÊU ĐANG BIẾT</div>
+            <div className="move-learn__list-title">已会招式</div>
             <div className="move-learn__move-list">
               {(target.moves ?? []).map((move, index) => (
                 <button
@@ -82,14 +82,14 @@ export default function MoveLearnModal() {
                   type="button"
                   className="move-learn__move-row"
                   disabled
-                  title={`${target.name} vẫn giữ ${getMoveDisplayName(move)}`}
+                  title={`${target.name} 仍会保留 ${getMoveDisplayName(move)}`}
                 >
                   <span className="move-learn__slot">{index + 1}</span>
                   <span className="move-learn__move-copy">
                     <strong title={getMoveDisplayName(move) !== move.name ? move.name : undefined}>{getMoveDisplayName(move)}</strong>
                     <MoveFacts move={move} compact />
                   </span>
-                  <span className="move-learn__forget">GIỮ</span>
+                  <span className="move-learn__forget">保留</span>
                 </button>
               ))}
             </div>
@@ -98,10 +98,10 @@ export default function MoveLearnModal() {
 
         <footer className="move-learn__actions">
           <button className="move-learn__primary" type="button" onClick={() => commit({})}>
-            Học {candidateDisplayName}
+            学习 {candidateDisplayName}
           </button>
           <button className="move-learn__skip" type="button" onClick={() => commit({ skip: true })}>
-            Không học chiêu này
+            不学习此招式
           </button>
         </footer>
       </div>

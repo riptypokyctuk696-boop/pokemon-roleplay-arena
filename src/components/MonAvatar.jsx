@@ -8,7 +8,7 @@ export default function MonAvatar({ mon, side = 'enemy', size = null, style = nu
   const [attempt, setAttempt] = useState(0)
   const resolvedSize = size ?? (side === 'player' ? 96 : 80)
 
-  // Đổi loài/form/giới tính/SHINY/phe thì phải thử lại từ đầu chuỗi fallback.
+  // 更换种类、形态、性别、异色状态或阵营时，从头尝试备用图片。
   useEffect(() => {
     setAttempt(0)
   }, [mon?.spriteId, mon?.species, mon?.gender, mon?.shiny, side])
@@ -18,7 +18,7 @@ export default function MonAvatar({ mon, side = 'enemy', size = null, style = nu
       <img
         loading="lazy"
         src={candidates[attempt]}
-        alt={mon?.name ?? 'Pokémon'}
+        alt={mon?.name ?? '宝可梦'}
         title={title}
         className={className}
         onError={() => setAttempt((a) => a + 1)}
@@ -34,7 +34,7 @@ export default function MonAvatar({ mon, side = 'enemy', size = null, style = nu
     )
   }
 
-  // Fallback cuối: vòng tròn chữ cái đầu, dùng khi mọi sprite đều lỗi.
+  // 所有精灵图均加载失败时，显示带首字母的圆形图标。
   const bg = side === 'player' ? 'var(--mint-dim)' : 'var(--violet)'
   return (
     <div

@@ -1,16 +1,8 @@
-// Bản đồ 9 vùng (9 thế hệ) — MỖI vùng là 1 chuỗi khu vực tiêu biểu theo đúng
-// tiến trình game gốc, kèm dải level wild encounter hợp lý cho khu vực đó.
+// 九个地区按各代游戏旅程排列代表性区域，配置合理的野生等级区间。
 //
-// Đây là dữ liệu ĐỊA LÝ curated thủ công (khác với species/stat/moveset —
-// những thứ đó tuyệt đối không gõ tay, xem SKILL): địa danh Pokémon là kiến
-// thức nổi tiếng, ổn định, số lượng nhỏ (~10 khu/vùng) nên gõ tay chấp nhận
-// được. KHÔNG cố liệt kê đủ mọi route — chỉ các "chặng" tiêu biểu, mỗi chặng
-// gộp các route/địa danh lân cận qua mảng `keys` để dò vị trí từ chính văn.
+// 地理数据经手工整理，物种、数值和招式列表仍由资料库提供。
 //
-// `keys`: từ khoá dò trong text AI viết (không phân biệt hoa thường, ưu tiên
-// key dài hơn trước để tránh khớp nhầm). Có thể thêm key tiếng Việt nếu
-// preset của bạn hay dịch địa danh.
-// `level`: [min, max] — dải level random khi gặp Pokémon hoang dã tại đây.
+// 地点匹配不区分大小写，优先长关键词。保留旧预设使用的多语地名。
 
 export const REGIONS = [
   {
@@ -65,7 +57,7 @@ export const REGIONS = [
       { key: 'twinleaf', name: 'Twinleaf / Lake Verity / Route 201', keys: ['Twinleaf', 'Lake Verity', 'Route 201', 'Sandgem'], level: [2, 6] },
       { key: 'jubilife', name: 'Jubilife / Oreburgh', keys: ['Jubilife', 'Oreburgh'], level: [4, 10] },
       { key: 'floaroma', name: 'Floaroma / Eterna Forest', keys: ['Floaroma', 'Eterna', 'Valley Windworks'], level: [8, 15] },
-      { key: 'hearthome', name: 'Hearthome / Mt. Coronet (chân núi)', keys: ['Hearthome', 'Solaceon'], level: [14, 21] },
+      { key: 'hearthome', name: '家缘市 / 天冠山山脚', keys: ["Hearthome / Mt. Coronet (chân núi)", 'Hearthome', 'Solaceon'], level: [14, 21] },
       { key: 'veilstone', name: 'Veilstone / Pastoria', keys: ['Veilstone', 'Pastoria', 'Great Marsh'], level: [18, 27], safari: true },
       { key: 'canalave', name: 'Canalave / Iron Island', keys: ['Canalave', 'Iron Island', 'Fuego Ironworks'], level: [24, 33] },
       { key: 'snowpoint', name: 'Snowpoint / Route 216-217', keys: ['Snowpoint', 'Route 216', 'Route 217', 'Acuity'], level: [30, 40] },
@@ -93,7 +85,7 @@ export const REGIONS = [
     key: 'kalos', name: 'Kalos', gen: 6,
     areas: [
       { key: 'vaniville', name: 'Vaniville / Aquacorde / Santalune Forest', keys: ['Vaniville', 'Aquacorde', 'Santalune'], level: [2, 7] },
-      { key: 'lumiose-low', name: 'Lumiose City (ngoại vi)', keys: ['Lumiose'], level: [6, 13] },
+      { key: 'lumiose-low', name: '密阿雷市郊外', keys: ["Lumiose City (ngoại vi)", 'Lumiose'], level: [6, 13] },
       { key: 'camphrier', name: 'Camphrier / Connecting Cave', keys: ['Camphrier', 'Connecting Cave', 'Ambrette'], level: [10, 17] },
       { key: 'geosenge', name: 'Geosenge / Reflection Cave / Shalour', keys: ['Geosenge', 'Reflection Cave', 'Shalour'], level: [15, 23] },
       { key: 'coumarine', name: 'Coumarine / Route 13-14', keys: ['Coumarine', 'Lumiose Badlands'], level: [20, 28] },
@@ -107,13 +99,13 @@ export const REGIONS = [
   {
     key: 'alola', name: 'Alola', gen: 7,
     areas: [
-      { key: 'melemele', name: 'Đảo Melemele / Iki Town / Hau\'oli', keys: ['Melemele', 'Iki Town', "Hau'oli", 'Hauoli'], level: [2, 8] },
+      { key: 'melemele', name: '美乐美乐岛 / 利利小镇 / 好奥乐市', keys: ["Đảo Melemele / Iki Town / Hau'oli", 'Melemele', 'Iki Town', "Hau'oli", 'Hauoli'], level: [2, 8] },
       { key: 'verdant', name: 'Verdant Cavern / Ten Carat Hill', keys: ['Verdant Cavern', 'Ten Carat'], level: [6, 12] },
-      { key: 'akala', name: 'Đảo Akala / Heahea / Paniola', keys: ['Akala', 'Heahea', 'Paniola', 'Brooklet Hill'], level: [10, 18] },
+      { key: 'akala', name: '阿卡拉岛 / 慷待市 / 欧哈纳镇', keys: ["Đảo Akala / Heahea / Paniola", 'Akala', 'Heahea', 'Paniola', 'Brooklet Hill'], level: [10, 18] },
       { key: 'wela', name: 'Wela Volcano / Lush Jungle', keys: ['Wela', 'Lush Jungle', 'Konikoni'], level: [16, 24] },
-      { key: 'ulaula', name: 'Đảo Ula\'ula / Malie City', keys: ["Ula'ula", 'Ulaula', 'Malie'], level: [20, 28] },
+      { key: 'ulaula', name: '乌拉乌拉岛 / 马利埃静市', keys: ["Đảo Ula'ula / Malie City", "Ula'ula", 'Ulaula', 'Malie'], level: [20, 28] },
       { key: 'thrifty', name: 'Mount Hokulani / Thrifty Megamart', keys: ['Hokulani', 'Thrifty Megamart', 'Tapu Village'], level: [26, 34] },
-      { key: 'poni', name: 'Đảo Poni / Seafolk Village', keys: ['Poni', 'Seafolk'], level: [32, 42] },
+      { key: 'poni', name: '波尼岛 / 海洋居民之村', keys: ["Đảo Poni / Seafolk Village", 'Poni', 'Seafolk'], level: [32, 42] },
       { key: 'vast-poni', name: 'Vast Poni Canyon / Altar', keys: ['Vast Poni', 'Altar of the Sunne', 'Altar of the Moone'], level: [40, 50] },
       { key: 'mount-lanakila', name: 'Mount Lanakila / Pokémon League', keys: ['Lanakila'], level: [44, 55] },
       { key: 'ultra-space', name: 'Ultra Space / Ultra Wormhole', keys: ['Ultra Space', 'Ultra Wormhole'], level: [55, 70] },
@@ -123,7 +115,7 @@ export const REGIONS = [
     key: 'galar', name: 'Galar', gen: 8,
     areas: [
       { key: 'postwick', name: 'Postwick / Wedgehurst / Slumbering Weald', keys: ['Postwick', 'Wedgehurst', 'Slumbering Weald'], level: [2, 7] },
-      { key: 'wild-area-south', name: 'Wild Area (phía nam)', keys: ['Wild Area', 'Motostoke Riverbank', 'Dappled Grove'], level: [7, 18] },
+      { key: 'wild-area-south', name: '旷野地带南部', keys: ["Wild Area (phía nam)", 'Wild Area', 'Motostoke Riverbank', 'Dappled Grove'], level: [7, 18] },
       { key: 'motostoke', name: 'Motostoke / Galar Mine', keys: ['Motostoke', 'Galar Mine'], level: [10, 17] },
       { key: 'hulbury', name: 'Turffield / Hulbury', keys: ['Turffield', 'Hulbury'], level: [14, 22] },
       { key: 'hammerlocke', name: 'Hammerlocke / Route 6', keys: ['Hammerlocke'], level: [20, 28] },
@@ -162,17 +154,11 @@ export function getArea(regionKey, areaKey) {
   return region?.areas.find((a) => a.key === areaKey) ?? null
 }
 
-/**
- * Random level wild encounter theo khu vực hiện tại. Không có vị trí (hoặc
- * vị trí lỗi) → fallback dải 8-15 cũ để không bao giờ chặn trận đấu.
- */
+/** 按区域生成野生等级，地点缺失或错误时回退到 8 至 15 级，避免阻断对战。 */
 export function randomWildLevel(location, partyLevel = null) {
   const area = location ? getArea(location.regionKey, location.areaKey) : null
   let [lo, hi] = area?.level ?? [8, 15]
-  // Đợt 39 — HỢP LÝ HOÁ theo trình độ người chơi: Pokémon hoang không được
-  // vượt quá tầm đội hình hiện tại quá nhiều (tránh cảnh "ngày đầu gặp Lv35").
-  // Nếu có partyLevel, kẹp trần = partyLevel + 4 và sàn không âm; nhưng vẫn
-  // tôn trọng dải khu (không cho cao hơn dải khu).
+  // 第 39 版起参考队伍等级。最高不超过队伍等级加 4 或区域上限，最低参考队伍等级减 3，不低于 2。
   if (partyLevel != null && partyLevel > 0) {
     const cap = partyLevel + 4
     const floor = Math.max(2, partyLevel - 3)
@@ -184,26 +170,17 @@ export function randomWildLevel(location, partyLevel = null) {
   return lo + Math.floor(Math.random() * (hi - lo + 1))
 }
 
-/**
- * Dò xem đoạn text (chính văn AI vừa viết) có nhắc địa danh nào không — cùng
- * tinh thần detectMentionedSpecies: ưu tiên key DÀI hơn trước để tránh khớp
- * nhầm ("Victory Road" xuất hiện ở nhiều vùng → nếu đã biết vùng hiện tại,
- * ưu tiên khu thuộc vùng đó; chưa biết vùng thì lấy khớp đầu tiên).
- *
+/** 正文地点匹配优先采用较长的关键词，降低短地名误命中的概率。
  * @param {string} text
- * @param {{regionKey, areaKey}|null} currentLocation vị trí hiện tại (để ưu tiên cùng vùng)
- * @returns {{regionKey, areaKey}|null} vị trí mới nếu dò được, ngược lại null
- */
-// Dò vị trí từ DÒNG METADATA của preset (đợt 38). Nhiều preset xuất
-// [Metadata|ngày|thứ|giờ|VÙNG|KHU|thời tiết] — đây là nguồn ĐÁNG TIN NHẤT
-// để chốt vị trí (chính văn có thể nhắc nhiều địa danh gây nhảy lung tung).
-// Tìm 2 token bất kỳ trong dòng khớp region.name + area (qua keys/name).
+ * @param {{regionKey, areaKey}|null} currentLocation 当前位置，用来优先匹配同一地区
+ * @returns {{regionKey, areaKey}|null} 找到时返回新位置，否则返回 null */
+// 第 38 版解析预设 Metadata 元数据中的日期、时刻、地区、区域和天气，定位时优先参考地点字段。
 export function detectLocationFromMetadata(text, currentLocation = null) {
   if (!text) return null
   const line = (text.match(/\[\s*metadata[^\]]*\]/i) || [])[0]
   if (!line) return null
   const lower = line.toLowerCase()
-  // Xác định vùng trước.
+  // 先确认地区。
   let region = REGIONS.find((r) => lower.includes(r.name.toLowerCase()))
   const scanRegions = region ? [region] : REGIONS
   const cands = []
@@ -229,10 +206,7 @@ export function detectMentionedArea(text, currentLocation = null) {
   if (!text) return null
   const lower = text.toLowerCase()
 
-  // Đợt 47: ĐẾM SỐ LẦN nhắc thay vì chỉ "có nhắc hay không". Bug thực tế:
-  // truyện diễn ra ở Cerulean (nhắc 5-6 lần) nhưng có 1 câu nhắc "Mt. Moon"
-  // (viên đá rơi từ Mt. Moon) → thuật toán cũ chọn Mt. Moon vì key dài hơn,
-  // dịch chuyển người chơi sai chỗ.
+  // 第 47 版统计提及频次，避免偶然提到的月见山盖过反复出现的华蓝市。
   function countOccurrences(hay, needle) {
     let n = 0
     let i = hay.indexOf(needle)
@@ -257,7 +231,7 @@ export function detectMentionedArea(text, currentLocation = null) {
   }
   if (!candidates.length) return null
 
-  // Ưu tiên: (1) cùng vùng hiện tại, (2) nhắc NHIỀU lần hơn, (3) key dài hơn.
+  // 依次优先当前地区、较多提及次数和较长关键词。
   candidates.sort((a, b) => {
     const aSame = currentLocation && a.regionKey === currentLocation.regionKey ? 1 : 0
     const bSame = currentLocation && b.regionKey === currentLocation.regionKey ? 1 : 0
@@ -267,9 +241,7 @@ export function detectMentionedArea(text, currentLocation = null) {
   })
   const best = candidates[0]
 
-  // "Dính" khu hiện tại: nếu chính khu đang đứng cũng được nhắc với số lần
-  // KHÔNG kém khu tốt nhất khác → coi như chưa rời đi (nhắc thoáng qua một
-  // địa danh khác không phải là di chuyển; muốn di chuyển tường minh đã có
+  // 当前位置提及次数不低于其他候选时，视为玩家仍在原处。
   // tag [[MOVE]]).
   if (currentLocation) {
     const cur = candidates.find(
@@ -278,7 +250,7 @@ export function detectMentionedArea(text, currentLocation = null) {
     if (cur && cur.mentions >= best.mentions) return null
   }
 
-  // Không đổi gì nếu vẫn là đúng khu hiện tại.
+  // 仍在同一区域时保留原值。
   if (
     currentLocation &&
     best.regionKey === currentLocation.regionKey &&
@@ -290,10 +262,7 @@ export function detectMentionedArea(text, currentLocation = null) {
 }
 
 
-// ============ VÙNG SAFARI (đợt 37) ============
-// Khu có field safari:true → vào là kích hoạt CHẾ ĐỘ SAFARI (ném bóng/mồi/
-// dụ dỗ, KHÔNG đánh nhau). Từ khoá text cũng bắt "safari"/"great marsh" để
-// AI mô tả vào khu Safari mà chưa cập nhật vị trí thì vẫn nhận diện được.
+// 第 37 版。标记 safari 的区域启用狩猎玩法，可以投球、投饵或引诱，不进入普通对战。
 export function isSafariArea(location) {
   if (!location) return false
   const area = getArea(location.regionKey, location.areaKey)

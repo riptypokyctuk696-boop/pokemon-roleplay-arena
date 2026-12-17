@@ -1,8 +1,7 @@
 import React from 'react'
 
-// ============ LOADER QUẢ POKÉBALL XOAY (đợt 38) ============
-// SVG thuần, tự xoay bằng CSS keyframes — dùng làm biểu tượng "đang tải" khi
-// tạo nhân vật (và tái dùng được ở bất kỳ chỗ nào chờ AI).
+// 第 38 版，旋转精灵球加载图标
+// 纯 SVG 配合 CSS 关键帧，用于创建角色及其他等待 AI 响应的场景。
 
 export default function PokeballSpinner({ size = 48, label }) {
   return (

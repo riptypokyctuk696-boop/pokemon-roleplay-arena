@@ -1,7 +1,4 @@
-// Bảng dữ liệu 18 hệ (type) chuẩn từ Gen 6 trở đi (có Fairy).
-// Dùng để tính hệ số sát thương (super effective / not very effective / no effect).
-// UI hiện tại (BattleModal) chỉ dùng bản đơn giản, nhưng data đã đủ để
-// bạn nâng cấp công thức sát thương đầy đủ sau này.
+// 第六世代起包含妖精属性的 18 种属性，用于计算克制、抵抗与免疫倍率。
 
 export const TYPE_COLORS = {
   normal: '#a8a878',
@@ -26,8 +23,7 @@ export const TYPE_COLORS = {
 
 export const ALL_TYPES = Object.keys(TYPE_COLORS)
 
-// Biểu tượng gọn cho UI chọn hệ. Không can thiệp logic battle; chỉ giúp
-// người chơi phân biệt nhanh 18 hệ bằng màu + ký hiệu trên desktop/mobile.
+// 界面通过图标及颜色区分属性，不影响对战逻辑。
 export const TYPE_ICONS = {
   normal: '●',
   fire: '🔥',
@@ -50,12 +46,12 @@ export const TYPE_ICONS = {
 }
 
 export const TYPE_LABELS = {
-  normal: 'Normal', fire: 'Fire', water: 'Water', electric: 'Electric', grass: 'Grass', ice: 'Ice',
-  fighting: 'Fighting', poison: 'Poison', ground: 'Ground', flying: 'Flying', psychic: 'Psychic', bug: 'Bug',
-  rock: 'Rock', ghost: 'Ghost', dragon: 'Dragon', dark: 'Dark', steel: 'Steel', fairy: 'Fairy',
+  normal: '一般', fire: '火', water: '水', electric: '电', grass: '草', ice: '冰',
+  fighting: '格斗', poison: '毒', ground: '地面', flying: '飞行', psychic: '超能力', bug: '虫',
+  rock: '岩石', ghost: '幽灵', dragon: '龙', dark: '恶', steel: '钢', fairy: '妖精',
 }
 
-// effectiveness[attackType][defendType] = hệ số nhân sát thương
+// 按进攻属性和防守属性索引伤害倍率。
 const chart = {
   normal:   { rock: 0.5, ghost: 0, steel: 0.5 },
   fire:     { fire: 0.5, water: 0.5, grass: 2, ice: 2, bug: 2, rock: 0.5, dragon: 0.5, steel: 2 },
@@ -77,17 +73,12 @@ const chart = {
   fairy:    { fire: 0.5, fighting: 2, poison: 0.5, dragon: 2, dark: 2, steel: 0.5 },
 }
 
-/**
- * Trả về hệ số sát thương khi attackType đánh vào defendType.
- * Mặc định 1 nếu không có trong bảng.
- */
+/** 返回单一属性对另一属性的伤害倍率，表中无记录时为 1。 */
 export function getEffectiveness(attackType, defendType) {
   return chart[attackType]?.[defendType] ?? 1
 }
 
-/**
- * Tính hệ số tổng khi phòng thủ có 1-2 hệ (VD Pokémon hệ đôi).
- */
+/** 计算目标有一种或两种防守属性时的综合伤害倍率。 */
 export function getEffectivenessMulti(attackType, defendTypes = []) {
   return defendTypes.reduce((acc, t) => acc * getEffectiveness(attackType, t), 1)
 }

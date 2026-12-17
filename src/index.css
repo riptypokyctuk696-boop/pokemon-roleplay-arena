@@ -43,10 +43,7 @@ button {
   cursor: pointer;
 }
 
-/* Áp dụng theme tối cho MỌI input/textarea/select, kể cả khi không nằm
-   trong .field (VD ô tìm kiếm trong Dev Mode, Lorebook, Preset manager...).
-   .field input bên dưới chỉ còn bổ sung khoảng cách/font, không cần định
-   nghĩa lại màu nữa. */
+/* 统一深色表单控件，包括设置区之外的开发工具、世界书和预设搜索框。下方的字段样式仅调整间距与字体。 */
 input,
 textarea,
 select {
@@ -337,7 +334,7 @@ select:focus-visible {
   background: linear-gradient(180deg, #ffdb87 0%, #e3a733 100%);
 }
 
-/* ===== Hiệu ứng trúng đòn cho Combat Anime (đợt 23) ===== */
+/* 第 23 版。动画战斗的命中效果。 */
 @keyframes hitShake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-6px); }
@@ -347,7 +344,7 @@ select:focus-visible {
 }
 .hit-shake { animation: hitShake 0.45s ease; }
 
-/* ===== Sân khấu Combat Anime (đợt 24): sprite di chuyển + va chạm ===== */
+/* 第 24 版。动画战斗舞台上的精灵移动与碰撞。 */
 @keyframes lunge-right {
   0% { transform: translate(0, 0); }
   45% { transform: translate(120px, -46px) scale(1.06); }
@@ -395,22 +392,20 @@ select:focus-visible {
 .anim-hurt { animation: hurt-flash 0.5s ease; }
 
 
-/* ============ MOBILE (đợt 53) ============
-   Beta chạy trên web nên rất nhiều người chơi vào bằng điện thoại. Các quy
-   tắc dưới đây chỉ áp dụng ở màn hình hẹp, không đụng bố cục desktop. */
+/* 第 53 版。仅在窄屏调整移动端布局，桌面布局不受影响。 */
 @media (max-width: 820px) {
-  /* Lưới nhiều cột trong wizard tạo nhân vật → xếp dọc cho dễ bấm. */
+  /* 角色创建向导的多列选项改为单列，便于触摸。 */
   .grid-resp { grid-template-columns: 1fr !important; }
 
   .panel { padding: 14px !important; }
   .wizard-wrap { padding: 10px !important; align-items: flex-start !important; }
   .panel--wizard { max-height: none !important; }
 
-  /* Hàng nút không tràn ngang. */
+  /* 按钮行避免水平溢出。 */
   .btn-row { flex-wrap: wrap; }
   .btn { padding: 7px 12px; font-size: 12.5px; }
 
-  /* iOS tự phóng to trang khi focus input có font < 16px → ép 16px. */
+  /* 输入框字体至少 16px，避免 iOS 聚焦时自动放大。 */
   input, textarea, select { font-size: 16px !important; }
 
   .page-title { font-size: 15px; }
@@ -421,7 +416,7 @@ select:focus-visible {
   .sidebar__brand span { display: none; }
 }
 
-/* ============ LỰA CHỌN HÀNH ĐỘNG THEO CHƯƠNG (đợt 79) ============ */
+/* 第 79 版。按章节显示行动选项。 */
 .action-choices {
   margin: 10px 0 14px;
   padding: 12px;
@@ -611,7 +606,7 @@ select:focus-visible {
   .action-choice__text { font-size: 13px; }
 }
 
-/* ============ TITLE SEQUENCE + POKÉBALL TOGGLES (đợt 80) ============ */
+/* 第 80 版。标题动画和精灵球开关。 */
 @keyframes retro-hum {
   0%, 100% { transform: scale(1); opacity: 0.92; }
   50% { transform: scale(1.015); opacity: 1; }
@@ -980,7 +975,7 @@ select:focus-visible {
   }
 }
 
-/* ===== Đợt 80: title tribute + Poké Ball UI ===== */
+/* 第 80 版。标题画面与精灵球组件。 */
 .tribute-screen {
   min-height: 100vh;
   position: relative;
@@ -1178,7 +1173,7 @@ select:focus-visible {
   .tribute-mon, .tribute-impact, .tribute-kicker, .tribute-caption, .intro-emblem, .intro-bg--revealed .intro-content { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
 
-/* ============ ĐẠI TU TITLE + CÔNG TẮC POKÉBALL (đợt 80) ============ */
+/* 第 80 版。调整标题和开关。 */
 .retro-intro {
   position: fixed;
   inset: 0;
@@ -1292,8 +1287,7 @@ select:focus-visible {
 }
 @keyframes title-world-in { from{filter:brightness(2);opacity:.2} to{filter:none;opacity:1} }
 
-/* Checkbox thường cũng mang hình Pokéball; unchecked = quả cầu mở xám,
-   checked = đóng lại và trả màu. Giữ nguyên input để form/keyboard hoạt động. */
+/* 复选框使用精灵球样式，未勾选时灰色打开，勾选后关闭并恢复彩色。保留原生控件以支持表单和键盘。 */
 input[type='checkbox'] {
   appearance:none; -webkit-appearance:none; position:relative; flex:0 0 auto;
   width:32px; height:32px; margin:0; border:0; border-radius:50%; cursor:pointer;
@@ -1342,7 +1336,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   .retro-intro,.intro-content--title,.intro-bg--revealed { transition-duration:.01ms !important; animation-duration:.01ms !important; }
 }
 
-/* Biến thể Pokéball giàu thông tin dùng ở API/Embedding/Rerank. */
+/* 接口、向量嵌入与重排选项使用带说明的变体。 */
 .pokeball-toggle.is-on .pokeball-toggle__shell--top { background:#e44747; transform:translateY(0) rotate(0); }
 .pokeball-toggle.is-on .pokeball-toggle__shell--bottom { background:#f3f4f5; transform:translateY(0) rotate(0); }
 .pokeball-toggle.is-off .pokeball-toggle__shell--top { background:#7a8288; transform:translateY(-7px) rotate(-15deg); transform-origin:0 100%; }
@@ -1358,7 +1352,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
 .pokeball-toggle--compact .pokeball-toggle__ball { width:34px; height:34px; flex-basis:34px; transform:scale(.82); transform-origin:left center; }
 
 
-/* ============ ĐỢT 82 — CỨU GIAO DIỆN TITLE + TOGGLE ============ */
+/* 第 82 版。修复标题画面与开关。 */
 .retro-intro {
   position: fixed;
   inset: 0;
@@ -1572,7 +1566,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
 }
 
 
-/* ===== ĐỢT 33 - rescue intro + bỏ pokeball thừa ===== */
+/* 第 33 版。修复开场并去掉重复的精灵球。 */
 .btn::before,
 .btn::after,
 .btn--gold::before,
@@ -1680,7 +1674,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   100% { opacity: 0; }
 }
 
-/* toggle bình thường */
+/* 标准开关。 */
 .ui-toggle {
   display: flex;
   align-items: center;
@@ -1776,7 +1770,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   border-radius: 12px;
 }
 
-/* xóa hẳn mảng css pokeball-toggle cũ nếu đâu đó còn render */
+/* 隐藏仍在渲染的旧精灵球开关。 */
 .pokeball-toggle,
 .pokeball-toggle__ball,
 .pokeball-toggle__shell,
@@ -1842,7 +1836,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   mix-blend-mode: multiply;
 }
 
-/* toggle bình thường */
+/* 标准开关。 */
 .ui-toggle {
   display: flex;
   align-items: center;
@@ -1938,7 +1932,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   border-radius: 12px;
 }
 
-/* xóa hẳn mảng css pokeball-toggle cũ nếu đâu đó còn render */
+/* 隐藏仍在渲染的旧精灵球开关。 */
 .pokeball-toggle,
 .pokeball-toggle__ball,
 .pokeball-toggle__shell,
@@ -1966,7 +1960,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   }
 }
 
-/* ============ ĐỢT 82 — HỌC CHIÊU + POKÉMON SUMMARY ============ */
+/* 第 82 版。学习招式与宝可梦概要。 */
 .move-learn,
 .pokemon-summary {
   position: fixed;
@@ -2238,8 +2232,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   .summary-stat { grid-template-columns: 88px 42px 1fr; }
 }
 
-/* Đợt 103: Shiny là thuộc tính cá thể thật — Summary phải nhận biết ngay bằng mắt,
-   ngoài việc MonAvatar tự chọn sprite shiny. */
+/* 第 103 版。概要也要标明个体的闪光属性，头像组件会自动选用闪光图像。 */
 .summary-shiny-badge {
   display: inline-flex;
   align-items: center;
@@ -2256,7 +2249,7 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   vertical-align: middle;
 }
 
-/* ===== UI LANGUAGE SWITCHER (đợt 120) ===== */
+/* 第 120 版。界面语言标识。 */
 .language-switcher { position: relative; display: inline-flex; z-index: 120; }
 .language-switcher--fixed { position: fixed; top: 18px; right: 20px; z-index: 10020; }
 .language-switcher__button {
@@ -2284,9 +2277,8 @@ input[type='checkbox']:disabled { cursor:not-allowed; filter:grayscale(1); opaci
   .language-switcher__button { min-height: 32px; padding: 6px 9px; }
 }
 
-/* ===== ĐỢT 123 - language switcher không đè nút bỏ qua intro ===== */
-/* Giữ nút ngôn ngữ đúng yêu cầu ở góc trên-phải; chuyển Bỏ qua intro sang
-   góc trên-trái để menu ngôn ngữ mở xuống cũng không bao giờ chồng nhau. */
+/* 第 123 版。语言标识与跳过开场按钮错开。 */
+/* 语言标识位于右上角，跳过开场按钮位于左上角，防止互相遮挡。 */
 .intro-bg > .intro-skip {
   position: fixed;
   top: 18px;

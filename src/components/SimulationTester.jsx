@@ -17,24 +17,19 @@ import { clearSummary } from '../utils/storySummary.js'
 import { resetDirectorState } from '../data/storyDirector.js'
 import PokeballSpinner from './PokeballSpinner.jsx'
 
-// ============ GIẢ LẬP CHƠI (đợt 44) ============
-// Bỏ qua bước tạo nhân vật dài dòng: nhập 1 prompt tình huống → AI gen ra
-// chương truyện đầu qua ĐÚNG pipeline chính (worldbook, wiki, đạo diễn, Semantic
-// State Engine...) → set state tối thiểu → nhảy thẳng vào màn chơi thật để
-// test liên tục (cập nhật biến, battle, shop, tóm tắt, ký ức). Có nút
-// "trang bị nhanh" để test gimmick/đồ mà không phải đi kiếm.
+// 第 44 版，模拟游玩
+// 跳过角色创建，用输入的情境走完整的世界书、百科、情境导演和语义状态流程，初始化后进入正式游戏。可快速装备道具，连续测试变量、对战、商店和记忆。
 
-// Đợt 46: qty khai theo TỪNG món cho khớp tên hiển thị (trước đây đồng
-// loạt 5 — "Poké Ball x10" mà trong túi chỉ có 5).
+// 第 46 版，逐项设置 qty，确保实际发放数量与名称一致。
 const QUICK_ITEMS = [
-  { id: 'key-stone', name: 'Key Stone (test Mega)', qty: 1 },
-  { id: 'mega-stone-generic', name: 'Mega Stone (test Mega)', qty: 1 },
-  { id: 'z-ring', name: 'Z-Ring (test Z-Move)', qty: 1 },
-  { id: 'z-crystal-generic', name: 'Z-Crystal (test Z-Move)', qty: 1 },
-  { id: 'dynamax-band', name: 'Dynamax Band (test Dynamax)', qty: 1 },
-  { id: 'tera-orb', name: 'Tera Orb (test Terastal)', qty: 1 },
-  { id: 'potion', name: 'Potion x5', qty: 5 },
-  { id: 'pokeball', name: 'Poké Ball x10', qty: 10 },
+  { id: 'key-stone', name: '钥石（测试超级进化）', qty: 1 },
+  { id: 'mega-stone-generic', name: '超级石（测试超级进化）', qty: 1 },
+  { id: 'z-ring', name: 'Ｚ手环（测试Ｚ招式）', qty: 1 },
+  { id: 'z-crystal-generic', name: 'Ｚ纯晶（测试Ｚ招式）', qty: 1 },
+  { id: 'dynamax-band', name: '极巨腕带（测试极巨化）', qty: 1 },
+  { id: 'tera-orb', name: '太晶珠（测试太晶化）', qty: 1 },
+  { id: 'potion', name: '伤药 ×5', qty: 5 },
+  { id: 'pokeball', name: '精灵球 ×10', qty: 10 },
 ]
 
 export default function SimulationTester({ onEnterGame }) {
@@ -47,7 +42,7 @@ export default function SimulationTester({ onEnterGame }) {
   } = useGame()
 
   const [scenario, setScenario] = useState('')
-  const [name, setName] = useState('Test')
+  const [name, setName] = useState('测试员')
   const [identityKey, setIdentityKey] = useState('wanderer')
   const [regionKey, setRegionKey] = useState('kanto')
   const [areaKey, setAreaKey] = useState('pallet')
@@ -66,15 +61,15 @@ export default function SimulationTester({ onEnterGame }) {
     if (loading) return
     setError(null)
     if (!apiConfig.baseUrl || !apiConfig.model) {
-      setError('Chưa cấu hình API — vào Cài đặt API trước.')
+      setError('尚未配置 API，请先打开 API 设置。')
       return
     }
     if (!scenario.trim()) {
-      setError('Nhập tình huống/prompt để AI dựng chương truyện.')
+      setError('请输入情境或提示词，让 AI 生成故事章节。')
       return
     }
     if (starterName.trim() && !starterEntry) {
-      setError(`Không tìm thấy loài "${starterName.trim()}" — để trống nếu không cần Pokémon sẵn.`)
+      setError(`找不到宝可梦“${starterName.trim()}”。如果不需要初始宝可梦，请留空。`)
       return
     }
 
@@ -83,22 +78,22 @@ export default function SimulationTester({ onEnterGame }) {
       const identity = getIdentityV2(identityKey)
       const area = getArea(regionKey, areaKey)
 
-      // Set state tối thiểu để màn chơi hoạt động.
-      setPlayerName(name.trim() || 'Test')
+      // 设置正式游戏所需的最小状态。
+      setPlayerName(name.trim() || '测试员')
       setPlayerIdentity(identityKey)
       setPlayerCharacter({ gender: '', age: '', appearance: '', originRegionKey: regionKey, originAreaKey: areaKey, customIdentity: null })
       setStoryDate({ day: 1, month: 4, year: 2000, part: 'sáng' })
       setPlayerLocation({ regionKey, areaKey })
       setPlayerProfile((p) => ({ ...p, money: Number(money) || 0 }))
 
-      // Trang bị nhanh để test gimmick/đồ.
+      // 快速装备道具以测试特殊机制。
       if (giveItems) {
         setInventory(QUICK_ITEMS.map((it) => ({ id: it.id, name: it.name, qty: it.qty })))
       } else {
         setInventory([])
       }
 
-      // Pokémon sẵn (tuỳ chọn) để test battle ngay.
+      // 可选初始宝可梦，便于立即测试对战。
       if (starterEntry) {
         const mon = buildMonSmart(starterEntry, 12, movesDb)
         setPlayerMon(mon)
@@ -108,27 +103,26 @@ export default function SimulationTester({ onEnterGame }) {
         setParty([])
       }
 
-      // Xoá ký ức + state run cũ (đợt 46: quan hệ/thương tích/độ no cũng
-      // persist nên phải reset, không thì dính sang phiên giả lập mới).
+      // 第 46 版，清空旧记忆，重置关系、伤势和饱食度等持久状态。
       clearMemory(); clearNotebook(); clearSummary(); resetDirectorState()
       setRelationships([])
       setBodyStatus({ head: 0, torso: 0, leftArm: 0, rightArm: 0, leftLeg: 0, rightLeg: 0 })
       setHunger({ player: 100, mon: 100 })
 
-      // Directive: dùng ĐÚNG pipeline chính, nhưng seed bằng prompt của user.
+      // 按主流程生成，采用用户提供的情境。
       const directive = [
-        `[Chỉ dẫn hệ thống — GIẢ LẬP TEST] Hãy viết một CHƯƠNG TRUYỆN mở đầu dựa trên tình huống người dùng đưa ra dưới đây. Tông realistic, văn xuôi đầy đủ nhiều đoạn.`,
-        `Nhân vật chính: ${name.trim() || 'Test'} — thân phận ${identity.name}. Đang ở ${area?.name ?? region?.name}, vùng ${region?.name}, ngày 1/4/2000 buổi sáng.`,
-        starterEntry ? `Người chơi đã có: ${starterEntry.name} (Lv12).` : `Người chơi chưa có Pokémon.`,
-        `TÌNH HUỐNG NGƯỜI DÙNG (bám sát, đây là hạt nhân chương truyện):\n"${scenario.trim()}"`,
-        `Bắt đầu thẳng vào truyện, không hỏi lại.`,
+        `[系统指令 · 模拟测试] 请根据下方用户提供的情境，撰写故事的开篇章节。采用写实风格，用多个段落完整展开叙事。`,
+        `主角： ${name.trim() || '测试员'} — 身份： ${identity.name}。当前位于 ${area?.name ?? region?.name}，所属地区为 ${region?.name}，时间为 2000 年 4 月 1 日早晨。`,
+        starterEntry ? `玩家已拥有： ${starterEntry.name} (Lv12).` : `玩家尚未拥有宝可梦。`,
+        `用户提供的情境（务必紧扣，这是本章的核心）：\n"${scenario.trim()}"`,
+        `直接开始讲述，无需询问玩家。`,
       ].join('\n')
 
       const { apiMessages, callOptions, regexScripts } = buildMainApiMessages({
-        character, playerName: name.trim() || 'Test', stylePreset, mainPreset,
+        character, playerName: name.trim() || '测试员', stylePreset, mainPreset,
         history: [{ role: 'user', content: directive }],
         scanText: `${directive}\n${area?.name ?? ''} ${region?.name ?? ''}`,
-        identityContext: `THÂN PHẬN NHÂN VẬT CHÍNH: ${identity.name} — ${identity.desc}`,
+        identityContext: `主角身份： ${identity.name} — ${identity.desc}`,
         worldbook,
         toneNote: buildToneNote(storyTone),
         lastUserMessage: directive,
@@ -138,10 +132,9 @@ export default function SimulationTester({ onEnterGame }) {
 
       const reply = await chatCompletion(apiConfig, apiMessages, callOptions)
       const cleaned = cleanAiOutput(reply, regexScripts)
-      if (!cleaned) throw new Error('AI chỉ trả CoT, chưa ra chính văn — thử lại hoặc tăng max tokens.')
+      if (!cleaned) throw new Error('AI 只返回了思考内容，未生成正文。请重试或提高最大令牌数。')
 
-      // Đợt 106: simulator cũng dùng Semantic State Engine như gameplay thật.
-      // Không còn yêu cầu AI tự khai [[TAG]] để state khởi đầu được ghi.
+      // 第 106 版，模拟与正式游戏共用语义状态引擎，不再要求模型输出 [[TAG]]。
       let parsed = null
       try {
         const semantic = await extractSemanticStateEvents(apiConfig, {
@@ -159,10 +152,10 @@ export default function SimulationTester({ onEnterGame }) {
         })
         parsed = semantic.parsed
       } catch (semanticError) {
-        console.warn('[simulation] Semantic State Engine lỗi; giữ chương truyện, không đoán state bằng tag:', semanticError.message)
+        console.warn('[simulation] 语义状态引擎出错，保留本章，不根据标签推测状态：', semanticError.message)
       }
       setMessages([
-        { role: 'user', hidden: true, resultLabel: 'Giả lập: ' + scenario.trim().slice(0, 40), content: directive },
+        { role: 'user', hidden: true, resultLabel: '模拟： ' + scenario.trim().slice(0, 40), content: directive },
         { role: 'assistant', content: cleaned },
       ])
 
@@ -212,8 +205,7 @@ export default function SimulationTester({ onEnterGame }) {
           return next
         })
 
-        // Acquisition semantic không phụ thuộc catalog; loài fan-made vẫn vào
-        // party/PC như một cá thể thật để simulator phản ánh đúng gameplay.
+        // 语义获取不依赖图鉴，自创种类也可以加入队伍或 PC，与正式玩法一致。
         for (const pk of parsed.pokemons ?? []) {
           const entry = resolveSpeciesEntryFlexible(pokedexSpecies, pk.species)
             ?? buildCustomSpeciesEntry(pk.species, pk.details ?? pk)
@@ -228,7 +220,7 @@ export default function SimulationTester({ onEnterGame }) {
         }
       }
 
-      // Vị trí semantic được ưu tiên; metadata chỉ là fallback tương thích.
+      // 优先采用语义解析的地点，保留元数据作为兼容方案。
       let movedTo = null
       if ((parsed?.moveDirectives ?? []).length) {
         const moveDirective = parsed.moveDirectives[parsed.moveDirectives.length - 1]
@@ -244,10 +236,9 @@ export default function SimulationTester({ onEnterGame }) {
       if (!movedTo) movedTo = detectLocationFromMetadata(reply, { regionKey, areaKey })
       if (movedTo) setPlayerLocation(normalizeMapLocation(movedTo))
 
-      // NHẢY VÀO MÀN CHƠI THẬT — từ đây chơi tiếp y hệt bình thường.
+      // 进入正式游戏，此后按正常流程继续。
       setGameStarted(true)
-      // Đóng màn Dev (đợt 45): App ưu tiên showDev trước gameStarted, nên
-      // nếu không đóng Dev thì vẫn kẹt ở màn giả lập dù truyện đã tạo xong.
+      // 第 45 版，应用优先展示开发者页，进入游戏前必须关闭该页，以免卡在模拟界面。
       onEnterGame?.()
     } catch (err) {
       setError(err.message)
@@ -260,80 +251,77 @@ export default function SimulationTester({ onEnterGame }) {
     return (
       <div className="panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: 40 }}>
         <PokeballSpinner size={64} />
-        <div style={{ color: 'var(--text-mid)' }}>AI đang dựng chương truyện từ tình huống của bạn…</div>
+        <div style={{ color: 'var(--text-mid)' }}>AI 正根据你提供的情境创作章节……</div>
       </div>
     )
   }
 
   return (
     <div className="panel">
-      <h2 className="page-title">Giả lập chơi</h2>
+      <h2 className="page-title">模拟游玩</h2>
       <p className="page-subtitle">
-        Nhập một tình huống → AI gen chương truyện qua ĐÚNG pipeline chính (worldbook, đạo diễn, Semantic
-        State Engine, battle, shop, tóm tắt…) → nhảy thẳng vào màn chơi thật để test liên tục. Bỏ qua bước
-        tạo nhân vật cho nhanh.
+        输入情境后，AI 会通过正式游戏的完整流程生成章节，包括世界书、情境导演、语义状态引擎、对战、商店和摘要等。随后直接进入游戏，跳过角色创建，方便连续测试。
       </p>
 
       <div className="field">
-        <label>Tình huống / prompt khởi tạo</label>
+        <label>初始情境 / 提示词</label>
         <textarea
           value={scenario}
           onChange={(e) => setScenario(e.target.value)}
-          placeholder="VD: Nhân vật vừa bước vào một cửa hàng bách hoá ở Cerulean để mua đồ đi đường, chủ quán là một bà lão vui tính. Hoặc: một trận đấu bất ngờ với tên trộm Pokémon trong hẻm tối..."
+          placeholder="例如，角色刚走进华蓝市一家百货商店，准备购买旅途用品。店主是位风趣的老太太。也可以写一场在暗巷中与宝可梦小偷突然爆发的对战……"
           style={{ minHeight: 90 }}
         />
         <small style={{ color: 'var(--text-dim)' }}>
-          Muốn test shop thì tả cảnh vào cửa hàng; test battle thì tả gặp Pokémon/đối thủ; test biến thì
-          tả mua bán/ăn uống/di chuyển… Semantic State Engine sẽ tự hiểu các thay đổi từ chính văn, không cần tag.
+          测试商店时可描写进店场景。测试对战时可描写遇到宝可梦或对手。测试变量时可描写交易、饮食或移动。语义状态引擎会从正文中识别变化，无需标签。
         </small>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
         <div className="field">
-          <label>Tên</label>
+          <label>姓名</label>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="field">
-          <label>Thân phận</label>
+          <label>身份</label>
           <select value={identityKey} onChange={(e) => setIdentityKey(e.target.value)}>
             {IDENTITIES_V2.map((i) => <option key={i.key} value={i.key}>{i.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Vùng</label>
+          <label>地区</label>
           <select value={regionKey} onChange={(e) => { setRegionKey(e.target.value); setAreaKey(getRegion(e.target.value).areas[0].key) }}>
             {REGIONS.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Khu</label>
+          <label>区域</label>
           <select value={areaKey} onChange={(e) => setAreaKey(e.target.value)}>
             {region.areas.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
           </select>
         </div>
         <div className="field">
-          <label>Pokémon sẵn (tuỳ chọn, để test battle ngay)</label>
-          <input value={starterName} onChange={(e) => setStarterName(e.target.value)} placeholder="VD Blastoise — để trống = tay trắng" />
+          <label>初始宝可梦（可选，方便立即测试对战）</label>
+          <input value={starterName} onChange={(e) => setStarterName(e.target.value)} placeholder="例如 Blastoise，留空则不带宝可梦" />
           <small style={{ color: starterName.trim() && !starterEntry ? '#d94f4f' : 'var(--text-dim)' }}>
-            {starterName.trim() ? (starterEntry ? `✓ ${starterEntry.name} Lv12` : 'không khớp loài') : 'để trống nếu không cần'}
+            {starterName.trim() ? (starterEntry ? `✓ ${starterEntry.name} Lv.12` : '未匹配到对应种类') : '不需要时留空'}
           </small>
         </div>
         <div className="field">
-          <label>Tiền khởi tạo</label>
+          <label>初始资金</label>
           <input type="number" value={money} onChange={(e) => setMoney(e.target.value)} />
         </div>
       </div>
 
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginTop: 4 }}>
         <input type="checkbox" checked={giveItems} onChange={(e) => setGiveItems(e.target.checked)} />
-        Trang bị nhanh (Key Stone, Z-Ring, Dynamax Band, Tera Orb, Potion, Poké Ball) để test gimmick/đồ
+        快速装备钥石、Ｚ手环、极巨腕带、太晶珠、伤药和精灵球，用于测试特殊机制及道具
       </label>
 
       {error && <div className="status-pill status-pill--error" style={{ marginTop: 10 }}>{error}</div>}
 
       <div className="btn-row" style={{ marginTop: 14 }}>
         <button className="btn btn--primary" onClick={runSimulation}>
-          ▶ Giả lập & vào chơi
+          ▶ 模拟并进入游戏
         </button>
       </div>
     </div>

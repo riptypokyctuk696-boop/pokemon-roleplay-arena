@@ -1,9 +1,7 @@
 import { readLargeCache, writeLargeCache } from './browserCache.js'
 import { moveLookupId } from '../i18n/moveNames.js'
 
-// PokeAPI data chứa tên bản địa hoá theo language_id. Dùng jsDelivr trước vì
-// thân thiện hơn với người dùng quốc tế/Trung Quốc; raw GitHub là fallback.
-// Chỉ tải khi người dùng thật sự bật UI 中文 + tên chiêu theo UI.
+// PokeAPI 按 language_id 提供本地化名称。优先使用 jsDelivr，失败时回退到 GitHub 原始文件。仅当界面为中文且招式名称跟随界面时才下载。
 const CACHE_KEY = 'trainer-arena:move-names-zh-hans-v1'
 const CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 90
 const ZH_HANS_LANGUAGE_ID = '12'
@@ -92,15 +90,14 @@ export async function loadZhMoveNames() {
     try {
       const [movesCsv, namesCsv] = await Promise.all([fetchText(source.moves), fetchText(source.names)])
       const data = buildZhMoveNameMap(movesCsv, namesCsv)
-      if (Object.keys(data).length < 500) throw new Error('Catalog tên chiêu Trung không đầy đủ')
+      if (Object.keys(data).length < 500) throw new Error('中文招式名称表不完整')
       await writeLargeCache(CACHE_KEY, { savedAt: Date.now(), data })
       return data
     } catch (error) {
       lastError = error
     }
   }
-  // Nếu mạng/CDN tạm lỗi nhưng thiết bị từng tải catalog, dùng bản cache cũ
-  // thay vì làm UI quay về English hoàn toàn. Đây chỉ là dữ liệu hiển thị.
+  // 网络或 CDN 暂时出错时优先用设备上的旧缓存，避免招式名全部变回英文。此数据只用于显示。
   if (cachedData && Object.keys(cachedData).length > 500) return cachedData
-  throw lastError ?? new Error('Không tải được catalog tên chiêu tiếng Trung')
+  throw lastError ?? new Error('无法下载中文招式名称表')
 }

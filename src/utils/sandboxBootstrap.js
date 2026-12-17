@@ -10,7 +10,7 @@ export function saveSandboxBootstrap({ trainerId, party = [], pc = [] } = {}) {
     party,
     pc,
   }
-  try { localStorage.setItem(KEY, JSON.stringify(payload)) } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify(payload)) } catch { /** 忽略错误 */ }
 }
 
 export function loadSandboxBootstrap() {
@@ -23,9 +23,9 @@ export function loadSandboxBootstrap() {
 export function completeSandboxBootstrap(trainerId) {
   const current = loadSandboxBootstrap()
   if (!current || current.trainerId !== trainerId) return
-  try { localStorage.setItem(KEY, JSON.stringify({ ...current, status: 'complete', completedAt: Date.now() })) } catch { /* ignore */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...current, status: 'complete', completedAt: Date.now() })) } catch { /** 忽略错误 */ }
 }
 
 export function clearSandboxBootstrap() {
-  try { localStorage.removeItem(KEY) } catch { /* ignore */ }
+  try { localStorage.removeItem(KEY) } catch { /** 忽略错误 */ }
 }

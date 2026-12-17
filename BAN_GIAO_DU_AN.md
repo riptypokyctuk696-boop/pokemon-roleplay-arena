@@ -1,216 +1,103 @@
-# BÀN GIAO DỰ ÁN — TRAINER ARENA (Pokémon Roleplay × Battle Engine)
+# Trainer Arena 项目交接
 
-> Tài liệu này để mang sang một cuộc trò chuyện mới. Đọc hết phần **1-4**
-> trước khi sửa bất cứ thứ gì.
+本项目把 AI 互动小说与回合制宝可梦对战放在同一段旅程中。玩家创建训练家并输入行动，剧情模型续写，游戏引擎结算战斗、购物、治疗与队伍变化。维护者可先读下面的回合流程，再按模块排查故障。
 
----
+[项目与更新记录](README.md) · [构建和部署](DEPLOY.md) · [地图](public/maps/README.txt) · [音乐](public/music/README.txt)
 
-## 1. DỰ ÁN LÀ GÌ
+## 1. 运行环境与数据边界
 
-Web game nhập vai Pokémon bằng AI, tiếng Việt. Người chơi tạo nhân vật rồi
-chơi bằng cách gõ hành động; AI viết tiếp câu chuyện. Có hệ chiến đấu theo
-lượt đúng công thức game gốc (IV/EV/nature/EXP), cửa hàng, túi đồ, bản đồ
-vùng, nhạc nền theo ngữ cảnh, và 3 lớp trí nhớ dài hạn.
+- 前端使用 React 18、Vite 5 和 JavaScript。源码入口为 `src/main.jsx`，页面切换由 `src/App.jsx` 控制。简体中文的内部语言键为 `zh`，HTML 语言标记为 `zh-CN`。
+- 游戏没有账号服务器。当前进度和设备设置使用浏览器 `localStorage`，大体积缓存、历史归档、存档槽和回合检查点还使用 IndexedDB。键名、存档字段和个体 UID 需保持兼容。
+- 玩家自行配置兼容 OpenAI 聊天接口的服务。模型请求会携带相应的剧情或状态片段。使用中转时，密钥和请求内容经过站点的 `/api-bridge`。发布前请检查源码和构建产物中有没有个人密钥、调试记录和存档。
+- 原项目曾在 Cloudflare Workers 和 Netlify 公开测试，并通过 Discord 收集问题。[原交接说明](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/blob/169f8bba1221af3cb4d0135d7f329bd878e79cc7/BAN_GIAO_DU_AN.md) 中的站点与仓库属于当时的测试环境，当前部署请以实际配置为准。
 
-**Đang ở giai đoạn BETA CÔNG KHAI** — có người chơi thật, báo lỗi qua Discord.
+## 2. 修改代码时要检查的事项
 
-- **Frontend thuần**, không có backend riêng. React 18 + Vite 5, JavaScript
-  (không TypeScript).
-- **Không có tài khoản, không có server lưu dữ liệu.** Mọi thứ nằm trong
-  `localStorage` của trình duyệt người chơi.
-- **API key do TỪNG NGƯỜI CHƠI tự nhập** trong app (OpenAI-compatible:
-  OpenAI, OpenRouter, proxy Gemini…). Dự án không kèm key nào.
+1. 运行 `npm run lint`。项目使用 `no-undef` 检查未声明变量。过去缺少 `animeApiConfig` 绑定时，构建能完成，玩家却无法继续回合。
+2. 单独执行 `npm run build`。检查 JSX、静态资源和生产构建，尤其注意 JSX 中的注释位置。
+3. 给公式、解析、名称识别和去重逻辑补回归用例。用 Node 测试纯 JS，涉及 JSX 时先经构建工具转换或在浏览器里验证。
+4. 在调用 React 状态更新函数前算好本次结算的结果。更新回调可能延迟执行或重跑，不能靠回调给外部变量赋值后立刻读取。经验遗漏和商店覆盖状态都曾由此引起。
+5. 对影响游戏进度的模型输出做本地校验。例如，正文提前写出胜负时，先截断或重写，再决定能否进入战斗。
+6. 用旧存档检查迁移。对缺少 `uid`、`exp`、个体性别、检查点或收据的记录保留回退路径。修改存档相关代码前先导出副本。
+7. 注释写清触发条件和修复原因。更新日志应区分当前行为、旧版限制、实测结果和待验证内容。
 
-### Link đang chạy
-- Bản chính: `https://pokemon-roleplay-arena.anhyeuem1f2.workers.dev`
-  (Cloudflare Workers)
-- Bản dự phòng: `https://pokemonroleplayarena.netlify.app` (Netlify)
-- Repo: `github.com/anhyeuem1f2-glitch/pokemon-roleplay-arena`
+## 3. 模块与回合流程
 
----
+| 位置 | 职责 |
+| --- | --- |
+| `src/context/GameContext.jsx` | 游戏状态、持久化、队伍与设置 |
+| `src/components/` | 建档、聊天、单打与双打、商店、地图、PC、存读档及审核面板 |
+| `src/i18n/` | 界面语言、剧情语言、招式与商店显示名 |
+| `src/data/` | 物种、属性、捕捉、成长、世界进度、生态、地点、音乐和商店规则 |
+| `src/utils/` | 组装提示词、清理文本、证据检查、记忆、存档与分支恢复 |
+| `src/services/` | 模型请求、语义提取、事件账本、行动选项和在线资料 |
+| `public/maps/`、`public/music/` | 可选媒体文件，命名规则见各目录说明 |
+| `worker/`、`functions/`、`netlify/` | 可选的服务端 API 中转，配置见部署文档 |
 
-## 2. QUY TẮC LÀM VIỆC (quan trọng — đọc kỹ)
+### 从输入到下一回合
 
-Những quy tắc này rút ra từ các lỗi ĐÃ XẢY RA trong dự án. Vi phạm là lặp
-lại đúng lỗi cũ.
+1. `IntroScreen.jsx` 处理开局，`RoleplayChat.jsx` 处理常规回合。发送前保存检查点。`buildMainMessages.js` 汇总预设、世界书、原作资料、故事基调、玩家能力、队伍性格与记忆。
+2. `aiClient.js` 请求模型。`outputCleanup.js` 提取正文并清除预设脚手架。开战时检查参战者与对手，保留到准备出手的位置。引擎据此接管战斗。
+3. 对战、购物、治疗和 PC 操作由本地逻辑结算。`gameplayLedger.js` 将事件与来源消息关联，记录实际提交结果。`gameplayEngine.js` 对照收据判断正文是否只是复述，过滤已结算事件。
+4. 有新变化时，`semanticStateEngine.js` 等模块从可见正文提取候选事件，核对所有权、数量、完成状态和原句。缺失或冲突的类别再做专项审核。有效空事件列表与空白、损坏的模型回复分开处理。
+5. 等待状态审核与提交完成后再开放下一回合。回复下方的 🧬 面板可核对原文、已应用变化和收据。修改分支时连同相关状态一起恢复，避免只删除正文。
+6. 记忆按需更新。`storySummary.js` 维护滚动摘要，`storyNotebook.js` 以关键词召回人物和事实，`storyMemory.js` 使用可选的向量服务检索相关情节。`storyArchive.js` 另存长期历史，方便回查和补录。
 
-1. **Luôn chạy `npm run lint` trước khi giao bản.** Rule `no-undef`. Từng có
-   bug `animeApiConfig is not defined` làm **hỏng mọi lượt chơi** của toàn bộ
-   người chơi, chỉ vì quên destructure một biến từ context — build vẫn xanh,
-   chỉ lộ ra lúc chạy thật.
-2. **Luôn `npm run build` trước khi giao.** Đã từng đặt sai chỗ một comment
-   JSX làm vỡ build.
-3. **Viết test cho mọi logic thuần** (công thức, parser, dò chuỗi). Chạy bằng
-   `node --input-type=module`. File `.jsx` phải bundle qua esbuild trước khi
-   test. Đã có ~100 test rải rác trong lịch sử; luôn chạy lại nhóm regression
-   khi đụng vào `outputCleanup`, `storyStateProtocol`, `pokemonSpecies`.
-4. **KHÔNG lấy kết quả ra từ trong hàm cập nhật state của React.** React chạy
-   updater ở pha render, không đồng bộ. Đã dính 2 lần (EXP không chạy, shop
-   clobber state). Tính trước → rồi mới `setState`.
-5. **Không tin model tuân thủ chỉ dẫn.** Nếu model làm sai gây hỏng trải
-   nghiệm (VD viết tiếp sau `[[BATTLE]]`), phải **chặn ở phía app** chứ đừng
-   chỉ dặn kỹ hơn trong prompt.
-6. **Tương thích ngược với save cũ.** Người chơi đang có ván dở. Thêm trường
-   mới cho Pokémon/state phải có nhánh fallback (VD mon cũ không có `exp`,
-   không có `uid`).
-7. **Comment bằng tiếng Việt, giải thích TẠI SAO** (nhất là chỗ sửa bug: ghi
-   rõ triệu chứng người chơi báo). Toàn bộ code hiện tại theo lối này.
-8. **Ghi changelog vào `README.md`** theo từng "đợt" (đợt 1 → 69). Mỗi đợt
-   ghi rõ bug gốc, nguyên nhân, cách sửa.
+### 旧版标签与维护边界
 
----
+早期 `storyStateProtocol.js` 支持在行内识别 `[[MONEY]]`、`[[POKEMON]]`、`[[REL]]`、`[[BODY]]`、`[[HUNGER]]`、`[[NPC]]`、`[[FACT]]`、`[[SHOP]]`、`[[DATE]]`、`[[TRAIN]]`、`[[MOVE]]` 和 `[[BATTLE]]` 等标记。仍需兼容旧数据和回退路径。判断所有权、金钱与物品时应查看实际正文、个体身份和已提交事件，避免标签与语义提取各结算一次。
 
-## 3. KIẾN TRÚC
+## 4. 关键公式与存档约束
 
-```
-src/
-├── App.jsx                 điều hướng: title → wizard → màn chơi; cờ ẩn Dev
-├── context/GameContext.jsx TOÀN BỘ state game + persist localStorage
-├── components/             (35 file) UI
-├── data/                   (21 file) dữ liệu + công thức game
-├── utils/                  (19 file) prompt, trí nhớ, làm sạch output, save
-└── services/               aiClient (gọi API), stateExtractor, wikiLookup
-functions/api-bridge.js     cầu nối CORS (Cloudflare Pages)
-worker/index.js             điểm vào Cloudflare Workers (+ route /api-bridge)
-netlify/edge-functions/     cầu nối CORS bản Netlify
-wrangler.jsonc              cấu hình deploy Workers
-public/music/               20 file nhạc + README bảng đối chiếu
-```
+| 项目 | 维护要点 |
+| --- | --- |
+| 能力值 | 个体值 IV 每项 0–31，努力值 EV 每项最多 252，合计最多 510。25 种性格包括中性性格，其余对相应能力有约 10% 的增减。性格描述还会进入剧情提示。 |
+| 经验 | `pokemonSpecies.js` 以 `n³` 表示达到 n 级的总经验。基础经验由种族值总和估算，再按对手等级和训练家倍率 1.5 计算。普通上限为 100 级，特殊个体查 `maxLevelForPokemon`。 |
+| 训练与时间 | 基础训练收益约为下一级所需经验的 8% × 强度（1–3）。自然经过每天约 2%，单次最多计 30 天。已完成且能确定参与者的训练可按项目增加 1–3 点 EV。 |
+| 野生捕捉 | `battleCapture.js` 综合 HP、捕获率、球种、异常状态和能力加成。普通判定限制为 1%–95%，大师球为 100%。投球失败也消耗普通库存。训练家对战禁用投球。 |
+| 个体与进化 | `isSameMon` 和 `syncMonInParty` 优先比较 UID，兼容缺少 UID 的旧记录。进化保留个体身份。队伍最多六只，多出的个体进入 PC。 |
+| 保存与恢复 | `saveManager.js` 管理三个存档槽、最新回合检查点和每位训练家最近 96 个分支检查点。设备级 API 配置与可重建缓存按排除表过滤。清除站点数据、切换浏览器或更换站点前先导出备份。 |
 
-### Luồng một lượt chơi
-```
-Người chơi gõ → RoleplayChat.callAI()
-  → buildMainApiMessages() gom: preset + worldbook + lorebook + tư liệu canon
-     + tông truyện + tính cách/thiên phú + đội hình&tính cách Pokémon
-     + trí nhớ (3 lớp) + quyền tự do sáng tạo
-  → aiClient.chatCompletion()  [gọi thẳng, CORS chặn thì tự vòng qua /api-bridge]
-  → outputCleanup: bóc <content>, gỡ scaffold preset, gộp jp/vn, CẮT sau [[BATTLE]]
-  → storyStateProtocol.parseStoryStateTags(): bóc [[MONEY]] [[FACT]] [[TRAIN]]…
-  → áp biến vào context → lưu message kèm meta (viewer 🧬)
-  → chạy nền: tóm tắt cốt truyện + API cập nhật biến + ghi ký ức vector
-```
+## 5. 常见故障
 
-### Ba lớp trí nhớ
-1. **Ký ức vector** (`storyMemory.js`) — cần API embedding, truy hồi diễn
-   biến cũ liên quan.
-2. **Tóm tắt cốt truyện** (`storySummary.js`) — chạy mỗi lượt bằng API chính.
-3. **Sổ tay keyword** (`storyNotebook.js`) — NPC + FACT kiểu World Info,
-   nhiều từ khoá kích hoạt cho mỗi entry.
+| 现象 | 排查顺序 |
+| --- | --- |
+| 能列出模型，正文请求失败 | 检查实际聊天请求 `POST /chat/completions`、服务商规定的基础地址、模型名和鉴权。模型列表与聊天走不同路径。 |
+| 浏览器报告 `Failed to fetch` | 检查地址是否缺少 `/v1`、服务是否允许浏览器跨域访问，以及 `/api-bridge` 是否返回 JSON。本机或局域网地址只能直连。 |
+| `finish_reason: length` 且正文为空 | 推理可能耗尽生成预算。核对模型限制、响应中的使用量和重试记录。 |
+| 长回合中断或出现 524 | 区分模型首字延迟、站点中转超时与客户端主动中止。确认上游支持流式响应，尝试缩短上下文或切换模型。 |
+| 正文已更新但数值没变 | 检查状态提取是否完成，查看 🧬 面板中被拒绝的候选项、原句、UID 和已有收据。重扫前先确认操作是否已结算。 |
+| 读档后成员错位或重复 | 对照 UID、来源消息、PC 与队伍快照，检查进化、分支回滚和同种多只的情况。 |
 
-### Giao thức tag trạng thái (`storyStateProtocol.js`)
-AI khai thay đổi bằng tag, app parse và áp:
-`[[MONEY ±n]]` `[[POKEMON Tên | Lv.n]]` `[[REL Tên=±n | ghi chú]]`
-`[[BODY bộ_phận=±n]]` `[[HUNGER người|pokemon ±n]]` `[[NPC Tên | mô tả]]`
-`[[FACT từ khoá 1, từ khoá 2 | nội dung]]` `[[SHOP Tên | loại]]`
-`[[DATE +n]]` `[[DATE buổi=sáng]]` `[[TRAIN 1-3]]` `[[MOVE nơi đến]]`
-`[[BATTLE]]`
+## 6. 旧版待办的现状
 
-> Tag **match ở bất kỳ đâu trong bài** (không neo dòng) — model hay nhét tag
-> giữa câu, neo dòng làm tag câm hoàn toàn (bug tiền không trừ ở đợt 47).
+- 动画式对战测试器仍位于开发工具中。主流程使用单打和双打引擎。旧说明中的 `?dev=1` 已失效，开发页由 `App.jsx` 的管理员状态控制。
+- 单打已保存能力变化等级等现场数据，也有为倒下的后备成员选择复活道具的流程。改动后仍需测试暂停、刷新、换人和道具扣除。
+- 训练家面板使用 `PlayerHUD.jsx` 内的 `InventoryPanel`，战斗背包使用 `BagPanel.jsx`。调整物品显示或使用条件时需同时核查两个入口。
+- Dot70 的三个预设天赋已停用。检查自定义能力时应走 `playerPerks.js` 现有入口，并核对当前游戏模式的限制。剧情描述不保证自动产生数值效果。
+- 世界进度和徽章已有 `worldProgress.js` 与 `WorldProgressModal.jsx`。新增剧情时要核实实际进度是否随之改变。
 
----
-
-## 4. HỆ THỐNG GAME (công thức)
-
-- **IV/EV/Nature**: đúng công thức Gen 3+. IV 0-31 random lúc sinh, EV
-  0-252/chỉ số & ≤510 tổng, 25 nature ±10%. Test khớp 100% ví dụ chuẩn
-  Bulbapedia (Garchomp Lv.78 Adamant → 289/278/193/135/171/171).
-- **EXP**: nhóm Medium Fast (tổng EXP đạt cấp n = n³). Hạ đối thủ: `b×L/7`,
-  base-yield suy từ BST, trainer ×1.5. Luyện tập `[[TRAIN]]` ≈ 8% quãng
-  đường/buổi, ngày trôi ≈ 2%/ngày (chặn tối đa 30 ngày mỗi lần để không lách
-  bằng "ngủ 999 ngày").
-- **Nature ảnh hưởng HÀNH VI**, không chỉ chỉ số — `NATURE_BEHAVIOR` bơm vào
-  prompt mỗi lượt.
-- **Bắt Pokémon**: máu thấp + trạng thái ngủ/đóng băng + loại bóng, huyền
-  thoại bị trừ nặng, luôn kẹp 3-95%.
-- **Mỗi cá thể có `uid`** cố định trọn đời — đồng bộ `playerMon` ↔ `party`
-  phải dùng `isSameMon`/`syncMonInParty`, **không khớp theo tên**.
-
----
-
-## 5. HẠ TẦNG & CÁC BẪY ĐÃ GẶP
-
-### Cầu nối CORS `/api-bridge`
-Nhiều proxy AI (VD `gcli.*`) **không gửi header CORS** → trình duyệt chặn.
-SillyTavern gọi được vì ST là server chạy trên máy người dùng. Giải pháp:
-Worker/Edge Function chuyển tiếp phía máy chủ.
-
-- App **gọi thẳng trước**, chỉ khi lỗi mạng/CORS mới vòng qua cầu nối, rồi
-  **ghi nhớ vào localStorage** để phiên sau đi thẳng đường đúng.
-- Khi đi qua cầu nối thì **bật `stream: true`** — nếu không, phản hồi chậm sẽ
-  bị Cloudflare cắt (**lỗi 524**, ngưỡng 100 giây).
-- Kiểm tra cầu nối sống: mở `<link>/api-bridge` → phải ra JSON
-  `{"ok":true,"bridge":"online"}`.
-
-### Bẫy khác đã gặp
-| Triệu chứng | Nguyên nhân thật |
-|---|---|
-| "Kiểm tra kết nối OK nhưng vào chơi lỗi" | nút test gọi `GET /models`, còn lúc chơi gọi `POST /chat/completions` — hai đường khác nhau. Nay test đúng đường thật |
-| "Failed to fetch / CORS" | thường là **thiếu `/v1`** trong Base URL → 404 không kèm header CORS. App tự thử thêm `/v1` |
-| "Phản hồi rỗng (finish_reason: length)" | model *thinking* đốt hết token vào phần suy nghĩ. Mặc định maxTokens 8192, tự thử lại ×4 một lần |
-| Lỗi 524 | Cloudflare cắt sau 100s — giảm max tokens / đổi model nhanh hơn |
-| Nút Dev vẫn hiện trên bản deploy | app có **2 nút Dev** (header + màn hình chính), đợt 48 chỉ ẩn 1. Bài học: `grep -rn` toàn bộ điểm vào |
-
-### Deploy
-Cloudflare Workers (chính): build `npm run build`, deploy `npx wrangler deploy`.
-Dashboard 2026 đã bỏ luồng tạo Pages mới cho tài khoản mới.
-Netlify Free chỉ có 300 credit/tháng (mỗi deploy 15) — hết là **site tạm dừng**.
-
----
-
-## 6. VIỆC CÒN TỒN (ưu tiên từ trên xuống)
-
-1. **Combat Anime chưa mở** — `AnimeBattleTester.jsx` đã có nhưng nằm trong
-   Dev mode, chưa nối vào luồng chơi chính. Slot API của nó đã bị đổi vai
-   thành "API chau chuốt văn phong".
-2. **Bấm Ẩn giữa trận reset bậc chỉ số** (buff/debuff) — đã biết, chấp nhận
-   tạm trong beta.
-3. **Item `revive`** chưa dùng được trong trận (chưa có luồng chọn Pokémon đã
-   gục để hồi sinh).
-4. **Túi đồ trên HUD** vẫn là `InventoryPanel` cũ (đã phân nhóm, hoạt động
-   tốt) — có thể thống nhất sang `BagPanel` mới cho đồng bộ giao diện.
-5. ~~**Thiên phú mới chỉ ảnh hưởng lời kể**~~ — ĐÃ XỬ LÝ MỘT PHẦN ở đợt 70:
-   có lớp `playerPerks.js` (thiên phú CƠ CHẾ) áp thẳng vào số liệu — Max
-   IV/EV khi sở hữu, EXP luyện tập ×2, tỉ lệ bắt +15%; sửa được giữa truyện
-   qua `TraitsModal` mở từ HUD. CÒN LẠI: các SUPERPOWERS kể chuyện (Psychic,
-   Aura...) vẫn chưa có hiệu ứng thật trong trận.
-6. **Chưa có gym/huy hiệu như tuyến chính** — dữ liệu canon đã có
-   (`canonTrainers.js`) nhưng chưa thành hệ thống tiến trình.
-
----
-
-## 7. CÁCH CHẠY
+## 7. 本地运行与发布前核对
 
 ```bash
-npm install
-npm run dev      # localhost:5173 (KHÔNG có /api-bridge — cần proxy hỗ trợ CORS)
-npm run build    # ra dist/
-npm run lint     # no-undef — BẮT BUỘC chạy trước khi giao bản
+npm ci
+npm run dev
 ```
 
-Chế độ Dev: mặc định **ẩn ở mọi môi trường**, mở bằng `?dev=1` trên URL.
+按终端显示的地址访问，默认是 `http://localhost:5173/`。在另一终端依次运行以下检查。
 
----
+```bash
+npm run lint
+node --test tests/*.test.mjs
+node test-dot70.mjs
+npm run build
+npm run preview
+```
 
-## 8. QUY TRÌNH CẬP NHẬT LÊN WEB
+仓库的自动化用例位于 `tests/` 和 `test-dot70.mjs`。历史日志提到的其他独立脚本可能只收录在旧版完整包中。每次交接以实际运行结果为准。
 
-1. Sửa code → `npm run lint` → `npm run build` → chạy test.
-2. Ghi changelog vào `README.md` (đợt tiếp theo).
-3. Upload thư mục `src` lên GitHub (kéo-thả, ghi đè) → Commit.
-   - Đụng nhạc thì upload cả `public`; đụng cấu hình deploy thì upload
-     `wrangler.jsonc` / `worker/` / `functions/`.
-4. Cloudflare tự build (~1-2 phút) → mở link, **Ctrl+Shift+R**.
+发布时连同改动的资源、配置和相应平台的中转文件一起更新。构建完成后刷新页面，逐项验证新建与读档、开战与恢复、结算、重生成、导出导入，以及窄屏和宽屏布局。详见 [部署指南](DEPLOY.md)。
 
----
+## 8. 收集与复现反馈
 
-## 9. NGƯỜI DÙNG LÀ AI
-
-Chủ dự án làm card nhân vật cho SillyTavern, **không phải lập trình viên** —
-thao tác qua giao diện web (GitHub upload, dashboard Cloudflare), không dùng
-dòng lệnh git. Khi hướng dẫn:
-- Nói rõ **bấm vào đâu**, tránh thuật ngữ không cần thiết.
-- Khi lỗi do phía mình thì **nhận thẳng**, đừng đổ cho người dùng.
-- Người chơi beta báo lỗi bằng tiếng Việt đời thường, thường mô tả **triệu
-  chứng** chứ không phải nguyên nhân ("lỗi underfiend" hoá ra là chữ
-  `undefined`; "đánh con nào cũng ra Charmander" hoá ra là hàm dò tên sắp xếp
-  theo độ dài). **Luôn đọc code để tìm nguyên nhân thật, đừng đoán.**
+原项目维护者熟悉 SillyTavern 角色卡，常使用 GitHub 网页和托管控制台。说明操作时写明页面、按钮和预期结果。收集问题时记录版本、浏览器、游戏模式、最短复现步骤和脱敏后的报错。例如「总遇到小火龙」曾源于物种名称匹配顺序。先沿代码路径复现，再定位原因，避免仅凭玩家描述下结论。

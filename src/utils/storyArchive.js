@@ -1,20 +1,14 @@
-// ============ BIÊN NIÊN SỬ CHÍNH XÁC DÀI HẠN (đợt 88) ============
-// Vector memory cũ hữu ích cho liên tưởng ngữ nghĩa nhưng từng cắt ở 400 lượt.
-// Kho này giữ từng trao đổi trong IndexedDB, không tự xoá lượt cũ. Truy hồi
-// lai: tên/từ khoá chính xác + mốc "lượt N/chương N/lần đầu". Vì vậy một chi
-// tiết ở lượt 5 vẫn có đường quay lại sau hàng nghìn lượt mà không phải nhồi
-// toàn bộ 2000 lượt vào context model.
+// 长期剧情档案（第 88 次更新）。向量记忆可用于语义联想，但最多只保留 400 回合。这里将每轮对话写入 IndexedDB，不自动删除早期记录。联合检索名称、关键词及回合、章节和首次出现等时间线索，无需将整部故事塞进模型上下文。
 
 const DB_NAME = 'trainer-arena-story-archive'
 const DB_VERSION = 2
 const STORE = 'exchanges'
 export const ARCHIVE_CHAPTER_SIZE = 20
-// Giữ gần như trọn một lượt chính văn chuẩn 300-600 từ; IndexedDB chịu dữ
-// liệu lớn tốt hơn localStorage nên không cần hy sinh nửa sau của cảnh.
+// IndexedDB 容量较大，可保留通常为 300 至 600 词的大部分剧情，无需舍弃场景后半段。
 const MAX_SIDE = 6000
 const MAX_RESULTS = 8
 
-// Token đã được bỏ dấu trước khi so, nên stopword cũng để ở dạng đã fold.
+// 词元比较前已去掉音标，停用词也使用相同形式。
 const STOP = new Set('va la cua co mot nhung cac cho voi trong nay do toi ta minh ban nguoi pokemon dien bien dang da se thi ma duoc tu tai nhu khong hay vua rat cung lai di tiep noi lam xem den ve ra vao len xuong'.split(' '))
 const memoryFallback = new Map()
 
@@ -44,7 +38,7 @@ export function makeArchiveEntry(userText, assistantText, turn, storyTurn = null
   const safeStoryTurn = Math.max(1, Number(storyTurn) || Math.ceil(safeTurn / 2) || 1)
   const user = clip(userText)
   const assistant = clip(assistantText)
-  const text = user ? `Người chơi: ${user}\nDiễn biến: ${assistant}` : assistant
+  const text = user ? `玩家：${user}\n剧情：${assistant}` : assistant
   return {
     id: exchangeId(safeTurn, namespace),
     namespace: archiveNamespace(namespace),
@@ -61,7 +55,7 @@ export function makeArchiveEntry(userText, assistantText, turn, storyTurn = null
 }
 
 function openDb() {
-  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB không khả dụng'))
+  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB 不可用'))
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
@@ -77,7 +71,7 @@ function openDb() {
       }
     }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Không mở được kho biên niên sử'))
+    request.onerror = () => reject(request.error ?? new Error('无法打开剧情档案库'))
   })
 }
 
@@ -89,10 +83,10 @@ async function withStore(mode, callback) {
       const store = tx.objectStore(STORE)
       let request
       try { request = callback(store) } catch (error) { reject(error); return }
-      request.onerror = () => reject(request.error ?? new Error('Lỗi kho biên niên sử'))
+      request.onerror = () => reject(request.error ?? new Error('剧情档案库出错'))
       tx.oncomplete = () => resolve(request.result ?? null)
-      tx.onabort = () => reject(tx.error ?? new Error('Giao dịch biên niên sử bị huỷ'))
-      tx.onerror = () => reject(tx.error ?? new Error('Lỗi giao dịch biên niên sử'))
+      tx.onabort = () => reject(tx.error ?? new Error('剧情档案事务已取消'))
+      tx.onerror = () => reject(tx.error ?? new Error('剧情档案事务出错'))
     })
   } finally { db.close() }
 }
@@ -101,11 +95,11 @@ export async function archiveExchange(userText, assistantText, turn, storyTurn =
   const entry = makeArchiveEntry(userText, assistantText, turn, storyTurn, namespace)
   if (!entry.text) return null
   memoryFallback.set(entry.id, entry)
-  try { await withStore('readwrite', (store) => store.put(entry)) } catch { /* RAM vẫn giữ được trong phiên */ }
+  try { await withStore('readwrite', (store) => store.put(entry)) } catch { /** 本次会话仍有内存副本 */ }
   return entry
 }
 
-/** Nâng cấp save cũ theo lô trong một transaction, không gọi API và không sửa messages. */
+/** 在单个事务内批量升级旧存档，不调用 API，也不改动原消息。 */
 export async function backfillArchiveFromMessages(messages, namespace = 'legacy') {
   const list = Array.isArray(messages) ? messages : []
   const entries = []
@@ -130,11 +124,11 @@ export async function backfillArchiveFromMessages(messages, namespace = 'legacy'
       const store = tx.objectStore(STORE)
       for (const entry of entries) store.put(entry)
       tx.oncomplete = resolve
-      tx.onabort = () => reject(tx.error ?? new Error('Backfill biên niên sử bị huỷ'))
-      tx.onerror = () => reject(tx.error ?? new Error('Lỗi backfill biên niên sử'))
+      tx.onabort = () => reject(tx.error ?? new Error('已取消补录剧情档案'))
+      tx.onerror = () => reject(tx.error ?? new Error('补录剧情档案失败'))
     })
     db.close()
-  } catch { /* IndexedDB không có: RAM vẫn dùng được trong phiên */ }
+  } catch { /** IndexedDB 不可用时仍可读取本次会话的内存副本 */ }
   return entries.length
 }
 
@@ -146,11 +140,11 @@ async function listArchiveEntries(namespace = 'legacy') {
       for (const entry of records) memoryFallback.set(entry.id, entry)
       return records.filter((entry) => archiveNamespace(entry.namespace) === wanted)
     }
-  } catch { /* dùng RAM */ }
+  } catch { /** 使用内存副本 */ }
   return [...memoryFallback.values()].filter((entry) => archiveNamespace(entry.namespace) === wanted)
 }
 
-/** Snapshot nhẹ cho Sổ tay; mặc định chỉ trả 200 mục mới nhất nhưng count là toàn bộ. */
+/** 笔记本的精简快照默认返回最新 200 条记录，count 为总条数。 */
 export async function getArchiveSnapshot(limit = 200, namespace = 'legacy') {
   const entries = (await listArchiveEntries(namespace)).sort((a, b) => (a.turn ?? 0) - (b.turn ?? 0))
   return {
@@ -196,7 +190,7 @@ export function scoreArchiveEntries(entries, queryText, { maxTurn = Infinity, to
   return scored.sort((a, b) => b.score - a.score || a.turn - b.turn).slice(0, topK)
 }
 
-/** Truy hồi từ chính mảng messages để save cũ được lợi ngay, chưa cần đợi backfill IndexedDB. */
+/** 直接从消息数组检索，让旧存档无需等待 IndexedDB 回填。 */
 export function recallFromTranscript(messages, queryText, { maxTurn = Infinity, topK = MAX_RESULTS } = {}) {
   const entries = []
   const list = Array.isArray(messages) ? messages : []
@@ -234,11 +228,11 @@ export async function forgetArchiveRange(turnFrom, turnTo, namespace = 'legacy')
       const store = tx.objectStore(STORE)
       for (const entry of targets) store.delete(entry.id)
       tx.oncomplete = resolve
-      tx.onabort = () => reject(tx.error ?? new Error('Xoá nhánh biên niên sử bị huỷ'))
-      tx.onerror = () => reject(tx.error ?? new Error('Lỗi xoá nhánh biên niên sử'))
+      tx.onabort = () => reject(tx.error ?? new Error('已取消删除剧情档案分支'))
+      tx.onerror = () => reject(tx.error ?? new Error('删除剧情档案分支失败'))
     })
     db.close()
-  } catch { /* ignore */ }
+  } catch { /** 忽略错误 */ }
 }
 
 export async function clearArchive(namespace = null) {
@@ -247,15 +241,15 @@ export async function clearArchive(namespace = null) {
     return
   }
   memoryFallback.clear()
-  try { await withStore('readwrite', (store) => store.clear()) } catch { /* ignore */ }
+  try { await withStore('readwrite', (store) => store.clear()) } catch { /** 忽略错误 */ }
 }
 
-/** Đóng gói toàn bộ biên niên của một hành trình vào save/file xuất. */
+/** 将本次旅程的全部剧情档案打包进存档或导出文件。 */
 export async function exportArchiveEntries(namespace = 'legacy') {
   return (await listArchiveEntries(namespace)).map((entry) => ({ ...entry, terms: [...(entry.terms ?? [])] }))
 }
 
-/** Khôi phục biên niên khi tải ô save hoặc nạp file trên thiết bị khác. */
+/** 读取存档槽或在其他设备导入文件时恢复剧情档案。 */
 export async function importArchiveEntries(entries, namespace = 'legacy', { replace = true } = {}) {
   const wanted = archiveNamespace(namespace)
   if (replace) await clearArchive(wanted)
@@ -272,11 +266,11 @@ export async function importArchiveEntries(entries, namespace = 'legacy', { repl
       const store = tx.objectStore(STORE)
       for (const entry of prepared) store.put(entry)
       tx.oncomplete = resolve
-      tx.onabort = () => reject(tx.error ?? new Error('Khôi phục biên niên sử bị huỷ'))
-      tx.onerror = () => reject(tx.error ?? new Error('Lỗi khôi phục biên niên sử'))
+      tx.onabort = () => reject(tx.error ?? new Error('已取消恢复剧情档案'))
+      tx.onerror = () => reject(tx.error ?? new Error('恢复剧情档案失败'))
     })
     db.close()
-  } catch { /* IndexedDB không khả dụng: bản RAM vẫn có hiệu lực trong phiên */ }
+  } catch { /** IndexedDB 不可用时，内存副本在本次会话中仍然有效 */ }
   return prepared.length
 }
 

@@ -1,15 +1,11 @@
-// ============ OFFLINE SIMPLIFIED CHINESE UI CATALOG (đợt 127) ============
-// Bản dịch Trung được đóng gói cùng source để người chơi ở Trung Quốc đại lục
-// không phụ thuộc Google Translate/Google domains khi đang chạy game.
-// Chỉ dịch UI; chính văn roleplay, input người chơi, payload debug và dữ liệu
-// do model sinh vẫn giữ nguyên ngôn ngữ gốc.
+// 简体中文离线词典（第 127 版）。左侧旧文案用作历史界面的查找键。不需要在线翻译，不改写剧情、用户输入或模型调试数据。
 
 export const ZH_STATIC_CATALOG = Object.freeze({
   '· đã kiểm tra, không có sự kiện mới': '· 已检查，无新事件',
   'đã kiểm tra, không có sự kiện mới': '已检查，无新事件',
   '· hợp lệ: không có thay đổi': '· 有效：无需更新',
   'hợp lệ: không có thay đổi': '有效：无需更新',
-  // ---- Màn hình chính / điều hướng ----
+  // 主界面与导航
   'Thế giới nhập vai của huấn luyện viên Pokémon': '宝可梦训练家角色扮演世界',
   'Sẵn sàng bắt đầu hành trình.': '准备开始旅程。',
   '▶ Tiếp tục hành trình': '▶ 继续旅程',
@@ -33,7 +29,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   '✦ Bắt đầu hành trình': '✦ 开始旅程',
   'Bắt đầu câu chuyện': '开始故事',
 
-  // ---- Wizard tạo nhân vật ----
+  // 角色创建向导
   'Chế độ': '模式',
   'Hồ sơ': '档案',
   'Thân phận': '身份',
@@ -75,7 +71,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Giao dịch multiplayer thử nghiệm chỉ xuất hiện ở': '实验性多人交换仅在',
   '. Anime và Sandbox có thể linh hoạt trong lời kể nhưng không được tạo gói chuyển quyền sở hữu Pokémon.': '。Anime 与沙盒模式在叙事上可以更灵活，但不能创建用于转移宝可梦所有权的交换包。',
 
-  // ---- Thân phận ----
+  // 身份
   'Thân phận quyết định cách thế giới nhìn bạn và những biến cố tự tìm tới bạn (Đạo diễn tình huống dùng đúng pool của thân phận này). Chọn một — hoặc tự viết ở cuối danh sách.': '身份决定世界如何看待你，以及哪些事件会自然找上门（情境导演会使用该身份对应的事件池）。选择一个，或在列表末尾自行填写。',
   'KHỞI ĐẦU MỞ': '自由开局',
   'Khởi đầu mở': '自由开局',
@@ -113,7 +109,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Mô tả: xuất phát điểm xã hội, nghề/kỹ năng, ràng buộc, rắc rối đặc trưng...': '描述：社会起点、职业/技能、约束、典型麻烦……',
   'Thân phận tự tạo cần ít nhất phần mô tả — hoặc chọn một thân phận có sẵn.': '自定义身份至少需要填写描述，或者选择一个现成身份。',
 
-  // ---- 30 thân phận: tên ----
+  // 三十种身份名称
   'Tân binh tự do': '自由新人',
   'Làm thuê nông trại Pokémon': '宝可梦农场帮工',
   'Dân chài': '渔家子弟',
@@ -145,7 +141,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Con nhà thương lái rong': '行商家庭子弟',
   'Con nhà trại nhân giống': '培育屋家庭子弟',
 
-  // ---- 30 thân phận: mô tả ----
+  // 三十种身份说明
   'Một người trẻ bình thường vừa đủ tuổi lấy giấy phép trainer — không ràng buộc, không tài sản, mọi thứ phía trước.': '一个刚到领取训练家执照年龄的普通年轻人——没有束缚，也没有资产，一切都在前方等待。',
   'Lớn lên giữa chuồng trại Miltank và ruộng berry — quen lao động tay chân, hiểu Pokémon theo kiểu nhà nông chứ không qua sách vở.': '在大奶罐的畜栏与树果田间长大——习惯体力劳动，对宝可梦的理解来自农家经验，而不是书本。',
   'Con nhà thuyền chài ven biển: dậy trước bình minh, đọc được sóng gió, và biết biển nuôi người nhưng cũng lấy đi người.': '海边渔家的孩子：黎明前起床，懂得辨读风浪，也明白大海既养活人，也会夺走人。',
@@ -177,7 +173,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Nhà buôn chuyến theo mùa giữa các thị trấn: biết giá của mọi thứ, quen mặt mọi chợ, hiểu rằng thông tin là món hàng lời nhất.': '家里做季节性的城镇行商：知道各种东西的价钱，熟悉各地市场，也明白信息才是利润最高的商品。',
   'Gia đình làm nghề nhân giống Pokémon có giấy phép: hiểu huyết thống, tính nết từng dòng — và ghét cay ghét đắng đám buôn lậu làm bẩn nghề.': '家里经营持证宝可梦培育业：了解血统与不同系谱的性情——也极其厌恶那些败坏行业名声的走私者。',
 
-  // ---- Tính cách / năng lực ----
+  // 性格与能力
   'Chọn vài nét tính cách để AI khắc hoạ ĐÚNG nhân vật của bạn (không chọn thì AI dễ mặc định thành lạnh lùng, thực dụng). Có thể chọn nhiều nét.': '选择一些性格特质，让 AI 准确塑造你的角色（若不选择，AI 容易默认成冷淡、功利型）。可以选择多个特质。',
   'Tính cách (chọn bao nhiêu nét tuỳ thích)': '性格（可自由选择多个特质）',
   'Siêu năng lực (tuỳ chọn)': '特殊能力（可选）',
@@ -267,7 +263,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   '♂ Đực': '♂ 雄性',
   '♀ Cái': '♀ 雌性',
 
-  // ---- Xuất thân / vùng ----
+  // 出身与地区
   'Quê nhà định hình giọng nói, mối quan hệ đầu đời — và tổ chức phản diện nào lảng vảng trong tin tức địa phương. Mỗi vùng một khí chất riêng.': '故乡会塑造你的口音、早期关系，以及当地新闻中常出现的反派组织。每个地区都有独特气质。',
   'Vùng đất kinh điển: đồng bằng, thị trấn nhỏ và các đô thị công nghiệp mọc quanh Saffron. Nơi Liên đoàn lâu đời nhất vận hành — và cũng là sân nhà cũ của Team Rocket.': '经典地区：平原、小镇，以及围绕金黄市发展的工业都市。这里有历史最悠久的联盟，也曾是火箭队的老地盘。',
   'Láng giềng phía tây Kanto: đền tháp, nghề thủ công, những đô thị cổ giữ nếp xưa. Nhịp sống chậm, truyền thống nặng, chuyện cũ chưa bao giờ thật sự ngủ yên.': '关都西侧的邻居：高塔寺庙、传统工艺与保留古老习俗的城市。生活节奏缓慢，传统分量很重，旧事也从未真正沉睡。',
@@ -285,7 +281,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Năm': '年',
   'Lịch quyết định MÙA + THỜI TIẾT mỗi ngày và LỄ HỘI của vùng; AI tự đẩy lịch khi thời gian trôi, và mốc ngày được gắn vào sổ tay để trí nhớ không lẫn trình tự.': '日历决定每天的季节、天气以及地区节庆；时间推进时 AI 会自动推进日期，并把日期节点写入笔记，避免长期记忆混淆顺序。',
 
-  // ---- Tông truyện ----
+  // 剧情基调
   'Chế độ đã chọn:': '已选模式：',
   '. Bước này chỉ chọn thể loại; không thay luật dữ liệu.': '。此步骤只选择故事类型，不会改变数据规则。',
   'Tag văn phong (chọn tự do — có thể phối nhiều tag)': '文风标签（自由选择，可组合多个）',
@@ -340,7 +336,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Nhân vật vừa đặt chân tới một thành phố lớn xa lạ (khác nơi xuất thân) với ít tiền và một lý do riêng gắn với thân phận. Thành phố qua mắt người mới tới: choáng ngợp, đắt đỏ, thờ ơ — và đầy cơ hội cho người biết nhìn.': '角色刚刚踏入一座陌生的大城市（不同于出身地），手头钱不多，却有一个与自身身份相关的理由。对初来者而言，这座城市令人震撼、昂贵、冷漠——却也对懂得观察的人充满机会。',
   'Nhân vật (hoặc gia đình) đang gánh một món nợ — tiền bạc hoặc ân tình — và hành trình này bắt đầu vì nó: một khoản phải trả, một lời hứa phải giữ. Chủ nợ/người được hứa là người THẬT có logic riêng, không phải hung thần một chiều.': '角色（或家庭）背负着一笔债——可能是金钱，也可能是人情——而旅程正因此开始：有款项要偿还，有承诺要兑现。债主或承诺对象都是有自身逻辑的真实人物，而不是单一脸谱化的恶人。',
 
-  // ---- Tổng kết tạo nhân vật ----
+  // 角色创建确认
   'TỔNG KẾT NHÂN VẬT': '角色总结',
   'Chế độ:': '模式：',
   'Thân phận:': '身份：',
@@ -823,7 +819,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Tự động': '自动',
   'Người chơi': '玩家',
   'Bạn': '你',
-  // ---- Bổ sung phủ kín UI hiện tại ----
+  // 补充界面用语
   'bớt phèn': '更自然一点',
   'Reminder / nguồn đặc biệt': '提醒 / 特殊来源',
   'Chưa cấu hình API — quay lại màn đầu, bấm "Cài đặt API" đã nhé.': '尚未配置 API——请返回主界面，先点击“API 设置”。',
@@ -944,8 +940,7 @@ export const ZH_STATIC_CATALOG = Object.freeze({
   'Theo dõi huy hiệu trong hành trình sandbox (có thể tắt và bỏ qua hoàn toàn)': '在沙盒旅程中追踪徽章（可以关闭并完全忽略）',
 })
 
-// Chuỗi động ngắn thường bị React tách thành nhiều text node hoặc có số liệu
-// thay đổi. Các mẫu này cho phép dịch offline mà không cần gửi tới Google.
+// 部分短句会被 React 拆为多个文本节点，数字也会动态变化，按模式在本地匹配。
 const ZH_DYNAMIC_PATTERNS = Object.freeze([
   [/^Lv\.?\s*(\d+)$/iu, (_, n) => `Lv.${n}`],
   [/^Tổng EV:\s*(\d+)$/iu, (_, n) => `EV 总和：${n}`],
@@ -969,9 +964,7 @@ const ZH_DYNAMIC_PATTERNS = Object.freeze([
   [/^Bước\s*(\d+)$/iu, (_, n) => `步骤 ${n}`],
 ])
 
-// Fallback offline cho label ngắn còn sót. Đây KHÔNG phải máy dịch; chỉ là
-// từ điển cụm từ ổn định để tránh giao diện Việt/Trung lẫn lộn khi một label
-// mới được thêm mà chưa kịp đưa vào bảng exact phía trên.
+// 对零散短标签按内置短语回退。只用于界面，禁止改写长文本。
 const ZH_OFFLINE_PHRASES = Object.freeze([
   ['Pokémon khởi đầu', '初始宝可梦'],
   ['Trung tâm Pokémon', '宝可梦中心'],
@@ -1050,8 +1043,7 @@ export function translateZhStatic(source) {
     const match = core.match(pattern)
     if (match) return render(...match)
   }
-  // Chỉ fallback cụm từ với label ngắn. Văn dài phải được dịch exact ở catalog
-  // để tránh tạo câu Trung khó đọc.
+  // 仅短标签允许短语回退，长句需整句匹配。
   if (core.length <= 96) {
     let out = core
     for (const [vi, zh] of ZH_OFFLINE_PHRASES) out = out.replaceAll(vi, zh)

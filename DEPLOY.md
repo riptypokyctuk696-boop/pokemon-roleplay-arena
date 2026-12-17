@@ -1,168 +1,83 @@
-# 🚀 Đưa Trainer Arena lên web công khai (ai có link là chơi được)
+# 部署 Trainer Arena
 
-App là **SPA tĩnh** (Vite + React), KHÔNG cần server riêng: build ra thư mục
-`dist/` rồi ném lên bất kỳ dịch vụ hosting tĩnh nào. API key do TỪNG NGƯỜI
-CHƠI tự nhập trong "Cài đặt API" và chỉ lưu trong localStorage trình duyệt
-của họ — bạn KHÔNG phải (và không nên) nhúng key của mình vào bản deploy.
+应用由 Vite 构建为单页站点。先确认玩家使用的模型接口能否从浏览器直接访问，再选择部署方式。只有需要中转时才要部署 `/api-bridge`。
 
-Bản build production (`npm run build`) TỰ ĐỘNG ẨN "Chế độ Dev" (kéo theo ẩn
-Combat Anime nằm trong đó). Bạn muốn tự debug trên bản deploy: thêm `?dev=1`
-vào URL (VD `https://ten-game.vercel.app/?dev=1`) — người chơi thường không
-biết nên không thấy.
+| 方式 | 发布内容 | 仓库中对应的中转实现 |
+| --- | --- | --- |
+| Cloudflare Workers | `dist/` 与 Worker | `wrangler.jsonc`、`worker/index.js`、`functions/api-bridge.js` |
+| Cloudflare Pages | `dist/` 与 Pages Functions | 仓库根目录下的 `functions/api-bridge.js` |
+| Netlify | `dist/` 与 Edge Function | `netlify.toml`、`netlify/edge-functions/api-bridge.ts` |
+| Vercel 静态部署、GitHub Pages 或普通静态服务器 | `dist/` 中的文件 | 仓库没有为这些方式配置中转，模型服务需支持浏览器直连 |
 
-## Cách 1 — Vercel (khuyên dùng, miễn phí, 5 phút)
+## 发布前准备
 
-1. Tạo tài khoản https://vercel.com (đăng nhập bằng GitHub).
-2. Đẩy thư mục dự án lên một repo GitHub (public hoặc private đều được):
+1. 在项目根目录安装与锁文件一致的依赖，执行静态检查、回归测试和生产构建。
+
    ```bash
-   cd pokemon-roleplay-arena
-   git init && git add -A && git commit -m "beta"
-   # tạo repo trên github.com rồi:
-   git remote add origin https://github.com/<tên-bạn>/pokemon-roleplay-arena.git
-   git push -u origin main
-   ```
-3. Vào Vercel → **Add New → Project** → chọn repo vừa đẩy.
-4. Vercel tự nhận diện Vite: Framework = Vite, Build Command = `npm run build`,
-   Output = `dist`. Bấm **Deploy**.
-5. Xong — bạn có link dạng `https://pokemon-roleplay-arena.vercel.app`, gửi
-   cho ai cũng chơi được. Mỗi lần `git push` là tự deploy bản mới.
-
-## Cách 2 — Netlify (tương đương)
-
-1. https://app.netlify.com → **Add new site → Import an existing project** →
-   chọn repo GitHub.
-2. Build command `npm run build`, publish directory `dist` → Deploy.
-3. (Không dùng GitHub cũng được: chạy `npm run build` local rồi kéo-thả
-   nguyên thư mục `dist/` vào trang **Deploys** của Netlify.)
-
-## Cách 3 — GitHub Pages (không cần dịch vụ ngoài)
-
-1. Trong `vite.config.js` thêm `base: '/pokemon-roleplay-arena/'` (đúng tên repo).
-2. ```bash
+   npm ci
+   npm run lint
+   node --test tests/*.test.mjs
+   node test-dot70.mjs
    npm run build
-   npx gh-pages -d dist
    ```
-3. Bật Pages trong Settings repo → link dạng
-   `https://<tên-bạn>.github.io/pokemon-roleplay-arena/`.
 
-## Lưu ý quan trọng cho bản beta công khai
+2. 运行 `npm run preview`，按终端提示访问本地预览。Vite 开发与预览服务器不会执行本仓库的云端中转函数。
+3. 核对 `dist/` 内的页面、脚本、[地区地图](public/maps/README.txt)和[背景音乐](public/music/README.txt)。请确认公开发布的素材已获授权。图鉴、招式数据和精灵图还可能访问 Pokémon Showdown。
+4. 检查待发布的文件。不要将私人密钥、存档或调试日志提交到仓库。每位玩家在「API 设置」中自行填入接口、模型和必要的密钥。
 
-- **CORS**: người chơi nhập API bên thứ ba (proxy Gemini/Claude/OpenAI...)
-  — đa số proxy cho phép gọi từ trình duyệt; nếu proxy nào chặn CORS thì đó
-  là giới hạn phía proxy, người chơi cần chọn endpoint hỗ trợ CORS.
-- **Dữ liệu người chơi** (truyện, đội hình, tiền, sổ tay...) nằm HOÀN TOÀN
-  trong localStorage máy họ — không có server, không ai đọc được của ai,
-  nhưng cũng đồng nghĩa xoá cache trình duyệt là mất save.
-- **Nhạc nền**: file nhạc trong `public/music/` sẽ được deploy kèm — kiểm
-  tra bản quyền trước khi đưa nhạc thương mại lên trang công khai.
-- Muốn đổi link đẹp: cả Vercel/Netlify đều cho gắn domain riêng miễn phí
-  trong Settings → Domains.
+## 方式一　Cloudflare Workers
 
+项目已提供带静态资源的 Worker 配置。需要同源中转时可以直接复用。
 
----
+1. 将源码连同 `wrangler.jsonc`、`worker/` 和 `functions/` 放入部署仓库。核对 `wrangler.jsonc` 中的项目名 `pokemon-roleplay-arena` 是否与目标一致。
+2. 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 中选择 Workers 项目，关联该仓库和要发布的分支。将构建命令设为 `npm run build`，部署命令设为 `npx wrangler deploy`。
+3. 也可在已登录目标账号的本地环境中先构建，再执行 `npx wrangler deploy`。核对输出中的站点域名。
+4. 保留 `assets.directory` 指向 `./dist`，绑定名为 `ASSETS`。`worker/index.js` 对 `/api-bridge` 调用共用函数，其余请求交给静态资源服务。保留 `run_worker_first` 中的 `/api-bridge`，避免单页回退把健康检查变成游戏首页。
 
-# ☁️ Cách 4 — Cloudflare Pages (KHUYÊN DÙNG — xem lý do kỹ thuật bên dưới)
+## 方式二　Cloudflare Pages
 
-## Vì sao nên chuyển từ Netlify sang Cloudflare cho dự án này
+如果使用 Pages 项目，将项目根目录指向含 `package.json` 与 `functions/` 的仓库目录。构建命令为 `npm run build`，输出目录为 `dist`。确认发布流程处理了 `functions/api-bridge.js`。只复制 `dist/` 的静态文件不会带上函数。若项目使用 Workers 的部署流程，请按上一节配置。
 
-Netlify Edge Functions có giới hạn **"Response header timeout: 40 giây"**
-(tài liệu chính thức: docs.netlify.com/build/edge-functions/limits). Cầu nối
-của chúng ta phải CHỜ model sinh xong toàn bộ đoạn truyện rồi mới trả về —
-với model thinking như Gemini 3.x Pro, một lượt truyện dài thường vượt 40
-giây → Netlify cắt kết nối → người chơi thấy đúng lỗi "Failed to fetch".
-Đây là lý do tester vẫn lỗi DÙ cầu nối đã deploy đúng.
+## 方式三　Netlify
 
-Cloudflare Workers (nền của Pages Functions) tính **CPU time**, còn thời gian
-NGỒI CHỜ phản hồi từ API bên ngoài thì không giới hạn — đúng kiểu tải của
-cầu nối (gần như không tốn CPU, chỉ chờ mạng). Vì vậy cầu nối chạy trên
-Cloudflare không bị cắt giữa chừng dù model sinh 2-3 phút.
+在 [Netlify](https://app.netlify.com/) 导入仓库并保留根目录的 `netlify.toml`。其中已经配置构建命令 `npm run build`、发布目录 `dist`，并把 `/api-bridge` 映射到 `netlify/edge-functions/api-bridge.ts`。发布后核对函数和路由是否生效。只需静态页面时也可以上传构建后的 `dist/`。
 
+历史测试曾出现长篇回复迟迟没有响应头，导致中转超时。客户端在预先判定需要中转时会为聊天请求开启流式传输。上游是否及时返回首段数据仍会影响结果。旧版记录中的超时、价格和配额只反映当时环境，部署前请按实际账户核对。
 
+## 方式四　Vercel 或其他静态托管
 
-Ưu điểm so với Netlify cho dự án này: băng thông không giới hạn, mạng lưới
-lớn nên vào từ VN nhanh hơn, và **cầu nối CORS** (`/api-bridge`) chạy trên
-Workers với hạn mức 100.000 request/ngày (Netlify chỉ 125.000/tháng).
+在 [Vercel](https://vercel.com/) 新建项目并选择代码仓库。按 Vite 项目设置构建命令 `npm run build` 和输出目录 `dist`。使用其他静态服务器时，把 `dist/` 的内容放在站点根目录，并用能从该域名直接访问的模型接口测试一轮剧情。
 
-**Quan trọng:** đổi host KHÔNG tự sửa lỗi CORS. Thứ sửa lỗi đó là cầu nối
-`/api-bridge` — dự án đã có sẵn bản cho cả hai nền tảng:
-- Cloudflare Pages → thư mục `functions/api-bridge.js`
-- Netlify → `netlify/edge-functions/api-bridge.ts` + `netlify.toml`
+## 方式五　GitHub Pages
 
-Deploy ở đâu thì phải upload đủ file của nền tảng đó, nếu không cầu nối
-không tồn tại và người chơi dùng proxy thiếu CORS sẽ không chơi được.
+若站点位于 `https://用户名.github.io/pokemon-roleplay-arena/`，在 `vite.config.js` 的 `defineConfig` 对象中加入 `base: '/pokemon-roleplay-arena/',`。请按实际仓库名替换路径。使用根域名时保留默认值。
 
-## Các bước
+可用现有工作流发布 `dist/`，也可在确认远端仓库和发布分支后使用下面的命令。第二条会更新远端 Pages 分支。
 
-1. Vào https://dash.cloudflare.com → đăng ký/đăng nhập (miễn phí).
-2. Menu trái: **Workers & Pages** → **Create** → tab **Pages** →
-   **Connect to Git** → cho phép truy cập GitHub → chọn repo
-   `pokemon-roleplay-arena`.
-3. Cấu hình build:
-   - Framework preset: **Vite** (hoặc None)
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-4. **Save and Deploy** → đợi 1-3 phút → được link dạng
-   `https://pokemon-roleplay-arena.pages.dev`.
-5. Cloudflare tự nhận thư mục `functions/` ở gốc repo và tạo route
-   `/api-bridge` — không cần cấu hình gì thêm.
-
-## Kiểm tra cầu nối đã sống chưa (làm ngay sau khi deploy)
-
-Mở thẳng đường dẫn này trên trình duyệt:
-
-```
-https://<tên-site>.pages.dev/api-bridge
+```bash
+npm run build
+npx gh-pages -d dist
 ```
 
-- Hiện JSON `{"ok":true,"bridge":"online",...}` → cầu nối CHẠY, người chơi
-  dùng proxy thiếu CORS vẫn chơi được.
-- Hiện trang 404 → cầu nối CHƯA có: kiểm tra lại thư mục `functions/` đã
-  được đẩy lên GitHub chưa, rồi deploy lại.
+在仓库的 Pages 设置中核对所选分支或工作流。检查脚本、地图和音乐路径是否包含正确的仓库名前缀。
 
-(Trên Netlify kiểm tra y hệt: `https://<tên-site>.netlify.app/api-bridge`.)
+## 验证中转和模型连接
 
-## Đổi tên miền / link cho đẹp
+在启用了中转的站点打开 `https://你的域名/api-bridge`。把「你的域名」换成实际主机名，路径从站点根目录开始。
 
-Workers & Pages → chọn project → **Custom domains**, hoặc đổi tên project để
-đổi phần đầu của `*.pages.dev`.
+| 观察结果 | 下一步 |
+| --- | --- |
+| JSON 包含 `"ok":true` 和 `"bridge":"online"` | 路由已响应。回到游戏测试实际模型连接并生成一轮正文。 |
+| 返回游戏首页或 HTML | 检查单页回退规则、Workers 的 `run_worker_first` 和函数路径。 |
+| 返回 404 | 确认发布中包含所选平台的函数与配置文件。仅静态部署时使用支持直连的接口。 |
+| 能连通但生成失败 | 检查基础地址是否需要 `/v1`、聊天模型权限、响应格式、输出长度和上游耗时。只列出模型无法验证正文生成。 |
 
+- 公网接口通常先直连。发生网络或跨域错误时客户端可能尝试中转，并在浏览器中记住需要中转的地址。HTTPS 页面访问公网 HTTP 接口时会优先尝试中转。此时中转到上游的链路没有 HTTPS 加密，请优先使用可信的 HTTPS 服务。
+- 本机与局域网地址只从玩家设备直连。远端 Worker 无法代替玩家连接其电脑上的 `127.0.0.1`。请在本地模型服务上核对允许访问的站点来源。
+- 站点中转会接收要转发的请求、故事内容和鉴权信息。健康检查仅说明路由可达。公开部署时应另行评估访问控制、流量和日志留存。
 
----
+## 更新与存档迁移
 
-# ⚡ Cách 5 — Cloudflare WORKERS (dashboard 2026 chỉ còn luồng này cho dự án mới)
+存档保存在玩家浏览器的 `localStorage` 与 IndexedDB。发布前请提醒玩家导出备份。更换域名、协议、端口、浏览器或用户配置后，需用备份迁移。更新后强制刷新，依次检查开局、继续旅程、单打与双打、物品结算、暂停恢复和存档导入。旧版指引中的 `?dev=1` 已不再启用开发页。
 
-Từ 2026 Cloudflare gộp Pages vào Workers: dashboard đẩy toàn bộ dự án mới
-sang luồng "Create a Worker", nhiều tài khoản không còn thấy nút tạo Pages.
-Dự án đã có sẵn file cho luồng này:
-
-- `wrangler.jsonc` — khai báo tên app, thư mục tĩnh `dist`, chế độ SPA
-- `worker/index.js` — điểm vào: `/api-bridge` dùng cầu nối CORS, còn lại trả
-  file tĩnh qua binding `ASSETS`. Cầu nối import THẲNG từ
-  `functions/api-bridge.js` nên bản Workers và bản Pages không bao giờ lệch.
-
-## Các bước
-
-1. Đẩy code mới lên GitHub (phải có `wrangler.jsonc`, thư mục `worker/` và
-   `functions/`).
-2. dash.cloudflare.com → **Workers & Pages** → **Create application** →
-   **Continue with GitHub** → chọn repo `pokemon-roleplay-arena`.
-3. Điền:
-   - Build command: `npm run build`
-   - Deploy command: `npx wrangler deploy`
-4. **Deploy** → được link dạng `https://pokemon-roleplay-arena.<tên>.workers.dev`.
-
-## Kiểm tra ngay sau khi deploy
-
-Mở `https://<link-của-bạn>/api-bridge`:
-- Ra JSON `{"ok":true,"bridge":"online",...}` → cầu nối CHẠY, người chơi dùng
-  proxy thiếu CORS (gcli...) vẫn chơi được.
-- Ra 404 → thiếu `worker/` hoặc `wrangler.jsonc` trên GitHub.
-
-## Vì sao vẫn nên rời Netlify
-
-- Netlify Edge Functions cắt kết nối nếu 40s chưa có header (đợt 58 đã bù
-  bằng streaming, nhưng Cloudflare thì không có giới hạn này ngay từ đầu).
-- Netlify Free chỉ có 300 credit/tháng: mỗi lần deploy 15 credit, băng thông
-  20 credit/GB, hết credit là site BỊ TẠM DỪNG tới đầu chu kỳ sau.
-- Workers free: 100.000 request/ngày, thời gian chờ API bên ngoài không tính
-  vào giới hạn CPU.
+更多排查方法见[项目交接说明](BAN_GIAO_DU_AN.md)。

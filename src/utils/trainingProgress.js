@@ -1,8 +1,7 @@
 import { recomputeMonStats, zeroEVs } from '../data/pokemonSpecies.js'
 import { getBuiltInZhPokemonSpeciesNames, normalizeLocalizedPokemonName } from './pokemonNameTranslations.js'
 
-// Dot151: training only grants mechanical progress when it has actually
-// happened in the assistant's visible canon. Never infer from the USER's wish.
+// 第 151 次更新。只有助手可见正文中确实完成的训练才计入进度，不能依据玩家的愿望推断。
 const TRAINING_CUE = /(?:luyện\s*tập|tập\s*luyện|huấn\s*luyện(?!\s*viên)|tập\s*chiêu|đối\s*luyện|tập\s*thể\s*lực|训练(?!家|师|员|者)|特训|锻炼|练习|对练|trained|training\s+session|practice\s+session|practic(?:ed|ing)|worked\s*out|buổi\s*tập)/iu
 const NOT_COMPLETED = /(?:sẽ\s+(?:luyện\s*tập|tập\s*luyện|huấn\s*luyện)|(?:nghĩ\s+(?:tới|đến|về)|dự\s+định)\s+(?:một\s+)?(?:buổi\s+)?(?:luyện\s*tập|tập\s*luyện|huấn\s*luyện)|định\s+(?:luyện\s*tập|tập\s*luyện)|chưa\s+(?:luyện\s*tập|tập\s*luyện)|muốn\s+(?:luyện\s*tập|tập\s*luyện)|nếu\s+(?:luyện\s*tập|tập\s*luyện)|(?:准备|打算|将要|尚未|还没|如果|计划|想到|想着).{0,8}(?:训练|锻炼|练习)|(?:will|would|might|could|plans?\s+to|hasn['’]t|not\s+yet).{0,22}(?:train|practice))/iu
 const TEAM_TRAINING = /(?:cả\s+đội|toàn\s+đội|tất\s+cả\s+pok[eé]mon|đội\s+pok[eé]mon|全队|整支队伍|所有宝可梦|whole\s+team|entire\s+team|all\s+(?:of\s+the\s+)?pokemon)/iu
@@ -43,8 +42,7 @@ export function inferCompletedTraining(text, mons = []) {
   const roster = uniqueMons(mons)
   if (!roster.length) return []
   const zh = getBuiltInZhPokemonSpeciesNames()
-  // Work sentence-by-sentence, but keep one nearby sentence for constructions
-  // such as "After training, Pikachu was faster".
+  // 逐句检查并参考相邻一句，以处理“训练后，皮卡丘跑得更快了”之类的句式。
   const sentences = String(text ?? '').split(/(?<=[。！？!?\n])|(?<=\.)\s+/u).map((x) => x.trim()).filter(Boolean)
   const found = new Map()
   for (let index = 0; index < sentences.length; index += 1) {
@@ -52,7 +50,7 @@ export function inferCompletedTraining(text, mons = []) {
     const before = sentences[index - 1] ?? ''
     const after = sentences[index + 1] ?? ''
     if (!TRAINING_CUE.test(line) || NOT_COMPLETED.test(line)) continue
-    // Need an actual Pokémon subject. If only a human trained, there is no EV.
+    // 训练主体必须是宝可梦。只有人类参加训练时不增加努力值。
     const window = [before, line, after].join(' ').toLowerCase()
     const lower = line.toLowerCase()
     const cueIndex = lower.search(TRAINING_CUE)
@@ -66,9 +64,7 @@ export function inferCompletedTraining(text, mons = []) {
       }
       return best
     }).filter(Boolean)
-    // Mentioning a bystander does not train it. In "Pikachu watched
-    // Bulbasaur train", only Bulbasaur is the participant. A named group
-    // actively training together is the exception.
+    // 旁观不计入训练。例如“皮卡丘看妙蛙种子训练”只有后者参训。若明确点名多只宝可梦共同训练，则都可计入。
     const sharedWorkout = /(?:cùng|đều|together|both|共同|一起|一同|同时)/iu.test(lower)
     const participants = TEAM_TRAINING.test(line) ? roster
       : sharedWorkout && hits.length > 1 ? hits.map((hit) => hit.mon)
@@ -100,14 +96,11 @@ export function applyTrainingEvGain(mon, { stat = null, intensity = 1 } = {}) {
   return { mon: { ...next, evGainNote: `+${added} EV ${targetStat} (training)` }, added, stat: targetStat }
 }
 
-// Convert the single legacy whole-team TRAIN counter to concrete Pokémon
-// targets when narration names its participants; infer a completed workout
-// even when the remote semantic model accidentally returns events:[].
+// 正文点名参与者时，将旧版全队 TRAIN 计数归到实际参训的宝可梦。即使远程语义模型误返回空事件列表，也可从正文确认已完成的训练。
 export function reconcileTrainingManifest(parsed, storyText, roster) {
   const inferred = inferCompletedTraining(storyText, roster)
   if (!inferred.length) {
-    // No deterministic evidence: do not give XP to the entire party just
-    // because an unreliable model proposed a bare TRAIN event.
+    // 若证据不足，模型只返回一条未指定对象的 TRAIN 事件时不能给全队发放经验值。
     return { ...parsed, training: 0, trainingEvents: [] }
   }
   return { ...parsed, training: 0, trainingEvents: inferred }

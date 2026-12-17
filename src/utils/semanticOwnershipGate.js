@@ -1,5 +1,4 @@
-// Dot148 — shared Pokémon ownership firewall for ordinary turns and intro.
-// Pure logic, no UI or state mutation. Source prose is authoritative.
+// 第 148 次更新。开场和常规回合共用的宝可梦归属校验。只依据正文判断，不修改界面或游戏状态。
 import { normalizeMonTarget } from './ownedMonTarget.js'
 import { proseSupportsPokemonAcquisition, proseSupportsSemanticPokemonAcquisition, countProvenPokemonAcquisitions } from './stateEvidence.js'
 
@@ -17,28 +16,20 @@ export function gateSemanticOwnership(parsed, storyText, { reroll = false, prior
   for (const pk of parsed.pokemons ?? []) {
     const species = pk.species ?? pk.name
     const semantic = Boolean(pk?.semantic || pk?.canon)
-    // Đợt 121: chính văn tiếng Trung có thể gọi loài bằng tên bản địa trong
-    // khi Semantic Engine chuẩn hoá target về tên database tiếng Anh. Model
-    // được yêu cầu giữ exact mention trong details.storyName để ownership gate
-    // vẫn kiểm được canon mà không phải bỏ firewall chống Pokémon hallucinated.
+    // 第 121 次更新。中文正文可能使用本地名称，而语义引擎会将目标统一为数据库英文名。用 details.storyName 保存原文称呼，既能核对剧情，又能拦截模型虚构的宝可梦。
     const storyName = pk?.details?.storyName ?? pk?.storyName ?? species
     const hasCanonAcquisition = semantic
       ? proseSupportsSemanticPokemonAcquisition(storyText, pk, { playerName })
       : (proseSupportsPokemonAcquisition(storyText, species)
         || (storyName !== species && proseSupportsPokemonAcquisition(storyText, storyName)))
-    // Reroll chỉ được tái hiện Pokémon có liên hệ trực tiếp với nhánh trước đó.
-    // Nếu model tự bịa một loài hoàn toàn mới trong biến thể reroll, dù chính
-    // câu nó vừa viết có nói "nhận được", app vẫn không cho side-effect đó
-    // trở thành state. Điều này chặn reroll tự sinh thêm Pokémon ngoài ý người chơi.
+    // 重新生成时只允许重现和上一分支直接相关的宝可梦。即使新正文写明“已获得”，也不能将凭空新增的物种写入存档。
     const rerollHasPriorAnchor = !reroll || rerollContextMentionsTarget(priorText, species)
     if (semantic && (!hasCanonAcquisition || !rerollHasPriorAnchor)) {
       rejected.push({ ...pk, _reason: !hasCanonAcquisition ? 'no-canon-acquisition' : 'reroll-no-prior-anchor' })
       continue
     }
     const speciesKey = normalizeMonTarget(species)
-    // Nhiều pass Semantic đôi khi mô tả cùng một acquisition hai lần với
-    // level/nickname hơi khác. Trong một response chỉ giữ một acquisition cho
-    // cùng loài; việc thật sự bắt thêm cá thể cùng loài ở lượt khác vẫn hợp lệ.
+    // 多次语义扫描可能因等级或昵称略有差异而重复报告同一次获得事件。同一回复中每个物种只保留一次，其他回合仍可获得同种个体。
     const maxInProse = semantic ? countProvenPokemonAcquisitions(storyText, pk, { playerName }) : Infinity
     const seenCount = seenSemanticSpecies.get(speciesKey) ?? 0
     if (semantic && speciesKey && seenCount >= maxInProse) {

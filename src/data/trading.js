@@ -20,12 +20,12 @@ function checksum(text) {
 }
 
 export function makeTradeOffer(mon, senderTrainerId, recipientTrainerCode, mode, adminOverride = false) {
-  if (!modeAllowsTrading(mode, adminOverride)) throw new Error('Trao đổi chỉ hoạt động trong chế độ Thực tế (hoặc phiên Admin).')
-  if (!mon?.uid || !senderTrainerId) throw new Error('Thiếu mã cố định của người gửi hoặc Pokémon.')
-  if (mon.currentTrainerId && mon.currentTrainerId !== senderTrainerId) throw new Error('Trainer này không phải chủ sở hữu hiện tại của cá thể.')
+  if (!modeAllowsTrading(mode, adminOverride)) throw new Error('交换仅在现实模式或管理员会话中可用。')
+  if (!mon?.uid || !senderTrainerId) throw new Error('缺少发送方或宝可梦的固定编号。')
+  if (mon.currentTrainerId && mon.currentTrainerId !== senderTrainerId) throw new Error('这名训练家目前并不拥有这只宝可梦。')
   const normalizedRecipient = String(recipientTrainerCode ?? '').trim().toUpperCase()
   if (normalizedRecipient && !/^TR-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(normalizedRecipient)) {
-    throw new Error('Mã người nhận phải có dạng TR-XXXX-XXXX, hoặc để trống cho đề nghị công khai.')
+    throw new Error('接收方编号须符合 TR-XXXX-XXXX 格式，留空即可发出公开邀请。')
   }
   const payload = {
     version: 1,
@@ -44,21 +44,21 @@ export function encodeTradePacket(packet) {
 
 export function decodeTradePacket(text) {
   let packet
-  try { packet = JSON.parse(String(text ?? '').trim()) } catch { throw new Error('Mã trao đổi không phải JSON hợp lệ.') }
+  try { packet = JSON.parse(String(text ?? '').trim()) } catch { throw new Error('交换码不是有效的 JSON。') }
   const { checksum: provided, ...payload } = packet ?? {}
-  if (!provided || checksum(JSON.stringify(payload)) !== provided) throw new Error('Mã trao đổi bị thiếu hoặc đã bị sửa.')
-  if (payload.version !== 1 || !payload.transferId || !payload.senderTrainerId || !payload.pokemon?.uid) throw new Error('Gói trao đổi thiếu dữ liệu bắt buộc.')
+  if (!provided || checksum(JSON.stringify(payload)) !== provided) throw new Error('交换码不完整或已被修改。')
+  if (payload.version !== 1 || !payload.transferId || !payload.senderTrainerId || !payload.pokemon?.uid) throw new Error('交换数据包缺少必要信息。')
   return packet
 }
 
 export function acceptTradePacket(packet, receiverTrainerId, receiverTrainerCode, tradeState, ownedMons, mode, adminOverride = false) {
-  if (!modeAllowsTrading(mode, adminOverride)) throw new Error('Trao đổi chỉ hoạt động trong chế độ Thực tế (hoặc phiên Admin).')
+  if (!modeAllowsTrading(mode, adminOverride)) throw new Error('交换仅在现实模式或管理员会话中可用。')
   const state = normalizeTradeState(tradeState)
-  if (packet.senderTrainerId === receiverTrainerId) throw new Error('Không thể nhận gói do chính mã trainer này tạo.')
-  if (packet.pokemon.currentTrainerId && packet.pokemon.currentTrainerId !== packet.senderTrainerId) throw new Error('Gói không chứng minh người gửi là chủ sở hữu hiện tại.')
-  if (packet.recipientTrainerCode && packet.recipientTrainerCode !== String(receiverTrainerCode ?? '').toUpperCase()) throw new Error('Gói này được khoá cho một trainer khác.')
-  if (state.claimedTransfers.includes(packet.transferId)) throw new Error('Gói trao đổi này đã được nhận trên save hiện tại.')
-  if ((ownedMons ?? []).some((mon) => mon?.uid === packet.pokemon.uid)) throw new Error('Cá thể này đã tồn tại trên save hiện tại.')
+  if (packet.senderTrainerId === receiverTrainerId) throw new Error('不能接收使用自己训练家编号创建的数据包。')
+  if (packet.pokemon.currentTrainerId && packet.pokemon.currentTrainerId !== packet.senderTrainerId) throw new Error('数据包无法证明发送方是当前持有者。')
+  if (packet.recipientTrainerCode && packet.recipientTrainerCode !== String(receiverTrainerCode ?? '').toUpperCase()) throw new Error('该数据包已指定其他训练家接收。')
+  if (state.claimedTransfers.includes(packet.transferId)) throw new Error('当前存档已接收过这个交换数据包。')
+  if ((ownedMons ?? []).some((mon) => mon?.uid === packet.pokemon.uid)) throw new Error('当前存档中已存在这只宝可梦。')
   const received = ensurePokemonIdentity({
     ...packet.pokemon,
     currentTrainerId: receiverTrainerId,
@@ -83,7 +83,7 @@ function speciesKey(value) {
     .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '')
 }
 
-/** Tiến hoá ngay các nhánh trade tiêu chuẩn sau khi quyền sở hữu đã đổi. */
+/** 所有权变更后立即处理符合标准交换进化条件的分支。 */
 export function evolveReceivedTradePokemon(mon, pokedexSpecies, movesDb = null) {
   if (!mon?.tradeHistory?.length) return { pokemon: mon, evolved: false }
   const source = (pokedexSpecies ?? []).find((entry) =>
@@ -104,15 +104,15 @@ export function evolveReceivedTradePokemon(mon, pokedexSpecies, movesDb = null) 
 
 export function verifyReceipt(text, offer) {
   let receipt
-  try { receipt = JSON.parse(String(text ?? '').trim()) } catch { throw new Error('Biên nhận không phải JSON hợp lệ.') }
+  try { receipt = JSON.parse(String(text ?? '').trim()) } catch { throw new Error('回执不是有效的 JSON。') }
   const { checksum: provided, ...payload } = receipt ?? {}
-  if (!provided || checksum(JSON.stringify(payload)) !== provided) throw new Error('Biên nhận đã bị sửa.')
+  if (!provided || checksum(JSON.stringify(payload)) !== provided) throw new Error('回执已被修改。')
   if (payload.version !== 1 || !payload.receiverTrainerId
     || payload.transferId !== offer.transferId || payload.pokemonUid !== offer.pokemon.uid) {
-    throw new Error('Biên nhận không khớp đề nghị này.')
+    throw new Error('回执与本次交换邀请不符。')
   }
   if (offer.recipientTrainerCode && publicTrainerCode(payload.receiverTrainerId) !== offer.recipientTrainerCode) {
-    throw new Error('Biên nhận không đến từ trainer được chỉ định trong đề nghị.')
+    throw new Error('回执并非来自邀请中指定的训练家。')
   }
   return receipt
 }

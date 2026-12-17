@@ -1,9 +1,6 @@
 import React from 'react'
 
-// bars: số thanh máu (Boss có >1). Chia đều maxHp thành từng đoạn — đoạn nào
-// đại diện phần HP còn lại mới bắt đầu vơi, các đoạn "cao hơn" (đã tính vào
-// trước đó) hiện đầy, đoạn "thấp hơn" (chưa tới lượt) hiện rỗng. Đánh bại
-// Boss = tổng HP toàn bộ về 0, không có cơ chế bất tử/khiên riêng từng đoạn.
+// 按体力槽数均分 maxHp，各槽共同表示总 HP。首领总 HP 归零即战败，单个槽没有独立护盾或无敌期。
 export default function HealthBar({ hp, maxHp, bars = 1 }) {
   const safeHp = Math.max(0, hp)
   const segSize = maxHp / bars
@@ -53,7 +50,7 @@ export default function HealthBar({ hp, maxHp, bars = 1 }) {
         }}
       >
         {Math.round(safeHp)} / {maxHp}
-        {bars > 1 && <span style={{ color: 'var(--amber)' }}> · BOSS ({bars} thanh)</span>}
+        {bars > 1 && <span style={{ color: 'var(--amber)' }}> · 首领 ({bars} 条体力槽)</span>}
       </div>
     </div>
   )

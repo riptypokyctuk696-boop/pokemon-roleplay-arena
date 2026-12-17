@@ -1,8 +1,5 @@
-// ============ ABILITY POKÉMON — CƠ CHẾ THẬT (đợt 77) ============
-// Showdown cung cấp tên Ability trong pokedex.json nhưng trước đây app bỏ
-// field này khi chuẩn hoá loài, nên mọi Pokémon vào trận đều không có Ability.
-// File này giữ phần logic THUẦN để cả BattleModal và DoubleBattleModal dùng
-// cùng một nguồn, tránh mỗi hệ trận tự diễn giải khác nhau.
+import { TYPE_LABELS } from './pokemonTypes.js'
+// 保留 Showdown 图鉴中的特性信息。单打和双打共用此处的纯函数，统一对特性效果的判定。
 
 export function abilityId(value) {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -46,10 +43,10 @@ function hashSeed(value) {
   return h >>> 0
 }
 
-/** Chọn Ability ổn định cho save cũ. Ability ẩn chỉ xuất hiện khoảng 10%. */
+/** 稳定地为旧存档补选特性，隐藏特性出现概率约为 10%。 */
 export function pickAbility(options, seed = '') {
   const list = normalizeAbilityOptions(options)
-  if (!list.length) return { name: 'Không rõ', slot: null, hidden: false }
+  if (!list.length) return { name: '未知', slot: null, hidden: false }
   const normal = list.filter((entry) => !entry.hidden && !entry.special && String(entry.slot) !== 'S')
   const hidden = list.filter((entry) => entry.hidden && !entry.special)
   const roll = hashSeed(seed || list.map((entry) => entry.name).join('|'))
@@ -66,7 +63,7 @@ export function pickAbility(options, seed = '') {
 
 export function resolveAbilityForEntry(entry, preferredSlot = null, seed = '') {
   const options = normalizeAbilityOptions(entry?.abilities)
-  if (!options.length) return { name: 'Không rõ', slot: null, hidden: false }
+  if (!options.length) return { name: '未知', slot: null, hidden: false }
   if (preferredSlot !== null && preferredSlot !== undefined) {
     const exact = options.find((item) => String(item.slot) === String(preferredSlot))
     if (exact) return { name: exact.name, slot: exact.slot, hidden: Boolean(exact.hidden) }
@@ -76,7 +73,7 @@ export function resolveAbilityForEntry(entry, preferredSlot = null, seed = '') {
 
 export function ensureMonAbility(mon, pokedex = []) {
   if (!mon) return mon
-  if (abilityName(mon) && abilityName(mon) !== 'Không rõ') return mon
+  if (abilityName(mon) && !['未知', 'Không rõ'].includes(abilityName(mon))) return mon
   const key = abilityId(mon.species ?? mon.name)
   const entry = (pokedex ?? []).find((item) =>
     abilityId(item.species) === key || abilityId(item.name) === key,
@@ -105,7 +102,7 @@ export function weatherIsSuppressed(mons = []) {
 
 export function abilityLabel(mon) {
   const name = abilityName(mon)
-  return name && name !== 'Không rõ' ? name : 'Chưa xác định'
+  return name && name !== '未知' && name !== 'Không rõ' ? name : '尚未确定'
 }
 
 export function blocksStatus(mon, status, weatherKey = null) {
@@ -119,7 +116,7 @@ export function blocksStatus(mon, status, weatherKey = null) {
   return false
 }
 
-/** Miễn nhiễm trạng thái dùng chung cho đánh đơn/đôi. */
+/** 单打和双打共用的异常状态免疫判定。 */
 export function statusIsBlocked(mon, status, weatherKey = null) {
   if (!mon || !status || mon.status) return true
   const types = mon.types ?? []
@@ -130,12 +127,7 @@ export function statusIsBlocked(mon, status, weatherKey = null) {
   return blocksStatus(mon, status, weatherKey)
 }
 
-/**
- * Miễn nhiễm riêng của CHIÊU gây trạng thái. Không thể dùng bảng khắc hệ cho
- * mọi Status move (Growl vẫn phải tác dụng lên Ghost), nên chỉ chặn những
- * trường hợp luật game quy định rõ: Thunder Wave không tác dụng lên Ground;
- * chiêu bột không tác dụng lên Grass hoặc Pokémon có Overcoat.
- */
+/** 特定招式引发异常状态时的免疫。变化招式不能统一按属性克制表处理，例如叫声仍可影响幽灵属性目标。电磁波对地面属性无效，粉末类招式对草属性或防尘特性无效。 */
 export function moveStatusIsBlocked(move, mon, status, weatherKey = null) {
   if (statusIsBlocked(mon, status, weatherKey)) return true
   const moveKey = abilityId(move?.name)
@@ -144,7 +136,7 @@ export function moveStatusIsBlocked(move, mon, status, weatherKey = null) {
   return false
 }
 
-/** Phòng thủ đặc biệt theo thời tiết thật: Rock dưới cát, Ice dưới tuyết. */
+/** 天气造成的防御修正包括沙暴中的岩石属性和降雪中的冰属性。 */
 export function weatherDefenseMultiplier(defender, move, weatherKey = null) {
   if (!defender || !move) return 1
   if (weatherKey === 'sandstorm' && move.category === 'Special' && defender.types?.includes('rock')) return 1.5
@@ -157,7 +149,7 @@ export function effectiveSpeed(mon, stages = {}, weatherKey = null) {
   let speed = (mon.stats?.spe ?? mon.level ?? 1)
   const stage = stages?.spe ?? 0
   speed *= stage >= 0 ? (2 + stage) / 2 : 2 / (2 - stage)
-  // Quick Feet vừa tăng Speed vừa bỏ hình phạt giảm tốc do tê liệt.
+  // 飞毛腿既能提高速度，又能抵消麻痹造成的减速。
   if (mon.status === 'par' && !hasAbility(mon, 'Quick Feet')) speed *= 0.5
   if (weatherKey === 'rain' && hasAbility(mon, 'Swift Swim')) speed *= 2
   if (weatherKey === 'sun' && hasAbility(mon, 'Chlorophyll')) speed *= 2
@@ -170,13 +162,13 @@ export function effectiveSpeed(mon, stages = {}, weatherKey = null) {
 export function accuracyMultiplier(attacker, defender, weatherKey = null, move = null) {
   if (hasAbility(attacker, 'No Guard') || hasAbility(defender, 'No Guard')) return Infinity
   const moveKey = abilityId(move?.name)
-  // Thunder/Hurricane luôn trúng dưới mưa và giảm còn 50% dưới nắng.
+  // 打雷和暴风在雨天必中，晴天命中率降至 50%。
   if (weatherKey === 'rain' && ['thunder', 'hurricane'].includes(moveKey)) return Infinity
   let mult = 1
   if (weatherKey === 'sun' && ['thunder', 'hurricane'].includes(moveKey)) mult *= 0.5
   if (hasAbility(attacker, 'Compound Eyes')) mult *= 1.3
   if (hasAbility(attacker, 'Victory Star')) mult *= 1.1
-  // Hustle chỉ giảm độ chính xác của chiêu Vật Lý, không làm Status/Special trượt oan.
+  // 活力只降低物理招式的命中率，不影响变化和特殊招式。
   if (hasAbility(attacker, 'Hustle') && move?.category === 'Physical') mult *= 0.8
   if (weatherKey === 'sandstorm' && hasAbility(defender, 'Sand Veil')) mult *= 0.8
   if (weatherKey === 'snow' && hasAbility(defender, 'Snow Cloak')) mult *= 0.8
@@ -201,11 +193,7 @@ function moveFlag(move, ...flags) {
   return flags.some((flag) => Boolean(move?.flags?.[flag]))
 }
 
-/**
- * Áp Ability lên sát thương đã qua công thức + thời tiết.
- * Trả thêm heal/boost để component cập nhật state thật, không giấu thay đổi
- * trong một con số damage khó kiểm chứng.
- */
+/** 在公式和天气结算后应用特性，另行返回治疗量和能力变化，交由组件更新实际状态。 */
 export function modifyDamageByAbilities({ damage, move, attacker, defender, weatherKey = null, effectiveness = 1 }) {
   let next = Math.max(0, Number(damage) || 0)
   const logs = []
@@ -220,9 +208,7 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
   const physical = move?.category !== 'Special'
   const special = move?.category === 'Special'
 
-  // Miễn nhiễm hệ của CHIÊU GÂY SÁT THƯƠNG phải chặn luôn hiệu ứng phụ.
-  // Trước đây computeDamage trả 0 nhưng component vẫn có thể gây bỏng/tê
-  // liệt hoặc giảm chỉ số sau một đòn vốn không có tác dụng.
+  // 免疫攻击招式时也应免疫附加效果，避免伤害为零却仍遭受灼伤、麻痹或能力下降。
   if (Number(move?.power ?? 0) > 0 && effectiveness === 0) {
     return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
   }
@@ -231,11 +217,11 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
     const defenderHeldId = String(defender?.heldItem?.id ?? defender?.heldItem?.name ?? defender?.heldItem ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
     const groundedByIronBall = defenderHeldId === 'ironball' && !hasAbility(defender, 'Klutz')
     if (moveType === 'ground' && hasAbility(defender, 'Levitate') && !groundedByIronBall) {
-      logs.push(`${defender.name} miễn nhiễm chiêu hệ Đất nhờ Levitate!`)
+      logs.push(`${defender.name}凭借飘浮特性免疫地面属性招式！`)
       return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
     }
     if (hasAbility(defender, 'Wonder Guard') && effectiveness <= 1 && next > 0) {
-      logs.push(`Wonder Guard của ${defender.name} chặn đòn không siêu hiệu quả!`)
+      logs.push(`神奇守护发动！${defender.name}挡下了效果并非绝佳的攻击！`)
       return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
     }
     const absorb =
@@ -249,19 +235,19 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
       if (hasAbility(defender, 'Motor Drive')) defenderBoost = { spe: 1 }
       if (hasAbility(defender, 'Sap Sipper')) defenderBoost = { atk: 1 }
       if (hasAbility(defender, 'Flash Fire')) defenderBoost = { flashFire: 1 }
-      logs.push(`${abilityLabel(defender)} của ${defender.name} vô hiệu hoá chiêu hệ ${String(moveType).toUpperCase()}!`)
+      logs.push(`${defender.name}的${abilityLabel(defender)}挡下了${TYPE_LABELS[moveType] ?? String(moveType).toUpperCase()}属性的招式！`)
       return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
     }
     if (hasAbility(defender, 'Soundproof') && moveFlag(move, 'sound')) {
-      logs.push(`Soundproof của ${defender.name} chặn chiêu âm thanh!`)
+      logs.push(`隔音发动！${defender.name}挡下了声音类招式！`)
       return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
     }
     if (hasAbility(defender, 'Bulletproof') && moveFlag(move, 'bullet')) {
-      logs.push(`Bulletproof của ${defender.name} chặn chiêu dạng đạn!`)
+      logs.push(`防弹发动！${defender.name}挡下了球和弹类招式！`)
       return { damage: 0, immune: true, healDefender, attackerBoost, defenderBoost, logs, suppressSecondary, sturdy }
     }
     if (hasAbility(defender, 'Thick Fat') && ['fire', 'ice'].includes(moveType)) next *= 0.5
-    // Water Bubble vừa chặn bỏng, vừa giảm nửa sát thương hệ Lửa nhận vào.
+    // 水泡能防止灼伤并使受到的火属性伤害减半。
     if (hasAbility(defender, 'Water Bubble') && moveType === 'fire') next *= 0.5
     if (hasAbility(defender, 'Heatproof') && moveType === 'fire') next *= 0.5
     if (hasAbility(defender, 'Dry Skin') && moveType === 'fire') next *= 1.25
@@ -277,7 +263,7 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
   }
 
   if (hasAbility(attacker, 'Huge Power', 'Pure Power') && physical) next *= 2
-  // Water Bubble nhân đôi sức mạnh chiêu Nước của chính Pokémon sở hữu.
+  // 水泡令持有者的水属性招式威力翻倍。
   if (hasAbility(attacker, 'Water Bubble') && moveType === 'water') next *= 2
   if (hasAbility(attacker, 'Guts') && physical && attacker.status) next *= 1.5
   if (hasAbility(attacker, 'Hustle') && physical) next *= 1.5
@@ -305,8 +291,7 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
   if (weatherKey === 'sandstorm' && ['rock', 'ground', 'steel'].includes(moveType) && hasAbility(attacker, 'Sand Force')) next *= 1.3
   if (moveType === 'fire' && attacker.flashFireBoost) next *= 1.5
 
-  // Ability phản ứng khi bị trúng đòn. Boost được trả về để component áp vào
-  // đúng bậc chỉ số, không sửa state âm thầm trong hàm tính damage.
+  // 被命中后触发的特性返回能力变化，由组件应用到对应能力等级，不在伤害计算中修改状态。
   if (!bypass && next > 0) {
     if (hasAbility(defender, 'Stamina')) defenderBoost = { ...(defenderBoost ?? {}), def: 1 }
     if (physical && hasAbility(defender, 'Weak Armor')) defenderBoost = { ...(defenderBoost ?? {}), def: -1, spe: 2 }
@@ -319,7 +304,7 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
   if (!bypass && hasAbility(defender, 'Sturdy') && defender.hp === defender.maxHp && next >= defender.hp) {
     next = Math.max(0, defender.hp - 1)
     sturdy = true
-    logs.push(`Sturdy giúp ${defender.name} trụ lại với 1 HP!`)
+    logs.push(`结实特性让${defender.name}以 1 HP 撑住了！`)
   }
 
   return {
@@ -334,23 +319,21 @@ export function modifyDamageByAbilities({ damage, move, attacker, defender, weat
   }
 }
 
-/** Phản ứng Ability sau chiêu tiếp xúc. */
+/** 接触类招式触发的特性。 */
 export function contactAbilityEffect(attacker, defender, move, damageDone) {
   if (!moveFlag(move, 'contact') || damageDone <= 0) return null
   if (hasAbility(defender, 'Rough Skin', 'Iron Barbs')) {
-    return { recoil: Math.max(1, Math.round(attacker.maxHp / 8)), log: `${attacker.name} bị ${abilityLabel(defender)} làm tổn thương!` }
+    return { recoil: Math.max(1, Math.round(attacker.maxHp / 8)), log: `${attacker.name}因${abilityLabel(defender)}受到了伤害！` }
   }
-  // Kiểm tra miễn nhiễm NGAY TẠI ĐÂY trước khi tạo log. Component từng
-  // chặn status sau đó nhưng dòng log đã được trả về, khiến UI tuyên bố một
-  // Pokémon hệ Điện bị Static làm tê hoặc hệ Lửa bị Flame Body làm bỏng.
+  // 生成日志前先判定免疫，避免错误显示电属性宝可梦被静电麻痹、火属性宝可梦被火焰之躯灼伤。
   if (hasAbility(defender, 'Static') && !statusIsBlocked(attacker, 'par') && Math.random() < 0.3) {
-    return { status: 'par', log: `${attacker.name} bị tê liệt vì Static!` }
+    return { status: 'par', log: `${attacker.name}因静电而麻痹了！` }
   }
   if (hasAbility(defender, 'Flame Body') && !statusIsBlocked(attacker, 'brn') && Math.random() < 0.3) {
-    return { status: 'brn', log: `${attacker.name} bị bỏng vì Flame Body!` }
+    return { status: 'brn', log: `${attacker.name}因火焰之躯而灼伤了！` }
   }
   if (hasAbility(defender, 'Poison Point') && !statusIsBlocked(attacker, 'psn') && Math.random() < 0.3) {
-    return { status: 'psn', log: `${attacker.name} bị nhiễm độc vì Poison Point!` }
+    return { status: 'psn', log: `${attacker.name}因毒刺而中毒了！` }
   }
   return null
 }
@@ -358,7 +341,7 @@ export function contactAbilityEffect(attacker, defender, move, damageDone) {
 export function switchOutAbility(mon) {
   if (!mon) return mon
   let next = { ...mon }
-  // Flash Fire chỉ tồn tại khi cá thể còn ở trên sân.
+  // 引火的增益仅在该个体留场时生效。
   delete next.flashFireBoost
   if (hasAbility(mon, 'Regenerator') && mon.hp > 0) {
     next.hp = Math.min(mon.maxHp, mon.hp + Math.max(1, Math.round(mon.maxHp / 3)))
@@ -370,7 +353,7 @@ export function switchOutAbility(mon) {
   return next
 }
 
-/** Sát thương trạng thái cuối lượt, dùng chung để Poison Heal không bị trừ máu trước khi hồi. */
+/** 回合末异常状态伤害统一结算，避免毒疗先扣血再恢复。 */
 export function endTurnStatusEffect(mon) {
   if (!mon || mon.hp <= 0) return { mon, logs: [] }
   const next = { ...mon }
@@ -379,19 +362,19 @@ export function endTurnStatusEffect(mon) {
   if (next.status === 'brn') {
     const tick = Math.max(1, Math.round(next.maxHp / 16))
     next.hp = Math.max(0, next.hp - tick)
-    logs.push(`${next.name} bị bỏng, mất ${tick} HP.`)
+    logs.push(`${next.name}因灼伤损失了${tick} HP。`)
   } else if ((next.status === 'psn' || next.status === 'tox') && !hasAbility(next, 'Poison Heal')) {
     if (next.status === 'tox') next.toxicCounter = Math.max(1, (next.toxicCounter ?? 0) + 1)
     const tick = next.status === 'tox'
       ? Math.max(1, Math.floor(next.maxHp * next.toxicCounter / 16))
       : Math.max(1, Math.round(next.maxHp / 8))
     next.hp = Math.max(0, next.hp - tick)
-    logs.push(`${next.name} bị nhiễm độc, mất ${tick} HP.`)
+    logs.push(`${next.name}因中毒损失了${tick} HP。`)
   }
   return { mon: next, logs }
 }
 
-/** Xoá cờ chỉ hợp lệ trong một lần đứng sân trước khi ghi save lâu dài. */
+/** 持久存档前移除仅本次在场有效的标记。 */
 export function clearBattleVolatile(mon) {
   if (!mon) return mon
   const next = { ...mon }
@@ -400,7 +383,7 @@ export function clearBattleVolatile(mon) {
   return next
 }
 
-/** Lightning Rod / Storm Drain hút chiêu đơn mục tiêu về đúng ô trong đấu đôi. */
+/** 双打时避雷针和引水将单体招式吸引到正确的位置。 */
 export function redirectTargetByAbility(move, possibleTargets = [], originalTarget = null) {
   if (!move || !originalTarget || !possibleTargets.length) return originalTarget
   if (['allAdjacentFoes', 'allAdjacent', 'all'].includes(move.target)) return originalTarget
@@ -412,12 +395,12 @@ export function redirectTargetByAbility(move, possibleTargets = [], originalTarg
   return redirectors[0] ?? originalTarget
 }
 
-/** Friend Guard giảm 25% sát thương cho đồng đội, không tự bảo vệ chính nó. */
+/** 友情防守使队友受到的伤害降低 25%，对自身无效。 */
 export function allyGuardMultiplier(defender, allies = []) {
   return allies.some((ally) => ally?.hp > 0 && ally !== defender && hasAbility(ally, 'Friend Guard')) ? 0.75 : 1
 }
 
-/** Hiệu ứng cuối lượt của Ability + bão cát. */
+/** 回合末特性和沙暴结算。 */
 export function endTurnAbilityEffect(mon, weatherKey = null) {
   if (!mon || mon.hp <= 0) return { mon, logs: [], boosts: null }
   let next = { ...mon }
@@ -427,40 +410,40 @@ export function endTurnAbilityEffect(mon, weatherKey = null) {
   const heal = (amount, label) => {
     const before = next.hp
     next.hp = Math.min(next.maxHp, next.hp + amount)
-    if (next.hp > before) logs.push(`${next.name} hồi ${next.hp - before} HP nhờ ${label}.`)
+    if (next.hp > before) logs.push(`${next.name}恢复了${next.hp - before} HP，得益于${label}。`)
   }
   const hurt = (amount, label) => {
     if (magicGuard) return
     next.hp = Math.max(0, next.hp - amount)
-    logs.push(`${next.name} mất ${amount} HP vì ${label}.`)
+    logs.push(`${next.name}损失了${amount} HP，原因是${label}。`)
   }
 
   if (weatherKey === 'rain' && hasAbility(mon, 'Hydration') && next.status) {
     next.status = null
     delete next.sleepTurns
-    logs.push(`${next.name} khỏi trạng thái xấu nhờ Hydration.`)
+    logs.push(`${next.name}凭借湿润之躯解除了异常状态。`)
   }
   if (hasAbility(mon, 'Shed Skin') && next.status && Math.random() < 1 / 3) {
     next.status = null
     delete next.sleepTurns
-    logs.push(`${next.name} lột bỏ trạng thái xấu nhờ Shed Skin.`)
+    logs.push(`${next.name}通过蜕皮解除了异常状态。`)
   }
   if ((next.status === 'psn' || next.status === 'tox') && hasAbility(mon, 'Poison Heal')) heal(Math.max(1, Math.round(next.maxHp / 8)), 'Poison Heal')
   if (hasAbility(mon, 'Speed Boost')) boosts = { spe: 1 }
   if (weatherKey === 'rain' && hasAbility(mon, 'Rain Dish')) heal(Math.max(1, Math.round(next.maxHp / 16)), 'Rain Dish')
   if (weatherKey === 'rain' && hasAbility(mon, 'Dry Skin')) heal(Math.max(1, Math.round(next.maxHp / 8)), 'Dry Skin')
   if (weatherKey === 'snow' && hasAbility(mon, 'Ice Body')) heal(Math.max(1, Math.round(next.maxHp / 16)), 'Ice Body')
-  if (weatherKey === 'sun' && hasAbility(mon, 'Dry Skin')) hurt(Math.max(1, Math.round(next.maxHp / 8)), 'nắng gắt và Dry Skin')
+  if (weatherKey === 'sun' && hasAbility(mon, 'Dry Skin')) hurt(Math.max(1, Math.round(next.maxHp / 8)), '强烈的日照和干燥皮肤')
   if (weatherKey === 'sun' && hasAbility(mon, 'Solar Power')) hurt(Math.max(1, Math.round(next.maxHp / 8)), 'Solar Power')
   if (weatherKey === 'sandstorm'
     && !['rock', 'ground', 'steel'].some((type) => next.types?.includes(type))
     && !hasAbility(mon, 'Sand Veil', 'Sand Rush', 'Sand Force', 'Overcoat')) {
-    hurt(Math.max(1, Math.round(next.maxHp / 16)), 'bão cát')
+    hurt(Math.max(1, Math.round(next.maxHp / 16)), '沙暴')
   }
   return { mon: next, logs, boosts }
 }
 
-/** Priority thực sau Ability. */
+/** 计算特性修正后的实际优先度。 */
 export function movePriorityWithAbility(move, attacker) {
   let priority = Number(move?.priority ?? 0)
   if ((move?.category === 'Status' || Number(move?.power ?? 0) <= 0) && hasAbility(attacker, 'Prankster')) priority += 1
@@ -469,10 +452,7 @@ export function movePriorityWithAbility(move, attacker) {
   return priority
 }
 
-/**
- * Điều chỉnh boost trước khi áp. Dùng cho Contrary/Simple và các Ability
- * ngăn giảm chỉ số. `fromOpponent` chỉ bật khi boost âm do phe đối diện.
- */
+/** 应用能力变化前处理唱反调、单纯和防止能力下降的特性。仅对手造成负向变化时启用 fromOpponent。 */
 export function modifyBoostsByAbility(mon, boosts, { fromOpponent = false, intimidate = false } = {}) {
   if (!boosts || !mon) return boosts
   const out = {}
@@ -492,19 +472,19 @@ export function modifyBoostsByAbility(mon, boosts, { fromOpponent = false, intim
   return out
 }
 
-/** Ability kích hoạt khi hạ một đối thủ. */
+/** 击倒对手后触发的特性。 */
 export function knockoutAbilityEffect(mon) {
   if (!mon) return null
   if (hasAbility(mon, 'Moxie', 'Chilling Neigh', 'As One')) {
-    return { boosts: { atk: 1 }, log: `${abilityLabel(mon)} của ${mon.name} tăng Tấn công sau khi hạ đối thủ!` }
+    return { boosts: { atk: 1 }, log: `${mon.name}的${abilityLabel(mon)}在击倒对手后提升了攻击！` }
   }
   if (hasAbility(mon, 'Grim Neigh')) {
-    return { boosts: { spa: 1 }, log: `Grim Neigh của ${mon.name} tăng TC đặc biệt!` }
+    return { boosts: { spa: 1 }, log: `漆黑嘶鸣发动！${mon.name}的特攻提高了！` }
   }
   if (hasAbility(mon, 'Beast Boost')) {
     const stats = mon.stats ?? {}
     const stat = ['atk', 'def', 'spa', 'spd', 'spe'].sort((a, b) => (stats[b] ?? 0) - (stats[a] ?? 0))[0]
-    return { boosts: { [stat]: 1 }, log: `Beast Boost của ${mon.name} tăng chỉ số mạnh nhất!` }
+    return { boosts: { [stat]: 1 }, log: `异兽提升发动！${mon.name}最高的能力值提高了！` }
   }
   return null
 }

@@ -1,3 +1,4 @@
+import { calendarLabel } from '../i18n/calendar.js'
 import React, { useMemo, useState } from 'react'
 import { useGame } from '../context/GameContext.jsx'
 import { listPokedexRecords, pokedexProgress } from '../data/pokedexProgress.js'
@@ -13,8 +14,8 @@ function firstSeenLabel(record) {
   const region = location ? getRegion(location.regionKey) : null
   const area = location ? getArea(location.regionKey, location.areaKey) : null
   const where = area?.name ?? region?.name ?? ''
-  const when = date ? `${date.part ? `${date.part} · ` : ''}${date.day}/${date.month}/${date.year}` : ''
-  return [where, when].filter(Boolean).join(' · ') || 'Dữ liệu từ save cũ'
+  const when = date ? `${date.part ? `${calendarLabel(date.part)} · ` : ''}${date.day}/${date.month}/${date.year}` : ''
+  return [where, when].filter(Boolean).join(' · ') || '来自旧存档的数据'
 }
 
 export default function PokedexModal({ onClose }) {
@@ -61,16 +62,16 @@ export default function PokedexModal({ onClose }) {
         <div style={{ position: 'sticky', top: 0, zIndex: 3, padding: '14px 16px', borderBottom: '1px solid var(--line)', background: 'var(--bg-panel)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
-              <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 800, letterSpacing: '.14em' }}>NHẬT KÝ KHÁM PHÁ</div>
-              <span className="page-title" style={{ display: 'block', margin: '2px 0 0' }}>📘 Pokédex hành trình</span>
+              <div style={{ color: 'var(--amber)', fontSize: 9.5, fontWeight: 800, letterSpacing: '.14em' }}>探索记录</div>
+              <span className="page-title" style={{ display: 'block', margin: '2px 0 0' }}>📘 旅程图鉴</span>
             </div>
-            <button className="btn" onClick={onClose}>✕ Đóng</button>
+            <button className="btn" onClick={onClose}>✕ 关闭</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, marginTop: 12 }}>
             {[
-              ['ĐÃ THẤY', progress.seen, 'var(--amber)'],
-              ['ĐÃ BẮT', progress.caught, 'var(--mint)'],
-              ['TỔNG LOÀI', progress.total ?? '…', 'var(--text-hi)'],
+              ['已见', progress.seen, 'var(--amber)'],
+              ['已捕获', progress.caught, 'var(--mint)'],
+              ['总种类', progress.total ?? '…', 'var(--text-hi)'],
             ].map(([label, value, color]) => (
               <div key={label} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '7px 9px', textAlign: 'center' }}>
                 <div style={{ fontSize: 9, color: 'var(--text-dim)', letterSpacing: '.08em' }}>{label}</div>
@@ -82,11 +83,11 @@ export default function PokedexModal({ onClose }) {
             <input
               value={search}
               onChange={(event) => { setSearch(event.target.value); setPage(0) }}
-              placeholder="Tìm tên hoặc số Pokédex…"
+              placeholder="搜索名称或图鉴编号……"
               style={{ flex: '1 1 210px' }}
             />
             {[
-              ['all', 'Tất cả'], ['caught', 'Đã bắt'], ['seen', 'Chỉ đã thấy'],
+              ['all', '全部'], ['caught', '已捕获'], ['seen', '仅已见'],
             ].map(([key, label]) => (
               <button key={key} className={`btn${filter === key ? ' btn--primary' : ''}`} onClick={() => chooseFilter(key)}>{label}</button>
             ))}
@@ -95,16 +96,16 @@ export default function PokedexModal({ onClose }) {
 
         <div style={{ padding: 16 }}>
           {pokedexStatus === 'loading' && (
-            <div style={{ color: 'var(--text-dim)', fontSize: 11, marginBottom: 10 }}>Đang tải dữ liệu National Pokédex; tiến độ đã ghi vẫn được giữ nguyên.</div>
+            <div style={{ color: 'var(--text-dim)', fontSize: 11, marginBottom: 10 }}>正在加载全国图鉴数据；已有进度会完整保留。</div>
           )}
           {pokedexStatus === 'error' && (
             <div style={{ color: 'var(--coral)', fontSize: 11, marginBottom: 10 }}>
-              Không tải được National Pokédex ({pokedexError || 'lỗi mạng'}). Game đang dùng dữ liệu Gen 1 dự phòng; Pokémon/vùng đời sau sẽ hoạt động đầy đủ khi tải lại thành công.
+              无法加载全国图鉴（{pokedexError || '网络错误'}）。游戏正在使用第一世代备用数据；重新加载成功后，后续世代宝可梦和地区将恢复完整功能。
             </div>
           )}
           {!visible.length ? (
             <div style={{ padding: '34px 10px', textAlign: 'center', color: 'var(--text-dim)', lineHeight: 1.7 }}>
-              Chưa có bản ghi phù hợp.<br />Hãy gặp Pokémon trong chính văn, Safari hoặc chiến đấu để Pokédex tự cập nhật.
+              暂无符合条件的记录。<br />在正文、狩猎地带或对战中遇到宝可梦时，图鉴会自动更新。
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', gap: 9 }}>
@@ -122,7 +123,7 @@ export default function PokedexModal({ onClose }) {
                       {(record.types ?? []).map((type) => <TypeBadge key={type} type={type} />)}
                     </div>
                     <div style={{ fontSize: 10.5, marginTop: 6, color: record.caught ? 'var(--mint)' : 'var(--amber)' }}>
-                      {record.caught ? '● Đã bắt' : '◐ Đã thấy'}
+                      {record.caught ? '● 已捕获' : '◐ 已见'}
                     </div>
                     <div style={{ fontSize: 9.5, marginTop: 3, color: 'var(--text-dim)', lineHeight: 1.4 }}>{firstSeenLabel(record)}</div>
                   </div>
@@ -133,9 +134,9 @@ export default function PokedexModal({ onClose }) {
 
           {pageCount > 1 && (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 9, marginTop: 14 }}>
-              <button className="btn" disabled={safePage <= 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>← Trước</button>
+              <button className="btn" disabled={safePage <= 0} onClick={() => setPage((value) => Math.max(0, value - 1))}>← 上一页</button>
               <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>{safePage + 1}/{pageCount}</span>
-              <button className="btn" disabled={safePage >= pageCount - 1} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}>Sau →</button>
+              <button className="btn" disabled={safePage >= pageCount - 1} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}>下一页 →</button>
             </div>
           )}
         </div>

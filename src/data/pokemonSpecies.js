@@ -1,9 +1,7 @@
-// Danh sách 151 loài Pokémon Gen 1 (dữ liệu công khai, thuần thông tin phân
-// loại — tên & hệ, giống hệt kiểu dữ liệu trên Bulbapedia/Serebii/PokéAPI).
-// species = slug khớp sprite Pokémon Showdown (ani/{species}.gif, ani-back/...).
+// 第一世代 151 种宝可梦的公开名称和属性。species 对应 Showdown 的图像路径 ani/{species}.gif 或 ani-back 下的同名文件。
 import { getBossTier } from './bossTiers.js'
 import { createStableId, publicPokemonCode } from './persistentIdentity.js'
-import { ALL_TYPES, getEffectivenessMulti } from './pokemonTypes.js'
+import { ALL_TYPES, TYPE_LABELS, getEffectivenessMulti } from './pokemonTypes.js'
 import { resolveAbilityForEntry } from './pokemonAbilities.js'
 import { DEFAULT_FRIENDSHIP, friendshipTier, normalizeFriendship } from './pokemonFriendship.js'
 import { genderLabel, genderSymbol, normalizePokemonGender, rollGenderForSpecies } from './pokemonGender.js'
@@ -162,8 +160,7 @@ export const POKEMON_SPECIES = [
   { name: 'Mew', species: 'mew', types: ['psychic'] },
 ]
 
-// Mỗi hệ có 1 chiêu tiêu biểu (STAB) dùng để tự sinh moveset — tránh phải gõ
-// tay 4 chiêu cho từng loài trong 151 loài.
+// 各属性选一个代表招式，自动生成享受属性一致加成的招式组，省去逐一填写。
 export const TYPE_SIGNATURE_MOVE = {
   normal: { name: 'Tackle', type: 'normal', power: 9, category: 'Physical' },
   fire: { name: 'Ember', type: 'fire', power: 12, category: 'Special' },
@@ -185,18 +182,8 @@ export const TYPE_SIGNATURE_MOVE = {
   fairy: { name: 'Fairy Wind', type: 'fairy', power: 10, category: 'Special' },
 }
 
-/**
- * Tự sinh 1 Pokémon chiến đấu từ dữ liệu loài (species trong POKEMON_SPECIES)
- * — moveset lấy STAB theo từng hệ của loài đó + 2 chiêu phụ trợ chung.
- */
-// Công thức stat chuẩn của game Pokémon, giả định IV hoàn hảo (31) và không
-// có EV/nature (đơn giản hoá, vì hệ thống này không quản lý IV/EV/nature).
-// ============ IV / EV / NATURE — đúng công thức game gốc (đợt 48) ============
-// - IV: 0-31 mỗi chỉ số, random lúc sinh, cố định trọn đời (như game).
-// - EV: 0-252 mỗi chỉ số, tổng ≤ 510, nhận khi hạ đối thủ.
-// - Nature: 25 tính cách, +10% một chỉ số / -10% một chỉ số (5 nature trung tính).
-// Công thức Gen 3+: HP = ⌊(2·base + IV + ⌊EV/4⌋)·level/100⌋ + level + 10;
-//                 khác = (⌊(2·base + IV + ⌊EV/4⌋)·level/100⌋ + 5)·nature.
+/** 根据 POKEMON_SPECIES 中的物种数据生成对战个体，按原属性分配招式并补充两个通用招式。 */
+// 第三世代起的能力值公式。个体值在出生时随机确定，每项 0 到 31，终身固定。击倒对手可获得努力值，每项最多 252，总计最多 510。25 种性格中有 5 种无修正，其他使两项能力分别增减 10%。基础项为 ⌊(2×种族值 + 个体值 + ⌊努力值/4⌋)×等级/100⌋。HP 加上等级和 10，其他项加 5 后乘性格修正。
 export const NATURES = {
   Hardy: {}, Docile: {}, Serious: {}, Bashful: {}, Quirky: {},
   Lonely: { plus: 'atk', minus: 'def' }, Brave: { plus: 'atk', minus: 'spe' },
@@ -209,6 +196,13 @@ export const NATURES = {
   Quiet: { plus: 'spa', minus: 'spe' }, Rash: { plus: 'spa', minus: 'spd' },
   Calm: { plus: 'spd', minus: 'atk' }, Gentle: { plus: 'spd', minus: 'def' },
   Sassy: { plus: 'spd', minus: 'spe' }, Careful: { plus: 'spd', minus: 'spa' },
+}
+const NATURE_LABELS = {
+  Hardy: '勤奋', Docile: '坦率', Serious: '认真', Bashful: '害羞', Quirky: '浮躁',
+  Lonely: '怕寂寞', Brave: '勇敢', Adamant: '固执', Naughty: '顽皮', Bold: '大胆',
+  Relaxed: '悠闲', Impish: '淘气', Lax: '乐天', Timid: '胆小', Hasty: '急躁',
+  Jolly: '爽朗', Naive: '天真', Modest: '内敛', Mild: '慢吞吞', Quiet: '冷静',
+  Rash: '马虎', Calm: '温和', Gentle: '温顺', Sassy: '自大', Careful: '慎重',
 }
 const NATURE_NAMES = Object.keys(NATURES)
 export function rollNature() {
@@ -228,20 +222,19 @@ function natureMult(nature, stat) {
   if (n.minus === stat) return 0.9
   return 1
 }
-/** Mô tả nature cho UI: "Adamant (+Atk −SpA)" / "Hardy (trung tính)". */
+/** 展示性格及能力修正，例如固执（+攻击 −特攻）或勤奋（无修正）。 */
 export function describeNature(nature) {
   const n = NATURES[nature]
   if (!n) return nature ?? '—'
-  if (!n.plus) return `${nature} (trung tính)`
-  const label = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' }
-  return `${nature} (+${label[n.plus]} −${label[n.minus]})`
+  if (!n.plus) return `${NATURE_LABELS[nature] ?? nature}（无修正）`
+  const label = { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度' }
+  return `${NATURE_LABELS[nature] ?? nature}（+${label[n.plus]} −${label[n.minus]}）`
 }
 
 function computeStats(speciesEntry, level, build = null) {
   const base = speciesEntry.baseStats
   if (!base) return null
-  // Back-compat: không truyền build → IV 31 / EV 0 / nature trung tính,
-  // ra ĐÚNG số cũ (mọi caller cũ không đổi hành vi).
+  // 兼容旧调用。未提供培养数据时默认全 31 个体值、0 努力值和无修正性格。
   const ivs = build?.ivs ?? { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }
   const evs = build?.evs ?? zeroEVs()
   const nature = build?.nature ?? 'Hardy'
@@ -257,8 +250,7 @@ function computeStats(speciesEntry, level, build = null) {
   }
 }
 
-/** Tính lại chỉ số 1 mon theo build hiện tại (sau khi nhận EV / lên level).
- * Giữ nguyên LƯỢNG máu đã mất: hp mới = hp cũ + (maxHp mới − maxHp cũ). */
+/** 升级或获得努力值后重算能力。保留已损失的 HP，即当前 HP 加上最大 HP 的增量。 */
 export function recomputeMonStats(mon) {
   if (!mon?.baseStats) return mon
   const stats = computeStats({ baseStats: mon.baseStats }, mon.level, {
@@ -274,8 +266,7 @@ export function recomputeMonStats(mon) {
 
 function rollTeraType(speciesEntry) {
   const native = (speciesEntry?.types ?? []).filter(Boolean)
-  // Tera Type là thuộc tính cố định của cá thể. Phần lớn hoang dã mang hệ gốc,
-  // nhưng vẫn có một phần nhỏ mang hệ khác để Tera không bị khóa vào types[0].
+  // 太晶属性是个体的固定属性。野生个体多为原属性，少数可能为其他属性。
   if (native.length && Math.random() < 0.8) return native[Math.floor(Math.random() * native.length)]
   return ALL_TYPES[Math.floor(Math.random() * ALL_TYPES.length)] ?? native[0] ?? 'normal'
 }
@@ -287,9 +278,7 @@ function withMovePp(move) {
 
 const EV_TOTAL_CAP = 510
 const EV_STAT_CAP = 252
-/** EV nhận được khi HẠ 1 đối thủ (đợt 48) — mô phỏng yield game gốc: cộng
- * vào CHỈ SỐ BASE CAO NHẤT của loài bị hạ; lượng theo độ mạnh (BST):
- * huyền thoại/BST≥600 → 3, tiến hoá cuối/BST≥490 → 2, còn lại → 1. */
+/** 击倒对手后按其最高种族值对应项奖励努力值。传说宝可梦或种族值总和至少 600 时为 3，最终进化或总和至少 490 时为 2，其他为 1。 */
 export function applyEvGain(mon, defeated) {
   if (!mon?.baseStats || !defeated?.baseStats) return mon
   const evs = { ...(mon.evs ?? zeroEVs()) }
@@ -307,11 +296,7 @@ export function applyEvGain(mon, defeated) {
   return recomputeMonStats({ ...mon, evs, evGainNote: `+${grant} EV ${stat}` })
 }
 
-// Vài loài có chiêu "đặc trưng" nổi tiếng trong cộng đồng thi đấu (dựa theo
-// stat/ability đặc biệt của chúng) — ưu tiên học các chiêu này trước nếu học
-// được, thay vì để thuật toán chấm điểm tự chọn (đôi khi sẽ ra kết quả khác
-// dù vẫn hợp lý). Danh sách này CHỈ là điểm khởi đầu nhỏ, không phủ hết mọi
-// loài — báo thêm loài nào cần bổ sung khi thấy chưa hợp lý.
+// 部分物种因能力值或特性有常用的代表招式。能学会时优先采用这些招式，再按评分选择。此表只列出部分物种，可继续补充。
 const SIGNATURE_MOVE_OVERRIDES = {
   Aggron: ['Heavy Slam', 'Body Press'],
   Conkeldurr: ['Drain Punch', 'Mach Punch'],
@@ -325,33 +310,25 @@ const SIGNATURE_MOVE_OVERRIDES = {
   Excadrill: ['Earthquake', 'Iron Head'],
 }
 
-// Move mang tính "khựng lượt" — recharge (VD Hyper Beam) khiến mất nguyên 1
-// lượt sau đó, cực kỳ rủi ro trong hệ thống lượt-đơn-giản (không mô phỏng
-// được AI né đòn lúc khựng) — hạ điểm mạnh để tránh chọn trừ khi không còn
-// lựa chọn nào khác.
+// 破坏光线等招式会让使用者下一回合无法行动。简化的回合制中此类招式风险很高，应降低评分，仅在缺少其他选择时采用。
 function effectMultiplier(mv) {
   let mult = 1
   if (mv.flags?.recharge) mult *= 0.3
   if (Array.isArray(mv.recoil) && mv.recoil[0] / mv.recoil[1] >= 0.25) mult *= 0.75
-  if (mv.secondary?.status) mult *= 1.25 // hiệu ứng phụ tốt (bỏng/tê liệt/ngủ...)
-  if (mv.secondary?.boosts && Object.values(mv.secondary.boosts).some((v) => v < 0)) mult *= 1.15 // giảm chỉ số đối thủ
+  if (mv.secondary?.status) mult *= 1.25 // 有利的附加效果，例如灼伤、麻痹或睡眠。
+  if (mv.secondary?.boosts && Object.values(mv.secondary.boosts).some((v) => v < 0)) mult *= 1.15 // 降低对手的能力。
   return mult
 }
 
 
-// ============ HỌC CHIÊU KHI LÊN CẤP (đợt 82, mở rộng đợt 98) ============
-// Pokémon được phép nhớ và sử dụng toàn bộ chiêu đã học. Trước đây app chỉ sinh moveset lúc
-// Pokémon được tạo, sau đó lên cấp KHÔNG BAO GIỜ dò learnset lại; save cũ tải
-// trước khi movesDb sẵn sàng còn bị kẹt với 2 chiêu fallback (Ember/Scratch).
-// Các helper dưới đây tạo hàng chờ học chiêu theo level, giữ hàng chờ ngay
-// trên cá thể để persist qua reload và cho UI chuẩn "học / quên chiêu" xử lý.
+// 升级时重新查询学习表。允许记住并使用所有已学招式。待学队列保存在个体上，重载后仍可在界面处理，避免旧存档在招式库载入前被锁定为两个备用招式。
 export function moveId(value) {
   return String(value?.id ?? value?.name ?? value ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
 }
 
-/** Bản sao sắp xếp ổn định: chiêu được người chơi ghim bằng sao luôn ở đầu. */
+/** 返回稳定排序的副本，玩家标星的招式排在最前。 */
 export function sortMovesForDisplay(moves = []) {
   return [...(Array.isArray(moves) ? moves : [])]
     .map((move, index) => ({ move, index }))
@@ -359,7 +336,7 @@ export function sortMovesForDisplay(moves = []) {
     .map(({ move }) => move)
 }
 
-/** Đổi trạng thái ghim của một chiêu trên đúng cá thể và đưa nhóm đã ghim lên đầu. */
+/** 切换指定个体某招式的星标，并将已标星的招式置顶。 */
 export function setMoveStar(mon, targetMoveId, starred = true) {
   if (!mon) return mon
   const target = moveId(targetMoveId)
@@ -390,7 +367,7 @@ function fullMoveFromDb(moveRef, movesDb) {
   return { ...source, id: source.id ?? id }
 }
 
-/** Các chiêu level-up đi qua trong khoảng (fromLevel, toLevel]. */
+/** 获取等级区间 (fromLevel, toLevel] 内可学的招式。 */
 export function levelUpMovesBetween(mon, fromLevel, toLevel, movesDb) {
   if (!mon || !movesDb?.allMoves || toLevel <= fromLevel) return []
   const known = new Set((mon.moves ?? []).map(moveId))
@@ -412,7 +389,7 @@ export function levelUpMovesBetween(mon, fromLevel, toLevel, movesDb) {
     })
 }
 
-/** Chiêu có level 0 trong learnset là chiêu học ngay khi tiến hoá. */
+/** 学习表中等级 0 代表进化时立即学会。 */
 export function queueEvolutionMoves(mon, movesDb) {
   if (!mon || !movesDb?.allMoves) return mon
   const known = new Set((mon.moves ?? []).map(moveId))
@@ -430,7 +407,7 @@ export function queueEvolutionMoves(mon, movesDb) {
   return additions.length ? { ...mon, pendingMoveLearns: [...(mon.pendingMoveLearns ?? []), ...additions] } : mon
 }
 
-/** Gắn các chiêu mới vào hàng chờ; không tự thay chiêu người chơi đang dùng. */
+/** 新招式加入待学队列，不自动替换现有招式。 */
 export function queueLevelUpMoves(mon, fromLevel, toLevel, movesDb) {
   if (!mon) return mon
   const additions = levelUpMovesBetween(mon, fromLevel, toLevel, movesDb)
@@ -441,12 +418,7 @@ export function queueLevelUpMoves(mon, fromLevel, toLevel, movesDb) {
   }
 }
 
-/**
- * Sửa save cũ bị chỉ còn 0-2 chiêu hoặc move object thiếu metadata.
- * - Giữ các chiêu hiện có nếu hợp lệ.
- * - Bổ sung toàn bộ chiêu level-up mà loài đã đạt tới; không còn trần 4 chiêu.
- * - Giữ PP và dấu sao của các chiêu người chơi đang có.
- */
+/** 修复旧存档中招式过少或元数据缺失的情况。保留有效招式、PP 和星标，补齐当前等级可学的全部升级招式，不限四招。 */
 export function repairOwnedMonMoves(mon, movesDb) {
   if (!mon || !movesDb?.allMoves) return mon
   const normalized = []
@@ -462,9 +434,7 @@ export function repairOwnedMonMoves(mon, movesDb) {
     seen.add(id)
   }
 
-  // Sandbox full-learnset selection là lựa chọn CỐ Ý của người chơi. Chữa
-  // save không được tự nhét thêm toàn bộ level-up move rồi phá bộ chiêu đã
-  // chốt. Sau khi vào game, level-up mới vẫn có thể queue chiêu mới bình thường.
+  // 沙盒中手选的完整招式组应保留，修复存档时不要自动补入所有升级招式。后续升级仍可正常加入待学队列。
   const eligible = mon.sandboxMoveSelection ? [] : learnsetForMon(mon, movesDb)
     .filter((entry) => entry.method === 'L' && entry.level <= (mon.level ?? 1))
     .sort((a, b) => a.level - b.level || a.move.localeCompare(b.move))
@@ -492,7 +462,7 @@ export function repairOwnedMonMoves(mon, movesDb) {
   }
 }
 
-/** Học chiêu đầu hàng chờ; không còn bắt buộc quên chiêu cũ. */
+/** 学习队首招式，无需遗忘旧招式。 */
 export function resolvePendingMoveLearn(mon, { skip = false } = {}) {
   if (!mon?.pendingMoveLearns?.length) return mon
   const [candidate, ...rest] = mon.pendingMoveLearns
@@ -506,18 +476,7 @@ export function resolvePendingMoveLearn(mon, { skip = false } = {}) {
   return { ...mon, moves, pendingMoveLearns: rest, declinedMoves: (mon.declinedMoves ?? []).filter((id) => moveId(id) !== moveId(candidate)) }
 }
 
-/**
- * Giao thức chọn chiêu:
- * 1. Lấy toàn bộ chiêu học được (level-up tới level hiện tại; + chiêu TM nếu
- *    là Pokémon CỦA TRAINER — `includeTm=true`).
- * 2. Nếu loài nằm trong SIGNATURE_MOVE_OVERRIDES và học được, ưu tiên chọn
- *    trước.
- * 3. Chia 2 nhóm theo chỉ số TẤN CÔNG cao hơn (Atk vs SpAtk) — ưu tiên học
- *    hết chiêu thuộc nhóm đó trước (tính điểm = power × stat tương ứng ×
- *    hệ số khắc chế đối thủ × hệ số hiệu ứng phụ).
- * 4. Các chiêu mạnh/hợp chỉ số được xếp trước, nhưng mọi chiêu hợp lệ vẫn
- *    được giữ để hệ nhập vai và chiến đấu có thể sử dụng.
- */
+/** 先收集当前等级已能学会的升级招式，训练家的宝可梦还可通过 includeTm 加入招式学习器。优先考虑 SIGNATURE_MOVE_OVERRIDES 中的合法招式，再按攻击和特攻分组，优先匹配较高能力。评分考虑威力、对应能力、属性克制和附加效果，所有合法招式均可用于剧情和战斗。 */
 export const ENCOUNTER_MOVESET_VERSION = 4
 
 function trainerTmPolicy(level) {
@@ -533,8 +492,7 @@ function trainerTmIsAppropriate(move, level, policy) {
   if (!move || policy.maxCount <= 0) return false
   const power = Number(move.power) || 0
   if (power > policy.maxPower) return false
-  // Những chiêu buộc khựng lượt hoặc có uy lực cực đoan không xuất hiện ở
-  // trainer cấp thấp chỉ vì learnset ghi "học được bằng TM".
+  // 低等级训练家即使能使用学习器，也不会因此获得威力过高或需要休息的招式。
   if (move.flags?.recharge && level < 50) return false
   if (power >= 120 && level < 60) return false
   return true
@@ -578,13 +536,7 @@ function supportMoveScore(move) {
   return score || 12
 }
 
-/**
- * Chọn toàn bộ chiêu hợp lệ cho Pokémon gặp trong trận.
- * - Hoang dã: chỉ level-up move đã học tới level hiện tại.
- * - Trainer/NPC: level-up move + số TM giới hạn theo level; trainer cấp thấp
- *   không còn tự nhiên sở hữu Earthquake/Hyper Beam chỉ vì loài đó học TM.
- * - Sắp chiêu hữu dụng/đặc trưng lên trước nhưng không vứt bỏ chiêu hợp lệ.
- */
+/** 野生宝可梦只使用当前等级已学的升级招式。训练家的宝可梦可按等级增加有限的学习器招式，避免低级对手过早学会地震、破坏光线等。常用和代表招式优先，其他合法招式仍保留。 */
 export function pickEncounterMoves(speciesEntry, level, movesDb, stats, opponentTypes = null, includeTm = false) {
   const entries = encounterMoveEntries(speciesEntry, level, movesDb, includeTm)
   if (!entries.length) return fallbackMoves(speciesEntry)
@@ -622,7 +574,7 @@ export function pickEncounterMoves(speciesEntry, level, movesDb, stats, opponent
   }
   const ranked = (list) => [...list].sort((a, b) => b.score - a.score || b.learnedAt - a.learnedAt)
 
-  // Chiêu đặc trưng hợp lệ được xét trước, nhưng vẫn tuân giới hạn TM/level.
+  // 代表招式优先，但仍遵守学习器和等级限制。
   const signatures = ranked(scored.filter((entry) => SIGNATURE_MOVE_OVERRIDES[speciesEntry.name]?.includes(entry.move.name)))
   for (const entry of signatures) take(entry)
 
@@ -631,8 +583,7 @@ export function pickEncounterMoves(speciesEntry, level, movesDb, stats, opponent
     for (const entry of ranked(damaging.filter((item) => item.move.category === dominantStat))) take(entry)
   }
 
-  // Giữ một lựa chọn chiến thuật thật sự hữu ích khi có đủ dữ liệu. Wild
-  // cấp rất thấp vẫn ưu tiên các đòn gây sát thương cơ bản.
+  // 数据充足时保留实用的战术选择。低级野生个体仍优先选择基础攻击招式。
   if (level >= 8) {
     const support = ranked(scored.filter((entry) => !entry.damaging))
     if (support.length) take(support[0])
@@ -644,17 +595,12 @@ export function pickEncounterMoves(speciesEntry, level, movesDb, stats, opponent
   return picked.length ? picked : fallbackMoves(speciesEntry)
 }
 
-// Tên cũ được giữ nội bộ để tránh làm hỏng các callsite cũ.
+// 内部沿用原名称，保持旧调用兼容。
 function pickMoves(speciesEntry, level, movesDb, stats, opponentTypes = null, includeTm = false) {
   return pickEncounterMoves(speciesEntry, level, movesDb, stats, opponentTypes, includeTm)
 }
 
-/**
- * Sửa Pokémon đối thủ được tạo khi learnset chưa tải xong hoặc snapshot cũ
- * còn bộ fallback/chiêu vượt level. Chỉ đụng moveset; HP, status, held item,
- * Ability và runtime trận được giữ nguyên. `movesetLocked` dành cho kịch bản
- * chủ động cấu hình bộ chiêu riêng trong tương lai.
- */
+/** 修复在学习表加载前生成或带有备用、越级招式的旧对手。只改招式组，保留 HP、异常状态、道具、特性和对战状态。movesetLocked 用于剧情指定的招式组。 */
 export function repairEncounterMonMoves(mon, speciesEntry, movesDb, opponentTypes = null) {
   if (!mon || !speciesEntry || !movesDb?.allMoves || !movesDb?.learnsets) return mon
   if (mon.movesetLocked) {
@@ -705,22 +651,8 @@ function fallbackMoves(speciesEntry) {
   ]
 }
 
-/**
- * @param {object} speciesEntry
- * @param {number} level
- * @param {{moves: object, learnsets: object}} [movesDb] dữ liệu chiêu thật đã
- * tải (xem src/utils/movesFetch.js) — để trống thì dùng hệ STAB cố định cũ.
- * @param {string[]} [opponentTypes] hệ của đối thủ (đội hình người chơi) —
- * để ưu tiên chiêu khắc chế, có thể bỏ trống nếu không rõ.
- * @param {boolean} [isTrainerMon] true = Pokémon CỦA TRAINER (được xét thêm
- * chiêu học qua TM), false/mặc định = Pokémon hoang dã (chỉ chiêu level-up).
- */
-/**
- * BỂ CHIÊU đầy đủ của 1 loài (đợt 26 — cho combat anime): MỌI chiêu trong
- * learnset gen hiện tại (level-up bất kỳ level + TM), kể cả chiêu Status —
- * KHÔNG giới hạn 4 chiêu như hệ theo lượt. Trả về mảng {name, type, power,
- * category} đã khử trùng lặp, sort theo tên. Trống nếu chưa tải movesDb.
- */
+/** 按物种、等级及可用招式库生成对手。招式库缺失时使用原有同属性招式。可提供玩家队伍属性以优先选择克制招式。训练家个体额外考虑招式学习器。 */
+/** 动画对战使用当代学习表中任意等级及学习器招式，包括变化招式，不限四招。按名称去重排序，返回含 name、type、power、category 的数组。未加载 movesDb 时返回空数组。 */
 export function getMovePoolDetailed(speciesEntry, movesDb) {
   if (!speciesEntry || !movesDb?.learnsets || !movesDb?.allMoves) return []
   const learnset =
@@ -752,51 +684,43 @@ export function getMovePool(speciesEntry, movesDb) {
 }
 
 export function buildWildMon(speciesEntry, level = 10, movesDb = null, opponentTypes = null, isTrainerMon = false) {
-  // IV/EV/Nature thật (đợt 48): mỗi cá thể sinh ra một khác — đúng game gốc.
+  // 个体生成时分别确定个体值、努力值和性格。
   const ivs = rollIVs()
   const evs = zeroEVs()
   const nature = rollNature()
   const stats = computeStats(speciesEntry, level, { ivs, evs, nature })
   const moves = pickMoves(speciesEntry, level, movesDb, stats, opponentTypes, isTrainerMon)
-  // HP dùng công thức thật nếu có baseStats (mỗi loài ra số khác nhau đúng
-  // theo độ trâu thật của nó) — fallback công thức cũ (30+level*2) cho loài
-  // không có baseStats (VD 151 loài tĩnh dự phòng khi chưa tải được pokedex).
+  // 有种族值时按原作公式计算 HP。静态备用图鉴等缺少数据时沿用 30 + 等级 × 2。
   const maxHp = stats ? stats.hp : 30 + level * 2
   const uid = createStableId('pkm')
   const ability = resolveAbilityForEntry(speciesEntry, null, uid)
   const randomMark = Math.random() < 1 / 80
-    ? ['Dấu Ấn Hiếu Kỳ', 'Dấu Ấn Điềm Tĩnh', 'Dấu Ấn Năng Động', 'Dấu Ấn Hay Đói', 'Dấu Ấn Lang Thang'][Math.floor(Math.random() * 5)]
+    ? ['好奇之证', '冷静之证', '活力之证', '贪吃之证', '流浪之证'][Math.floor(Math.random() * 5)]
     : null
   return {
     name: speciesEntry.name,
     species: speciesEntry.species,
     spriteId: speciesEntry.spriteId ?? speciesEntry.species,
-    // Metadata Pokédex/sinh thái của cá thể. Save cũ không có vẫn được dò
-    // ngược từ `species`; cá thể mới giữ sẵn để ghi seen/caught chính xác.
+    // 保存图鉴与生态元数据以记录见过和捕获的物种。旧存档可从 species 反查。
     dexNum: Number.isFinite(speciesEntry.num) ? speciesEntry.num : null,
     gen: Number.isFinite(speciesEntry.gen) ? speciesEntry.gen : null,
     forme: speciesEntry.forme ?? null,
     baseSpeciesId: speciesEntry.baseSpeciesId ?? null,
     level,
     types: speciesEntry.types,
-    stats, // {hp,atk,def,spa,spd,spe} thật hoặc null — BattleModal dùng để tính sát thương đúng
-    // Build cá thể (đợt 48) — baseStats lưu kèm để tính lại khi nhận EV.
+    stats, // 供对战计算伤害的实际能力值，缺失时为 null。
+    // 保存种族值，便于获得努力值时重新计算。
     ivs, evs, nature,
-    // EXP khởi điểm đúng mốc đầu cấp (đợt 65) — không có trường này thì
-    // Pokémon mới bắt/nhận sẽ bị coi như 0 EXP và tụt cấp khi cộng EXP.
+    // 初始经验设为当前等级起点，防止新获得的个体因经验归零而降级。
     exp: level * level * level,
-    // MÃ ĐỊNH DANH cá thể (đợt 69): trước đây đồng bộ playerMon ↔ party khớp
-    // theo TÊN, nên 2 con cùng loài (hoặc tên đổi) là lệch nhau — người chơi
-    // báo "🧬 bảo lên Lv.8 mà HUD vẫn Lv.6". uid không đổi trọn đời cá thể.
+    // uid 终身固定。用它同步 playerMon 与 party，避免重名或改名导致等级和状态不一致。
     uid,
-    // Đợt 87: mã công khai ổn định dùng cho trao đổi thử nghiệm. uid là
-    // khoá nội bộ; pokemonId là mã ngắn người chơi có thể đối chiếu trên UI.
+    // uid 用于内部识别，pokemonId 是交换时可在界面核对的稳定短编号。
     pokemonId: publicPokemonCode(uid),
     originalTrainerId: null,
     currentTrainerId: null,
     tradeHistory: [],
-    // Biến cá thể đời sống: shiny đúng tỉ lệ cơ bản 1/4096, giới tính/kích
-    // thước cố định và Mark hiếm. Tất cả persist theo đúng cá thể.
+    // 保存个体的异色（基础概率 1/4096）、固定性别、体型和稀有证章。
     shiny: Math.random() < 1 / 4096,
     gender: rollGenderForSpecies(speciesEntry),
     genderRatio: speciesEntry.genderRatio ? { ...speciesEntry.genderRatio } : null,
@@ -808,7 +732,7 @@ export function buildWildMon(speciesEntry, level = 10, movesDb = null, opponentT
     sizeClass: Math.random() < 0.06 ? 'tiny' : Math.random() > 0.94 ? 'jumbo' : 'average',
     ribbons: [],
     marks: randomMark ? [randomMark] : [],
-    // Ability + độ thân mật là biến CỦA CÁ THỂ, persist qua save/tiến hoá.
+    // 特性和亲密度属于个体，存档和进化时保留。
     ability: ability.name,
     abilitySlot: ability.slot,
     abilityHidden: ability.hidden,
@@ -817,14 +741,10 @@ export function buildWildMon(speciesEntry, level = 10, movesDb = null, opponentT
       : DEFAULT_FRIENDSHIP,
     baseStats: speciesEntry.baseStats ?? null,
     catchRate: Number.isFinite(speciesEntry.catchRate) ? speciesEntry.catchRate : 120,
-    // Held item Eviolite và forme battle cần biết cá thể còn tiến hoá được.
+    // 进化奇石和对战形态需要知道该个体是否还能进化。
     hasEvo: Boolean(speciesEntry.hasEvo),
     hasPrevo: Boolean(speciesEntry.hasPrevo),
-    // Đợt 71: LƯU cờ này lên chính đối tượng mon. Trước đây `isTrainerMon`
-    // chỉ là tham số dùng nội bộ cho pickMoves rồi bị vứt đi — nên
-    // `enemyMon.isTrainerMon` luôn undefined, kéo theo 2 hậu quả: thưởng EXP
-    // x1.5 cho trận trainer không bao giờ áp, và app không có cách nào biết
-    // để chặn bắt Pokémon của huấn luyện viên khác.
+    // 在个体上保存 isTrainerMon，供训练家对战的 1.5 倍经验奖励及禁止捕获他人宝可梦的规则使用。
     isTrainerMon: Boolean(isTrainerMon),
     maxHp,
     hp: maxHp,
@@ -834,15 +754,7 @@ export function buildWildMon(speciesEntry, level = 10, movesDb = null, opponentT
   }
 }
 
-/**
- * Tạo Boss: dựa trên buildWildMon nhưng nhân thêm HP theo số thanh máu của
- * tier (2 thanh = x1.5 HP, 3 thanh = x2, 5 thanh = x3) để boss thật sự trâu
- * hơn hẳn Pokémon thường, không chỉ đơn thuần là "level cao hơn".
- * @param {object} speciesEntry
- * @param {number} level
- * @param {{hpBars:number,label:string}} tier từ getBossTier()/BOSS_TIERS
- * @param {object} [movesDb]
- */
+/** 在 buildWildMon 基础上，按 getBossTier 或 BOSS_TIERS 指定的 HP 条数调整首领的 HP。2 条为 1.5 倍，3 条为 2 倍，5 条为 3 倍。 */
 export function buildBossMon(speciesEntry, level, tier, movesDb = null, opponentTypes = null, isTrainerMon = false) {
   const base = buildWildMon(speciesEntry, level, movesDb, opponentTypes, isTrainerMon)
   const hpMultiplier = 1 + 0.5 * (tier.hpBars - 1)
@@ -856,12 +768,7 @@ export function buildBossMon(speciesEntry, level, tier, movesDb = null, opponent
   }
 }
 
-/**
- * Tự tạo Pokémon phe MÌNH thông minh: nếu loài được chọn là huyền thoại/huyền
- * ảo nằm trong BOSS_TIERS, vẫn cho nó đúng HP mạnh của bậc đó (không "nerf"
- * khi về đội mình) — level được ép không vượt quá trần của tier để tránh
- * vượt giới hạn thiết kế.
- */
+/** 我方选择传说或幻之宝可梦时，保留首领级别的 HP，等级限制在该级别的上限以内。 */
 export function buildMonSmart(speciesEntry, level, movesDb = null, opponentTypes = null, isTrainerMon = false) {
   const tier = getBossTier(speciesEntry.name)
   if (!tier) return buildWildMon(speciesEntry, level, movesDb, opponentTypes, isTrainerMon)
@@ -873,7 +780,7 @@ function evolutionId(value) {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
-/** Hai entry có quan hệ tiến hoá TRỰC TIẾP hay không. */
+/** 判断两个图鉴条目是否为直接进化关系。 */
 export function isDirectEvolution(fromEntry, toEntry) {
   if (!fromEntry || !toEntry) return false
   const fromIds = new Set([fromEntry.name, fromEntry.species].map(evolutionId).filter(Boolean))
@@ -890,37 +797,37 @@ function evolutionTextId(value) {
   return String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '')
 }
 
-/** Kiểm tra điều kiện tiến hoá được giữ từ Pokédex Showdown. */
+/** 检查 Showdown 图鉴保留的进化条件。 */
 export function validateEvolutionRequirements(mon, fromEntry, targetEntry, context = {}) {
-  if (!mon || !targetEntry) return { ok: false, reason: 'thiếu dữ liệu Pokémon/loài đích' }
+  if (!mon || !targetEntry) return { ok: false, reason: '缺少宝可梦或目标物种数据' }
   if (targetEntry.battleOnly || targetEntry.changesFrom || /(?:mega|gmax|primal|eternamax|ultra)$/i.test(String(targetEntry.forme ?? ''))) {
-    return { ok: false, reason: `${targetEntry.name} là dạng chiến đấu tạm thời, không phải tiến hoá vĩnh viễn` }
+    return { ok: false, reason: `${targetEntry.name}是临时战斗形态，无法永久进化为该形态` }
   }
   if (!context.adminMode && !isDirectEvolution(fromEntry, targetEntry)) {
-    return { ok: false, reason: 'không phải nhánh tiến hoá trực tiếp' }
+    return { ok: false, reason: '并非直接进化分支' }
   }
   if (context.adminMode || context.mode !== 'realistic') return { ok: true, reason: '' }
 
   if (Number.isFinite(targetEntry.evoLevel) && (mon.level ?? 1) < targetEntry.evoLevel) {
-    return { ok: false, reason: `cần Lv.${targetEntry.evoLevel}, hiện Lv.${mon.level ?? 1}` }
+    return { ok: false, reason: `需要达到 Lv.${targetEntry.evoLevel}，当前为 Lv.${mon.level ?? 1}` }
   }
   const knownMoves = new Set((mon.moves ?? []).map((move) => evolutionTextId(move.name ?? move.id)))
   if (targetEntry.evoMove && !knownMoves.has(evolutionTextId(targetEntry.evoMove))) {
-    return { ok: false, reason: `cần biết chiêu ${targetEntry.evoMove}` }
+    return { ok: false, reason: `需要学会招式${targetEntry.evoMove}` }
   }
   const evoType = String(targetEntry.evoType ?? '').toLowerCase()
   if (evoType.includes('friendship') && Number(mon.friendship ?? 70) < 220) {
-    return { ok: false, reason: `cần Friendship tối thiểu 220, hiện ${mon.friendship ?? 70}` }
+    return { ok: false, reason: `亲密度至少要达到 220，当前为${mon.friendship ?? 70}` }
   }
   const heldName = evolutionTextId(mon.heldItem?.name ?? mon.heldItem?.id)
   if (evoType.includes('hold') && targetEntry.evoItem && heldName !== evolutionTextId(targetEntry.evoItem)) {
-    return { ok: false, reason: `cần cầm ${targetEntry.evoItem}` }
+    return { ok: false, reason: `需要携带${targetEntry.evoItem}` }
   }
   if (evoType.includes('trade') && !(mon.tradeHistory ?? []).length) {
-    return { ok: false, reason: 'cần tiến hoá qua một giao dịch Pokémon hợp lệ' }
+    return { ok: false, reason: '需要通过有效的宝可梦交换才能进化' }
   }
   if (evoType.includes('trade') && targetEntry.evoItem && heldName !== evolutionTextId(targetEntry.evoItem)) {
-    return { ok: false, reason: `cần cầm ${targetEntry.evoItem} trong lúc trao đổi` }
+    return { ok: false, reason: `需要携带${targetEntry.evoItem}进行交换` }
   }
   if (evoType.includes('useitem') && targetEntry.evoItem) {
     const itemId = evolutionTextId(targetEntry.evoItem)
@@ -928,38 +835,33 @@ export function validateEvolutionRequirements(mon, fromEntry, targetEntry, conte
       || evolutionTextId(item.id) === itemId || evolutionTextId(item.name) === itemId)
       .reduce((sum, item) => sum + Math.max(0, Number(item.qty) || 0), 0)
     if (stock <= 0 || !evolutionTextId(context.storyText).includes(itemId)) {
-      return { ok: false, reason: `cần sử dụng ${targetEntry.evoItem} đang có trong túi` }
+      return { ok: false, reason: `需要使用${targetEntry.evoItem}（需放在背包中）` }
     }
   }
   const condition = String(targetEntry.evoCondition ?? '').toLowerCase()
   const part = String(context.storyDate?.part ?? '').toLowerCase()
   if (targetEntry.evoGender && normalizePokemonGender(mon.gender) !== normalizePokemonGender(targetEntry.evoGender)) {
-    return { ok: false, reason: `cần giới tính ${targetEntry.evoGender}` }
+    return { ok: false, reason: `所需性别：${genderLabel(targetEntry.evoGender)}` }
   }
   if (targetEntry.evoRegion) {
     const currentRegion = evolutionTextId(`${context.location?.regionKey ?? ''} ${context.location?.regionName ?? ''}`)
-    if (!currentRegion.includes(evolutionTextId(targetEntry.evoRegion))) return { ok: false, reason: `chỉ tiến hoá tại vùng ${targetEntry.evoRegion}` }
+    if (!currentRegion.includes(evolutionTextId(targetEntry.evoRegion))) return { ok: false, reason: `只能在以下地区进化：${targetEntry.evoRegion}` }
   }
-  if (/during the day|daytime|\bday\b/.test(condition) && /tối|đêm|night/.test(part)) return { ok: false, reason: 'chỉ tiến hoá ban ngày' }
-  if (/at night|nighttime|\bnight\b/.test(condition) && !/tối|đêm|night/.test(part)) return { ok: false, reason: 'chỉ tiến hoá ban đêm' }
-  if (/female/.test(condition) && mon.gender !== 'female') return { ok: false, reason: 'cần cá thể cái' }
-  if (/male/.test(condition) && !/female/.test(condition) && mon.gender !== 'male') return { ok: false, reason: 'cần cá thể đực' }
-  if (/attack\s*>\s*defense/.test(condition) && (mon.stats?.atk ?? 0) <= (mon.stats?.def ?? 0)) return { ok: false, reason: 'cần Attack lớn hơn Defense' }
-  if (/attack\s*<\s*defense/.test(condition) && (mon.stats?.atk ?? 0) >= (mon.stats?.def ?? 0)) return { ok: false, reason: 'cần Attack nhỏ hơn Defense' }
-  if (/attack\s*=\s*defense/.test(condition) && (mon.stats?.atk ?? 0) !== (mon.stats?.def ?? 0)) return { ok: false, reason: 'cần Attack bằng Defense' }
+  if (/during the day|daytime|\bday\b/.test(condition) && /tối|đêm|night/.test(part)) return { ok: false, reason: '只能在白天进化' }
+  if (/at night|nighttime|\bnight\b/.test(condition) && !/tối|đêm|night/.test(part)) return { ok: false, reason: '只能在夜间进化' }
+  if (/female/.test(condition) && mon.gender !== 'female') return { ok: false, reason: '必须为雌性' }
+  if (/male/.test(condition) && !/female/.test(condition) && mon.gender !== 'male') return { ok: false, reason: '必须为雄性' }
+  if (/attack\s*>\s*defense/.test(condition) && (mon.stats?.atk ?? 0) <= (mon.stats?.def ?? 0)) return { ok: false, reason: '攻击必须高于防御' }
+  if (/attack\s*<\s*defense/.test(condition) && (mon.stats?.atk ?? 0) >= (mon.stats?.def ?? 0)) return { ok: false, reason: '攻击必须低于防御' }
+  if (/attack\s*=\s*defense/.test(condition) && (mon.stats?.atk ?? 0) !== (mon.stats?.def ?? 0)) return { ok: false, reason: '攻击必须等于防御' }
   if (condition && !/(day|night|male|female|attack|defense)/.test(condition)
     && !evolutionTextId(context.storyText).includes(evolutionTextId(condition))) {
-    return { ok: false, reason: `cần điều kiện đặc biệt: ${targetEntry.evoCondition}` }
+    return { ok: false, reason: `需要满足特殊条件：${targetEntry.evoCondition}` }
   }
   return { ok: true, reason: '' }
 }
 
-/**
- * Tiến hoá CÙNG MỘT CÁ THỂ (đợt 76).
- * Giữ uid/IV/EV/nature/EXP/trạng thái và lượng HP đã mất; chỉ thay dữ liệu
- * loài, sprite, hệ và base stats; bộ chiêu hiện tại được giữ nguyên.
- * Trước đây model dùng [[POKEMON Fletchinder]] khiến app sinh thêm Fletchinder nhưng Fletchling cũ vẫn còn.
- */
+/** 进化时保留 uid、个体值、努力值、性格、经验、异常状态、已损失 HP 和招式，只替换物种、图像、属性和种族值，避免把进化结果当成新个体。 */
 export function evolveOwnedMon(mon, targetEntry, movesDb = null) {
   if (!mon || !targetEntry) return mon
   const level = Math.max(1, Math.min(maxLevelForPokemon(mon), Number(mon.level) || 1))
@@ -1000,12 +902,11 @@ export function evolveOwnedMon(mon, targetEntry, movesDb = null) {
     abilitySlot: evolvedAbility.slot,
     abilityHidden: evolvedAbility.hidden,
     ...(mon.abilityOverride ? { abilityOverride: true, abilitySource: mon.abilitySource ?? 'custom-talent' } : {}),
-    // Tiến hoá không được tự xoá bộ chiêu người chơi đang dùng. Chỉ lấy
-    // moveset sinh tự động nếu save cũ thật sự chưa có chiêu nào.
+    // 仅当旧存档确实没有招式时才自动生成，防止进化清空玩家选定的招式。
     moves: mon.moves?.length ? mon.moves : generated.moves,
     level,
     exp: Math.max(Number(mon.exp) || expForLevel(level), expForLevel(level)),
-    // recomputeMonStats cần maxHp/hp CŨ để cộng đúng phần máu tối đa tăng lên.
+    // recomputeMonStats 需要旧的 maxHp 和 hp 才能正确计算最大 HP 的增量。
     maxHp: mon.maxHp,
     hp: mon.hp,
     evolvedFrom: mon.species ?? mon.name,
@@ -1022,18 +923,10 @@ export function evolveOwnedMon(mon, targetEntry, movesDb = null) {
 }
 
 
-/**
- * Dò xem đoạn text (thường là nội dung tin nhắn AI ngay trước marker
- * [[BATTLE]]) có nhắc tên loài nào trong danh sách không — để quả pokeball
- * bắt đúng Pokémon AI đã kể (VD truyện nói "Pidgey" thì phải là Pidgey, không
- * phải random). Ưu tiên tên dài hơn trước để tránh khớp nhầm (VD tên ngắn là
- * 1 phần của tên dài hơn).
- */
+/** 从 [[BATTLE]] 前的 AI 正文中匹配图鉴名称，让精灵球指向剧情提及的物种。长名称优先，防止短词误匹配。 */
 function speciesDetectionNames(entry, options = {}) {
   const names = [entry?.name, entry?.species]
-  // Dot143: PokeAPI species-name catalog được key theo National Dex number.
-  // Chỉ gắn alias bản địa cho base species; nếu gắn cùng alias cho mọi forme
-  // (Alola/Mega/Gmax) detector có thể chọn nhầm forme chỉ vì chúng chung dex num.
+  // PokeAPI 本地名称按全国图鉴编号索引。只给基础物种绑定本地别名，避免同编号的地区形态、超级进化或超极巨化形态被误选。
   if (!entry?.forme) {
     const byNum = Number.isFinite(entry?.num)
       ? (options.localizedNamesByNum?.[String(entry.num)] ?? options.localizedNamesByNum?.[entry.num])
@@ -1066,10 +959,7 @@ function collectNonOverlappingSpeciesHits(text, speciesList, options = {}) {
     }
   }
 
-  // Dot144: tên bản địa có chuỗi lồng nhau rất thường xuyên. Ví dụ
-  // 可可多拉 (Aron) chứa nguyên 可多拉 (Lairon). Phải giữ span DÀI NHẤT
-  // trước rồi mới loại Pokémon phe mình. Nếu exclude Aron trước, alias ngắn
-  // 可多拉 sẽ còn sót và detector biến Aron của người chơi thành Lairon địch.
+  // 先保留最长且互不重叠的名称，再排除我方成员。例如“可可多拉”包含“可多拉”，提前排除前者会把我方个体误认为敌方进化形态。
   hits.sort((a, b) => a.at - b.at || b.len - a.len)
   const kept = []
   for (const hit of hits) {
@@ -1100,9 +990,7 @@ export function pokemonDisplayName(mon, withSpecies = false) {
   return withSpecies ? `${nickname} (${species})` : nickname
 }
 
-// Đợt 111: chọn Pokémon THỰC SỰ đang ra sân, không lấy mù tên được nhắc
-// cuối cùng. Một Pokémon ở khán đài/trong tay NPC có thể được kể sau đối thủ
-// active; resolver chấm điểm ngữ cảnh chiến đấu và phạt ngữ cảnh spectator.
+// 按上下文为实际参战者加分、旁观者减分，避免误选文末才提到的观众席或 NPC 怀中的宝可梦。保留旧版越南语及英文线索供历史剧情匹配。
 const BATTLE_ACTIVE_CUES = [
   'xuất trận', 'ra sân', 'vào sân', 'được tung ra', 'tung ra', 'gọi ra', 'phóng ra',
   'bước ra sân', 'lao ra sân', 'đối thủ', 'đối phương', 'pokemon đối phương',
@@ -1126,8 +1014,7 @@ function battleMentionScore(lower, at, nameLen) {
   let score = 0
   for (const cue of BATTLE_ACTIVE_CUES) if (clause.includes(cue)) score += 12
   for (const cue of BATTLE_SPECTATOR_CUES) if (clause.includes(cue)) score -= 18
-  // Cụm ngay sát tên hỗ trợ văn không có dấu câu, nhưng không cho cue của
-  // câu spectator kế tiếp làm bẩn mention active trước đó.
+  // 紧邻名称的短语可辅助无标点文本，避免下一句的旁观线索干扰前一个参战者。
   const tight = lower.slice(Math.max(start, at - 55), Math.min(end, at + nameLen + 75))
   if (/\b(?:vs\.?|versus)\b|đánh với|đấu với|giao đấu với|đối đầu với|对战|交战|迎战|挑战/.test(tight)) score += 8
   score += Math.min(5, (at / Math.max(1, lower.length)) * 5)
@@ -1146,7 +1033,7 @@ export function detectBattleOpponentSpecies(text, speciesList, options = {}) {
       best = { entry: hit.entry, score, at: hit.at }
     }
   }
-  // Nếu tất cả mention đều mang ngữ cảnh spectator rất rõ thì đừng chọn bừa.
+  // 所有名称都明显属于旁观者时不强行选择。
   return best && best.score > -8 ? best.entry : null
 }
 
@@ -1168,7 +1055,7 @@ export function detectBattleOpponentSpeciesList(text, speciesList, options = {})
 }
 
 
-/** Trả về nhiều loài được nhắc, theo thứ tự xuất hiện từ sớm tới muộn. */
+/** 按正文中的出现顺序返回提及的多个物种。 */
 export function detectMentionedSpeciesList(text, speciesList, options = {}) {
   if (!text || !speciesList?.length) return []
   const exclude = new Set((options.excludeNames ?? []).filter(Boolean).map((n) => String(n).toLowerCase()))
@@ -1184,12 +1071,7 @@ export function detectMentionedSpeciesList(text, speciesList, options = {}) {
 }
 
 
-/**
- * Chọn ngẫu nhiên 1 loài và sinh Pokémon hoang dã Lv.8-15.
- * @param {Array<{name,species,types}>} [list] danh sách loài để chọn — mặc
- * định dùng 151 loài Gen 1 tĩnh (fallback khi chưa tải được pokedex đầy đủ
- * từ Showdown, xem src/utils/pokedexFetch.js).
- */
+/** 从给定列表随机生成一只 8 到 15 级的野生宝可梦。未载入 Showdown 图鉴时默认使用第一世代 151 种静态数据。 */
 export function randomWildMon(list = POKEMON_SPECIES, movesDb = null) {
   const pool = list?.length ? list : POKEMON_SPECIES
   const speciesEntry = pool[Math.floor(Math.random() * pool.length)]
@@ -1197,76 +1079,68 @@ export function randomWildMon(list = POKEMON_SPECIES, movesDb = null) {
   return buildWildMon(speciesEntry, level, movesDb)
 }
 
-// ============ TÍNH CÁCH → HÀNH VI (đợt 63) ============
-// Yêu cầu beta: "tính cách giờ không chỉ tăng giảm chỉ số mà còn là cách mà
-// Pokémon hành động". Bảng dưới mô tả NÉT HÀNH VI của từng nature để bơm
-// vào prompt — AI phải cho Pokémon cư xử đúng cá tính, không phải con nào
-// cũng ngoan ngoãn như nhau.
+// 性格同时影响能力值和角色行为。将各性格的具体表现写入提示词，避免所有宝可梦都表现得同样顺从。
 export const NATURE_BEHAVIOR = {
-  Hardy: 'lì lợm, không dễ nao núng, ít bộc lộ cảm xúc',
-  Docile: 'ngoan ngoãn, dễ bảo, hiếm khi cãi lệnh',
-  Serious: 'nghiêm túc, tập trung, không thích đùa giỡn giữa trận',
-  Bashful: 'bẽn lẽn, hay nấp sau chân huấn luyện viên khi gặp người lạ',
-  Quirky: 'kỳ quặc, hành động khó đoán, thỉnh thoảng làm trò lạ đời',
-  Lonely: 'sợ bị bỏ rơi, bám huấn luyện viên, khó chịu khi bị cho ra rìa',
-  Brave: 'gan dạ, xông lên trước, không lùi kể cả trước đối thủ mạnh hơn',
-  Adamant: 'bướng bỉnh, quyết làm theo ý mình, ghét bị ngăn cản',
-  Naughty: 'nghịch ngợm, hay chọc phá, thích trêu đồng đội và đồ đạc',
-  Bold: 'dạn dĩ, chắn trước bảo vệ đồng đội, không sợ va chạm',
-  Relaxed: 'thong thả, chậm rãi, hay lười biếng nằm dài',
-  Impish: 'tinh quái, bày trò nghịch ngầm rồi giả vờ vô can',
-  Lax: 'lơ đễnh, dễ mất tập trung, hay ngáp giữa lúc quan trọng',
-  Timid: 'nhút nhát, giật mình vì tiếng động, tránh đối đầu trực diện',
-  Hasty: 'nóng vội, làm trước nghĩ sau, hay chạy vọt lên trước',
-  Jolly: 'vui vẻ, hiếu động, nhảy nhót và kêu vui suốt ngày',
-  Naive: 'ngây thơ, cả tin, dễ bị dụ bằng đồ ăn hoặc trò chơi',
-  Modest: 'khiêm tốn, kín đáo, không phô trương sức mạnh',
-  Mild: 'ôn hoà, dịu dàng, ít khi tỏ ra hung hăng',
-  Quiet: 'trầm lặng, ít kêu, quan sát nhiều hơn hành động',
-  Rash: 'bốc đồng, ra đòn thiếu tính toán khi bị khiêu khích',
-  Calm: 'điềm tĩnh, giữ bình tĩnh cả khi bất lợi',
-  Gentle: 'hiền lành, nhẹ nhàng với trẻ nhỏ và Pokémon yếu hơn',
-  Sassy: 'đanh đá, hay "cãi" lại bằng tiếng kêu, thái độ khó chiều',
-  Careful: 'cẩn trọng, dè chừng người lạ, kiểm tra kỹ trước khi tin',
+  Hardy: '坚韧顽强，不易动摇，很少流露情绪',
+  Docile: '听话温顺，很少违抗指令',
+  Serious: '认真专注，不喜欢在战斗中嬉闹',
+  Bashful: '遇到陌生人时常害羞地躲到训练家腿后',
+  Quirky: '古灵精怪，举止难料，偶尔做出出人意料的怪事',
+  Lonely: '害怕被抛下，爱黏着训练家，被冷落时会闹别扭',
+  Brave: '勇敢无畏，常冲在最前，面对强敌也不退缩',
+  Adamant: '固执己见，讨厌别人阻拦',
+  Naughty: '淘气好动，爱捉弄同伴、摆弄东西',
+  Bold: '大胆无畏，敢于挡在同伴身前保护它们',
+  Relaxed: '悠闲自在，行动缓慢，常懒洋洋地躺着',
+  Impish: '爱偷偷恶作剧，得逞后又装作若无其事',
+  Lax: '漫不经心，容易分神，常在关键时刻打哈欠',
+  Timid: '胆小怕生，容易被声响惊到，回避正面冲突',
+  Hasty: '性子急，先做后想，常抢先冲出去',
+  Jolly: '开朗好动，整天蹦蹦跳跳、欢快地叫着',
+  Naive: '天真轻信，容易被食物或游戏吸引',
+  Modest: '谦虚内敛，从不炫耀实力',
+  Mild: '性情温和，很少显露攻击性',
+  Quiet: '安静少言，很少出声，喜欢先观察再行动',
+  Rash: '容易冲动，受到挑衅就不假思索地出招',
+  Calm: '沉着冷静，即使处于劣势也不慌乱',
+  Gentle: '心地善良，对孩子和弱小的宝可梦很温柔',
+  Sassy: '脾气倔，爱用叫声“顶嘴”，很难讨好',
+  Careful: '谨慎小心，对陌生人保持警惕，仔细确认后才会信任',
 }
 
-/** Mô tả riêng phần hành vi của Nature để các luồng hội thoại ngoài main
- * prompt (battle/Safari) dùng chung, tránh mỗi nơi diễn giải Nature một kiểu. */
+/** 单独描述性格行为，供对战和狩猎地带等其他对话共用。 */
 export function describeNatureBehavior(mon) {
   const nature = mon?.nature
-  if (!nature) return 'chưa xác định'
+  if (!nature) return '尚未确定'
   const behavior = NATURE_BEHAVIOR[nature]
-  return behavior ? `${nature}: ${behavior}` : String(nature)
+  return behavior ? `${NATURE_LABELS[nature] ?? nature}，${behavior}` : String(nature)
 }
 
-/** Mô tả 1 Pokémon cho prompt: tên, level, tính cách + nét hành vi. */
+/** 为提示词生成宝可梦的名称、等级、性格和行为特征。 */
 export function describeMonForPrompt(mon) {
   if (!mon?.name) return null
   const displayName = mon.nickname?.trim()
     ? `${mon.nickname.trim()} (${mon.name})`
     : mon.name
   const parts = [`${displayName} (Lv.${mon.level ?? '?'}`]
-  if (mon.types?.length) parts.push(`, hệ ${mon.types.join('/')}`)
+  if (mon.types?.length) parts.push(`，属性${mon.types.map((type) => TYPE_LABELS[type] ?? type).join('/')}`)
   parts.push(')')
   let line = parts.join('')
-  if (mon.nature) line += ` — Nature ${describeNatureBehavior(mon)}`
-  if (mon.ability) line += ` — Ability ${mon.ability}`
-  if (mon.gender !== undefined && mon.gender !== null) line += ` — giới tính ${genderSymbol(mon.gender)} ${genderLabel(mon.gender)}`
-  if (mon.shiny) line += ' — SHINY (dùng ngoại hình Shiny chuẩn của loài/form trong UI)'
+  if (mon.nature) line += ` — 性格：${describeNatureBehavior(mon)}`
+  if (mon.ability) line += ` — 特性：${mon.ability}`
+  if (mon.gender !== undefined && mon.gender !== null) line += ` — 性别${genderSymbol(mon.gender)} ${genderLabel(mon.gender)}`
+  if (mon.shiny) line += ' — 异色（界面中使用该物种及形态的标准异色外观）'
   const appearanceNote = mon.customAttributes?.appearanceNote ?? mon.customAttributes?.visualTraits
-  if (appearanceNote) line += ` — đặc điểm canon: ${String(appearanceNote).slice(0, 260)}`
+  if (appearanceNote) line += ` — 原作特征：${String(appearanceNote).slice(0, 260)}`
   const friendship = normalizeFriendship(mon)
   const bond = friendshipTier(friendship.friendship)
-  line += ` — độ thân mật ${friendship.friendship}/255 (${bond.label}: ${bond.note})`
+  line += ` — 亲密度${friendship.friendship}/255 (${bond.label}: ${bond.note})`
   return line
 }
 
-/** Note bơm vào prompt để AI cho Pokémon hành xử ĐÚNG cá tính (đợt 63). */
+/** 将个体性格和行为约束写入提示词。 */
 export function buildPartyBehaviorNote(party, activeMon) {
-  // Đợt 85: save cũ hoặc một callback chạy giữa hai setter có thể có
-  // playerMon thật nhưng party tạm rỗng/chưa đồng bộ. Luôn hợp nhất cá thể
-  // đang hoạt động vào danh sách và khử trùng theo uid để Nature không biến
-  // mất khỏi prompt đúng lúc Pokémon đang xuất hiện trong truyện.
+  // 旧存档或状态更新间隙中可能只有 playerMon。始终将当前个体并入列表并按 uid 去重，防止正文中的活跃宝可梦缺少性格描述。
   const list = []
   for (const mon of [...(party ?? []), activeMon]) {
     if (!mon?.name || list.some((entry) => isSameMon(entry, mon))) continue
@@ -1274,35 +1148,29 @@ export function buildPartyBehaviorNote(party, activeMon) {
   }
   if (!list.length) return null
   const lines = list.map((m) => {
-    const tag = activeMon && isSameMon(m, activeMon) ? ' [đang hoạt động]' : ''
+    const tag = activeMon && isSameMon(m, activeMon) ? '[当前出战]' : ''
     const known = new Set((m.moves ?? []).map(moveId))
     const roleplayMoves = []
-    if (known.has('faketears')) roleplayMoves.push('Fake Tears: có thể giả vờ rưng rưng/khóc để xin ăn, xin ôm, né bị mắng hoặc năn nỉ chủ')
-    if (known.has('charm')) roleplayMoves.push('Charm: có thể chủ động làm duyên, dụi người, tạo dáng đáng yêu để xin sự chú ý hoặc thuyết phục chủ')
-    if (known.has('babydolleyes')) roleplayMoves.push('Baby-Doll Eyes: có thể dùng ánh mắt long lanh để làm nũng hoặc xoa dịu căng thẳng')
-    if (known.has('playnice')) roleplayMoves.push('Play Nice: có thể chủ động tỏ vẻ ngoan ngoãn, hoà giải hoặc rủ chơi')
-    const moveHint = roleplayMoves.length ? ` — ứng dụng chiêu ngoài chiến đấu: ${roleplayMoves.join('; ')}` : ''
+    if (known.has('faketears')) roleplayMoves.push('假哭（Fake Tears）：可以假装泪眼汪汪、哭泣，向主人讨食、求抱、求情或逃避责骂。')
+    if (known.has('charm')) roleplayMoves.push('撒娇（Charm）：可以主动蹭人、摆出可爱的姿势，引起主人注意或打动主人。')
+    if (known.has('babydolleyes')) roleplayMoves.push('圆瞳（Baby-Doll Eyes）：可以用水汪汪的眼神撒娇或缓和紧张气氛。')
+    if (known.has('playnice')) roleplayMoves.push('和睦相处（Play Nice）：可以主动示好，尝试和解或邀请对方玩耍。')
+    const moveHint = roleplayMoves.length ? ` — 招式在对战外的用途：${roleplayMoves.join('; ')}` : ''
     return `- ${describeMonForPrompt(m)}${tag}${moveHint}`
   })
   return [
-    'HỒ SƠ HÀNH VI POKÉMON CỦA NGƯỜI CHƠI — CHỈ DẪN NHẬP VAI BẮT BUỘC:',
-    '- Nature vừa giữ tác động tăng/giảm chỉ số của game, vừa là khí chất nền quyết định phản ứng, tiếng kêu, thói quen, mức chủ động, cách nghe lời hoặc bướng bỉnh trong chính văn.',
-    '- Friendship điều chỉnh mức tin tưởng/phối hợp nhưng KHÔNG xoá cá tính: một Pokémon Adamant rất thân vẫn bướng theo cách thân thiết; một Pokémon Timid gắn bó có thể cố vượt sợ hãi để bảo vệ huấn luyện viên.',
-    '- Thể hiện Nature bằng hành động cụ thể và biến hoá theo tình huống; không chỉ gọi tên tính cách, không biến thành một trò lặp lại ở mọi đoạn.',
-    '- Chiêu thức cũng là một phần hành vi nhập vai: Pokémon có thể dùng chiêu trạng thái vô hại như Fake Tears/Charm để làm nũng, xin quà, xin chú ý hoặc né bị mắng nếu hợp Nature, độ thân mật và hoàn cảnh. Đây là cử chỉ trong đời sống, không tự áp hiệu ứng chiến đấu; không lạm dụng ở mọi lượt.',
-    '- Chỉ cho Pokémon hành động khi nó đang ở ngoài Poké Ball hoặc bối cảnh cho phép; không tự thả cả đội chỉ để phô diễn Nature. Không nhắc tới hồ sơ hệ thống này trong truyện.',
+    '玩家的宝可梦行为档案（必须遵守的角色扮演指引）',
+    '- 性格既影响能力值的增减，也决定正文中的基本气质，包括反应、叫声、习惯、主动性，以及听话或闹别扭的方式。',
+    '- 亲密度影响信任与配合程度，同时保留原有个性。即使十分亲近，固执的宝可梦也会以亲昵的方式坚持己见。胆小的宝可梦则可能为了保护训练家而努力克服恐惧。',
+    '- 用具体行动体现性格，随情境做出变化。避免只说出性格名称，或在每一段里重复同一个动作。',
+    '- 招式也是角色行为的一部分。在性格、亲密度和情境都合适时，宝可梦可以用假哭、撒娇等无害的变化招式来撒娇、讨礼物、吸引注意或避免被责骂。这些日常举动不会自动触发战斗效果，避免每回合都用。',
+    '- 只有在精灵球外或情境允许时，宝可梦才能行动。不要为了展示性格就自行放出全队，也不要在故事里提及这份系统档案。',
     ...lines,
   ].join('\n')
 }
 
 
-// ============ HỆ KINH NGHIỆM / LÊN CẤP (đợt 65) ============
-// Người chơi beta báo: "làm game quên mất exp, Pokémon không lên cấp được".
-// Đúng — trước đây thắng trận chỉ cộng EV chứ KHÔNG có EXP, nên level đứng
-// yên vĩnh viễn. Dưới đây là hệ EXP theo công thức game gốc.
-//
-// Nhóm tăng trưởng: dùng MEDIUM FAST (n^3) — nhóm phổ biến nhất trong game
-// gốc, công thức gọn và dễ kiểm chứng: tổng EXP để đạt cấp n là n³.
+// 对战除了努力值也授予经验。采用中等偏快成长曲线，达到等级 n 需要累计 n³ 点经验。
 export const MAX_LEVEL = 100
 export const LEGENDARY_ABSOLUTE_MAX_LEVEL = 200
 export function maxLevelForPokemon(mon) {
@@ -1310,13 +1178,13 @@ export function maxLevelForPokemon(mon) {
   return getBossTier(name)?.maxLevel ?? MAX_LEVEL
 }
 
-/** Tổng EXP cần để ĐẠT cấp `level` (medium fast: n³). */
+/** 达到指定等级所需的累计经验值 n³。 */
 export function expForLevel(level) {
   const n = Math.max(1, Math.min(LEGENDARY_ABSOLUTE_MAX_LEVEL, Math.floor(level)))
   return n * n * n
 }
 
-/** Cấp tương ứng với tổng EXP đang có. */
+/** 累计经验对应的等级。 */
 export function levelFromExp(exp, cap = MAX_LEVEL) {
   const e = Math.max(0, Number(exp) || 0)
   let lv = Math.floor(Math.cbrt(e))
@@ -1325,7 +1193,7 @@ export function levelFromExp(exp, cap = MAX_LEVEL) {
   return lv
 }
 
-/** Tiến độ tới cấp kế tiếp: {current, need, ratio} — dùng cho thanh EXP. */
+/** 返回当前进度、所需经验和比例，供经验条使用。 */
 export function expProgress(mon) {
   const lv = mon?.level ?? 1
   if (lv >= maxLevelForPokemon(mon)) return { current: 0, need: 0, ratio: 1 }
@@ -1339,9 +1207,7 @@ export function expProgress(mon) {
   }
 }
 
-/** EXP nhận được khi HẠ một Pokémon (mô phỏng công thức gốc b×L/7).
- * Không có bảng base-exp-yield riêng nên suy ra từ BST (đủ sát: loài mạnh
- * cho nhiều EXP hơn). Trainer thưởng gấp 1.5 như game gốc. */
+/** 击倒对手的经验按 b×L/7 估算，缺少独立的基础经验表时由种族值总和推算。训练家对战奖励为 1.5 倍。 */
 export function expGainFrom(defeated, { isTrainerMon = false } = {}) {
   if (!defeated) return 0
   const bst = defeated.baseStats
@@ -1353,22 +1219,18 @@ export function expGainFrom(defeated, { isTrainerMon = false } = {}) {
   return Math.max(1, Math.round(raw * (isTrainerMon ? 1.5 : 1)))
 }
 
-/**
- * Cộng EXP cho 1 Pokémon, tự lên cấp và tính lại chỉ số.
- * Trả về { mon, gained, levelsGained, newLevel } — KHÔNG sửa mon gốc.
- */
+/** 增加经验，自动升级并重算能力。返回 { mon, gained, levelsGained, newLevel }，不修改原对象。 */
 export function applyExpGain(mon, amount, movesDb = null) {
   if (!mon || !amount || amount <= 0) return { mon, gained: 0, levelsGained: 0, newLevel: mon?.level ?? 1 }
   const oldLevel = mon.level ?? 1
   if (oldLevel >= maxLevelForPokemon(mon)) return { mon, gained: 0, levelsGained: 0, newLevel: oldLevel }
-  // Mon cũ (trước đợt 65) chưa có trường exp → coi như đang ở mốc đầu cấp.
+  // 旧存档缺少 exp 时，视为刚达到当前等级。
   const curExp = Math.max(expForLevel(oldLevel), Number.isFinite(mon.exp) ? mon.exp : expForLevel(oldLevel))
   const newExp = curExp + amount
   const newLevel = Math.min(maxLevelForPokemon(mon), levelFromExp(Math.max(newExp, expForLevel(oldLevel)), maxLevelForPokemon(mon)))
   let next = { ...mon, exp: newExp, level: newLevel }
   if (newLevel > oldLevel) {
-    // Lên cấp: tính lại chỉ số theo IV/EV/nature; recomputeMonStats giữ
-    // nguyên lượng máu đã mất và cộng thêm phần maxHp tăng lên.
+    // 按个体值、努力值和性格重算能力。最大 HP 增量计入当前 HP，保留已损失的部分。
     next = recomputeMonStats(next)
     next = queueLevelUpMoves(next, oldLevel, newLevel, movesDb)
   }
@@ -1376,60 +1238,45 @@ export function applyExpGain(mon, amount, movesDb = null) {
 }
 
 
-// ============ EXP TỪ LUYỆN TẬP / THỜI GIAN TRÔI (đợt 67) ============
-// Người chơi báo: "phải thiết lập việc huấn luyện cũng tăng EXP chứ",
-// "thử time skip xem có tăng lv không — không được". Đúng: trước đây EXP
-// chỉ đến từ trận đấu qua BattleModal, nên roleplay thuần (đi đường, tập
-// luyện, nghỉ dưỡng vài ngày) không làm Pokémon lớn lên chút nào.
-//
-// Nguyên tắc cân bằng: EXP từ thời gian phải THẤP HƠN NHIỀU so với đánh
-// trận (không thì người chơi chỉ cần bấm "ngủ 30 ngày" là max cấp). Dùng
-// mốc theo cấp hiện tại để cấp thấp lớn nhanh, cấp cao chậm dần — giống
-// cảm giác game gốc.
+// 旅行、休息和训练也能带来经验，但自然经过时间的收益须远低于对战。按当前等级估算成长速度，避免只靠长时间睡眠就达到满级。
 
-/** EXP cho MỘT ngày trôi qua (nghỉ ngơi/di chuyển bình thường). */
+/** 普通旅行或休息一天的经验。 */
 export function expFromDays(mon, days) {
   if (!mon || !days || days <= 0) return 0
   const lv = Math.max(1, mon.level ?? 1)
   if (lv >= maxLevelForPokemon(mon)) return 0
-  // ~2% quãng đường lên cấp kế tiếp cho mỗi ngày.
+  // 每天约获得升级所需经验的 2%。
   const span = expForLevel(lv + 1) - expForLevel(lv)
   return Math.max(1, Math.round(span * 0.02 * Math.min(days, 30)))
 }
 
-/** EXP cho một buổi LUYỆN TẬP có chủ đích (mạnh hơn ngày trôi thường). */
+/** 一次专门训练的经验，高于普通一天。 */
 export function expFromTraining(mon, intensity = 1) {
   if (!mon) return 0
   const lv = Math.max(1, mon.level ?? 1)
   if (lv >= maxLevelForPokemon(mon)) return 0
   const span = expForLevel(lv + 1) - expForLevel(lv)
-  // ~8% quãng đường/buổi ở cường độ 1; cường độ do AI khai (1-3).
+  // 强度 1 时每次约为升级所需经验的 8%。强度由 AI 指定，范围为 1 到 3。
   const k = Math.max(1, Math.min(3, Number(intensity) || 1))
   return Math.max(1, Math.round(span * 0.08 * k))
 }
 
 
-/** Khớp 2 bản ghi CÙNG MỘT cá thể Pokémon (đợt 69).
- * Ưu tiên uid; mon cũ chưa có uid thì lùi về khớp tên (tương thích ngược). */
+/** 判断两条记录是否属于同一个体，优先比较 uid。旧存档没有 uid 时回退到名称匹配。 */
 export function isSameMon(a, b) {
   if (!a || !b) return false
   if (a.uid && b.uid) return a.uid === b.uid
   return a.name === b.name
 }
 
-/** Thay thế cá thể tương ứng trong đội hình bằng bản mới. */
+/** 以新记录替换队伍中的对应个体。 */
 export function syncMonInParty(party, mon) {
   if (!mon) return party ?? []
   return (party ?? []).map((pm) => (isSameMon(pm, mon) ? mon : pm))
 }
 
 
-/**
- * Nâng đúng 1 cấp cho Pokémon (Kẹo Hiếm — đợt 72).
- * Đặt exp về ĐÚNG mốc đầu cấp mới, giống game gốc: ăn kẹo là mất phần EXP
- * dư đang tích luỹ, chứ không phải cộng thêm vào chỗ đang có.
- * Máu tăng theo maxHp mới (không hồi máu đã mất, đúng luật gốc).
- */
+/** 神奇糖果只提升一级。进度设为新等级起点，舍弃之前积累的零头。HP 随上限一起增加，不补回已损失的部分。 */
 export function levelUpMon(mon, movesDb = null) {
   if (!mon) return mon
   const next = Math.min(maxLevelForPokemon(mon), (mon.level ?? 1) + 1)
@@ -1439,13 +1286,7 @@ export function levelUpMon(mon, movesDb = null) {
 }
 
 
-/**
- * Nâng một Pokémon tới cấp đích, chỉ cho phép ĐI LÊN (đợt 73).
- * Dùng cho [[LEVEL ...]] và đường tương thích ngược khi model cũ lạm dụng
- * [[POKEMON Loài | LvN]] để báo Pokémon đang có vừa lên cấp. Lặp qua
- * levelUpMon để giữ đúng quy tắc máu: maxHp tăng nhưng phần HP đã mất không
- * tự hồi đầy.
- */
+/** 只允许升到更高等级。支持 [[LEVEL ...]] 和旧模型误用于升级的 [[POKEMON 物种 | LvN]]。逐级调用 levelUpMon，保留已损失的 HP。 */
 export function raiseMonToLevel(mon, targetLevel, movesDb = null) {
   if (!mon) return mon
   const target = Math.max(mon.level ?? 1, Math.min(maxLevelForPokemon(mon), Number(targetLevel) || 1))
@@ -1454,7 +1295,7 @@ export function raiseMonToLevel(mon, targetLevel, movesDb = null) {
   return next
 }
 
-/** Áp một chỉ dẫn LEVEL dạng +N hoặc LvN, không bao giờ hạ cấp. */
+/** 处理 +N 或 LvN 格式的 LEVEL 指令，绝不降级。 */
 export function applyLevelDirective(mon, directive, movesDb = null) {
   if (!mon || !directive) return mon
   const current = mon.level ?? 1
@@ -1465,18 +1306,9 @@ export function applyLevelDirective(mon, directive, movesDb = null) {
 }
 
 
-// ============ CHỐT AN TOÀN CHỐNG TỤT CẤP (đợt 70) ============
-// Tester báo 3 lần liền cùng một triệu chứng: "trước trận lên Lv6, tiếp tục
-// diễn biến lại tụt về Lv5", "không nhận Exp", "đáng lẽ lên Lv7 mà không
-// lên". Nguyên nhân gốc đã sửa ở RoleplayChat (đọc playerMon từ closure cũ),
-// NHƯNG theo quy tắc số 5 của dự án — cái gì làm hỏng trải nghiệm thì phải
-// CHẶN Ở PHÍA APP chứ không chỉ sửa một chỗ gọi. Level/EXP của MỘT cá thể là
-// bất biến chỉ-tăng: bất kỳ luồng nào (API phụ chạy nền, dev tool, save cũ,
-// code viết sau này) ghi đè bằng bản cũ hơn đều bị chặn tại đây.
+// 防止旧闭包、后台 API、开发工具或旧存档用过期记录覆盖成长进度。同一个体的等级和经验只能增加，所有写入路径都应遵守这一约束。
 
-/** Hai bản ghi có phải CÙNG một cá thể không — chặt hơn isSameMon.
- * Một bên có uid còn bên kia không = con vừa dựng mới thay cho con cũ (khác
- * cá thể), KHÔNG được coi là một → tránh khoá nhầm khi đổi Pokémon ra trận. */
+/** 比 isSameMon 更严格。一方有 uid 而另一方没有时视为不同个体，防止切换队员时误锁。 */
 function sameIndividual(a, b) {
   if (!a || !b) return false
   if (a.uid && b.uid) return a.uid === b.uid
@@ -1484,7 +1316,7 @@ function sameIndividual(a, b) {
   return a.name === b.name
 }
 
-/** Chặn một lần ghi đè làm TỤT level/EXP của cùng một cá thể. */
+/** 阻止同一个体的等级或经验被旧记录回退。 */
 export function guardMonRegression(prev, next) {
   if (!prev || !next || !sameIndividual(prev, next)) return next
   const prevLv = prev.level ?? 1
@@ -1493,16 +1325,14 @@ export function guardMonRegression(prev, next) {
   const nextExp = Number.isFinite(next.exp) ? next.exp : expForLevel(nextLv)
   if (nextLv >= prevLv && nextExp >= prevExp) return next
   console.warn(
-    `[guard] Chặn ghi đè làm tụt cấp ${prev.name}: Lv${prevLv}/${prevExp}exp → Lv${nextLv}/${nextExp}exp. Giữ mốc cao hơn.`,
+    `[guard] 已阻止覆盖造成的等级回退${prev.name}: Lv${prevLv}/${prevExp}点经验值 → Lv${nextLv}/${nextExp}点经验值。保留较高的进度。`,
   )
   const kept = { ...next, level: Math.max(prevLv, nextLv), exp: Math.max(prevExp, nextExp) }
-  // Chỉ tính lại chỉ số khi LEVEL thực sự bị kéo về — nếu chỉ có exp lùi thì
-  // giữ nguyên stats, tránh đụng vào các biến hình tạm (Dynamax nhân đôi
-  // maxHp, Mega đổi baseStats) vốn cùng level nên không rơi vào nhánh này.
+  // 只有等级回退时才重算能力。若只是经验回退则保留能力，避免干扰极巨化的双倍 HP 或超级进化的种族值。
   return kept.level !== nextLv ? recomputeMonStats(kept) : kept
 }
 
-/** Bản áp cho cả đội hình: khớp từng cá thể với bản trước đó rồi chặn tụt. */
+/** 将整队成员逐一匹配旧记录并阻止等级或经验回退。 */
 export function guardPartyRegression(prev, next) {
   if (!Array.isArray(next)) return next
   const before = Array.isArray(prev) ? prev : []
@@ -1513,9 +1343,7 @@ export function guardPartyRegression(prev, next) {
   })
 }
 
-/** Bỏ toàn bộ chỉ số tạm của boss/trận trước khi một Pokémon trở thành sở
- * hữu của người chơi. Dùng chung cho Battle, Safari và các luồng thu phục
- * sau này để boss nhiều thanh máu không lọt nguyên vào đội hình. */
+/** 宝可梦归玩家所有前，移除首领和对战的临时数据。对战与狩猎地带等共用，防止多条 HP 的首领直接进入队伍。 */
 export function normalizeAcquiredMon(mon) {
   if (!mon) return mon
   const stripped = { ...mon, hp: mon.maxHp, status: null }

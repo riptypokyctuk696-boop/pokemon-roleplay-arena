@@ -1,26 +1,24 @@
+import { TYPE_LABELS } from './pokemonTypes.js'
+import { calendarLabel } from '../i18n/calendar.js'
 import { getArea, getRegion } from './regions.js'
 import { getBossTier } from './bossTiers.js'
 
-// ============ SINH THÁI ENCOUNTER (đợt 86) ============
-// Đây là bộ lọc heuristic an toàn cho lúc chính văn KHÔNG nêu rõ loài.
-// Loài được model nhắc tường minh vẫn được tôn trọng vì đó có thể là sự kiện
-// có chủ ý. Bộ lọc không giả vờ thay thế encounter table canon từng route;
-// nó bảo đảm tối thiểu rằng sinh cảnh/thời tiết/thời gian và vùng có ý nghĩa.
+// 正文未明确物种时，依据栖息地、天气、时间和地区筛选遭遇。保留剧情明确指定的物种，此处只作近似筛选，不替代各道路的原作遇敌表。
 
 const HABITATS = [
-  { key: 'water', label: 'sông hồ / ven biển', words: ['sea', 'island', 'lake', 'river', 'brook', 'whirl', 'seafloor', 'sootopolis', 'hulbury', 'port', 'canal', 'beach'], types: ['water', 'flying', 'ice', 'electric', 'poison'] },
-  { key: 'snow', label: 'núi tuyết / khí hậu lạnh', words: ['snow', 'ice', 'frost', 'tundra', 'glaseado', 'acui', 'lanakila', 'circhester'], types: ['ice', 'water', 'steel', 'rock', 'flying'] },
-  { key: 'volcano', label: 'núi lửa / địa nhiệt', words: ['volcano', 'chimney', 'lavaridge', 'stark', 'jagged', 'cinnabar'], types: ['fire', 'rock', 'ground', 'steel', 'poison'] },
-  { key: 'desert', label: 'sa mạc / đất khô', words: ['desert', 'badland', 'asado', 'relic', 'route 111'], types: ['ground', 'rock', 'fire', 'steel', 'dark'] },
-  { key: 'cave', label: 'hang động / lòng núi', words: ['cave', 'tunnel', 'mine', 'cavern', 'grotto', 'coronet', 'mount', 'mt.', 'rock', 'iron island', 'victory road'], types: ['rock', 'ground', 'steel', 'dark', 'ghost', 'poison'] },
-  { key: 'haunted', label: 'di tích / nơi có linh khí', words: ['tower', 'ruins', 'burned', 'pyre', 'grave', 'cemet', 'ultra space', 'turnback', 'zero lab'], types: ['ghost', 'dark', 'psychic', 'fairy', 'poison'] },
-  { key: 'forest', label: 'rừng / đầm lầy', words: ['forest', 'woods', 'jungle', 'grove', 'weald', 'marsh', 'safari', 'park', 'lush', 'ilex', 'pinwheel', 'petalburg'], types: ['grass', 'bug', 'poison', 'fairy', 'flying', 'water'] },
-  { key: 'urban', label: 'đô thị / khu dân cư', words: ['city', 'town', 'village', 'factory', 'mart', 'mall', 'academy', 'school', 'lab', 'saffron', 'lumiose', 'mesagoza'], types: ['normal', 'electric', 'steel', 'poison', 'psychic', 'dark'] },
+  { key: 'water', label: '江河湖泊 / 沿海', words: ['sea', 'island', 'lake', 'river', 'brook', 'whirl', 'seafloor', 'sootopolis', 'hulbury', 'port', 'canal', 'beach'], types: ['water', 'flying', 'ice', 'electric', 'poison'] },
+  { key: 'snow', label: '雪山 / 寒冷地带', words: ['snow', 'ice', 'frost', 'tundra', 'glaseado', 'acui', 'lanakila', 'circhester'], types: ['ice', 'water', 'steel', 'rock', 'flying'] },
+  { key: 'volcano', label: '火山 / 地热区', words: ['volcano', 'chimney', 'lavaridge', 'stark', 'jagged', 'cinnabar'], types: ['fire', 'rock', 'ground', 'steel', 'poison'] },
+  { key: 'desert', label: '沙漠 / 旱地', words: ['desert', 'badland', 'asado', 'relic', 'route 111'], types: ['ground', 'rock', 'fire', 'steel', 'dark'] },
+  { key: 'cave', label: '洞穴 / 山腹', words: ['cave', 'tunnel', 'mine', 'cavern', 'grotto', 'coronet', 'mount', 'mt.', 'rock', 'iron island', 'victory road'], types: ['rock', 'ground', 'steel', 'dark', 'ghost', 'poison'] },
+  { key: 'haunted', label: '遗迹 / 灵异之地', words: ['tower', 'ruins', 'burned', 'pyre', 'grave', 'cemet', 'ultra space', 'turnback', 'zero lab'], types: ['ghost', 'dark', 'psychic', 'fairy', 'poison'] },
+  { key: 'forest', label: '森林 / 沼泽', words: ['forest', 'woods', 'jungle', 'grove', 'weald', 'marsh', 'safari', 'park', 'lush', 'ilex', 'pinwheel', 'petalburg'], types: ['grass', 'bug', 'poison', 'fairy', 'flying', 'water'] },
+  { key: 'urban', label: '城市 / 居民区', words: ['city', 'town', 'village', 'factory', 'mart', 'mall', 'academy', 'school', 'lab', 'saffron', 'lumiose', 'mesagoza'], types: ['normal', 'electric', 'steel', 'poison', 'psychic', 'dark'] },
 ]
 
 const DEFAULT_HABITAT = {
   key: 'grassland',
-  label: 'đồng cỏ / đường mòn',
+  label: '草原 / 小径',
   types: ['normal', 'flying', 'grass', 'bug', 'ground', 'fairy'],
 }
 
@@ -35,7 +33,7 @@ export function habitatForLocation(location) {
 }
 
 function weatherTypes(weather) {
-  const text = textId(`${weather?.label ?? ''} ${weather?.key ?? ''}`)
+  const text = textId(`${weather?.legacyLabel ?? weather?.label ?? ''} ${weather?.key ?? ''}`)
   if (/mưa|rain|giông|storm|ẩm/.test(text)) return ['water', 'electric', 'grass', 'poison']
   if (/tuyết|snow|băng|rét|frost/.test(text)) return ['ice', 'water', 'steel']
   if (/nắng|sun|nóng|oi/.test(text)) return ['fire', 'grass', 'ground']
@@ -57,8 +55,7 @@ function isRandomEncounterAllowed(entry, location) {
   if (Number.isFinite(entry.num) && entry.num <= 0) return false
   if (entry.battleOnly) return false
   if (/(?:mega|gmax|gigantamax|primal|eternamax)/i.test(`${entry.forme ?? ''} ${entry.name} ${entry.spriteId ?? ''}`)) return false
-  // Danh sách tier hiện tại là catalog Legendary/Mythical curated của app;
-  // dùng làm chốt deterministic ngay cả khi cache Showdown cũ thiếu `tags`.
+  // 首领分级表收录传说和幻之宝可梦，即使旧版 Showdown 缓存缺少 tags，也能可靠排除它们。
   if (getBossTier(entry.name)) return false
 
   const tags = (entry.tags ?? []).join(' ')
@@ -131,9 +128,9 @@ export function buildEcologyNote({ location = null, storyDate = null, weather = 
   const area = getArea(location.regionKey, location.areaKey)
   const habitat = habitatForLocation(location)
   return [
-    'HỆ SINH THÁI POKÉMON (luật bối cảnh):',
-    `Khu hiện tại là ${area?.name ?? location.areaKey}, vùng ${region?.name ?? location.regionKey}; sinh cảnh chính: ${habitat.label}.`,
-    `Buổi ${storyDate?.part ?? 'chưa rõ'}; thời tiết: ${weather?.label ?? 'chưa rõ'}.`,
-    `Pokémon hoang xuất hiện trong chính văn phải hợp vùng, sinh cảnh, thời gian và thời tiết; ưu tiên các hệ ${habitat.types.join('/')}. Loài ngoại vùng, dạng tiến hoá quá mạnh, huyền thoại, thần thoại hoặc dạng Mega/Gigantamax chỉ xuất hiện khi có nguyên nhân cốt truyện rõ ràng — không dùng như gặp ngẫu nhiên. Pokémon do trainer sở hữu không bị khóa cứng bởi sinh cảnh. Không nhắc tới ghi chú hệ thống này.`,
+    '宝可梦生态（场景规则）',
+    `当前位置：${area?.name ?? location.areaKey}，所属地区：${region?.name ?? location.regionKey}，主要栖息地：${habitat.label}。`,
+    `时段：${calendarLabel(storyDate?.part) ?? '未知'}，天气：${weather?.label ?? '未知'}。`,
+    `正文中出现的野生宝可梦必须符合地区、栖息地、时段和天气，优先考虑以下属性：${habitat.types.map((type) => TYPE_LABELS[type] ?? type).join('/')}。外地物种、过于强大的进化形态、传说和幻之宝可梦，以及超级进化或超极巨化形态，仅在剧情有明确理由时才能出现，不可作为随机遭遇。训练家持有的宝可梦不受栖息地的硬性限制。不要在正文中提及这条系统说明。`,
   ].join('\n')
 }

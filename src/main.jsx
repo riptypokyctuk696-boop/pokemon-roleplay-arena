@@ -14,9 +14,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
     <GameProvider>
-      {/* Điều phối nhạc nền (đợt 28) — mount ở đây để chạy trên MỌI màn
-          hình (title / truyện / Dev / Settings), không phụ thuộc App return
-          sớm ở nhánh nào. */}
+      {/** 在应用根节点管理背景音乐，使标题、剧情、开发和设置页都能播放，避免受 App 提前返回影响。 */}
       <MusicController />
       <UiLanguageRuntime />
       <App />

@@ -1,31 +1,11 @@
-// Đọc "Chat Completion Preset" chuẩn SillyTavern (.json) — dùng làm preset
-// cho API CHÍNH (viết chính văn). Preset dạng này gồm:
-// - `prompts`: mảng các block { identifier, name, enabled, marker, content, role }
-// - `prompt_order`: thứ tự + trạng thái bật/tắt THẬT SỰ sẽ dùng (ưu tiên hơn
-//   thứ tự xuất hiện trong `prompts`, vì 1 preset có thể được sắp lại thứ tự
-//   theo từng nhân vật)
-// - các tham số sinh (temperature, top_p, openai_max_tokens...)
-//
-// 8 marker cố định của SillyTavern (worldInfoBefore, charDescription,
-// personaDescription, charPersonality, scenario, worldInfoAfter,
-// dialogueExamples, chatHistory) là vị trí chèn dữ liệu ĐỘNG — app này tự
-// thay bằng dữ liệu tương ứng (character.description, lorebook đang kích
-// hoạt, lịch sử chat...) thay vì để trống.
-
-// Chỉ chặn số thật sự vô lý (VD gõ nhầm thêm số 0), không chặn mức cao hợp lý
-// như 100000 — preset kiểu CoT (chuỗi suy nghĩ nhiều giai đoạn) cần trần cao
-// vì phần suy nghĩ tốn phần lớn token trước khi ra tới chính văn, giống hệt
-// cách SillyTavern để 100k mà chính văn thực tế chỉ ra ~4-6k chữ.
+// 读取 SillyTavern 的聊天补全 JSON 预设，供主 API 生成正文。prompts 保存提示区块，prompt_order 决定角色实际使用的顺序和开关，另有 temperature、top_p、openai_max_tokens 等生成参数。|八个固定标记 worldInfoBefore、charDescription、personaDescription、charPersonality、scenario、worldInfoAfter、dialogueExamples 和 chatHistory 用于填入设定、角色卡、对话示例及历史。|多阶段推理预设可能先消耗大量词元才输出几千字正文。只拦截明显异常的数值，允许 100000 等较大的上限。
 const MAX_SAFE_TOKENS = 200000
 
 function choosePromptOrderGroup(data) {
   const groups = Array.isArray(data.prompt_order) ? data.prompt_order.filter((g) => Array.isArray(g?.order)) : []
   if (!groups.length) return null
 
-  // SillyTavern dùng character_id 100001 cho prompt-manager order đầy đủ của
-  // preset hiện hành. 100000 thường chỉ là bộ mặc định 10-12 marker hệ thống.
-  // Nhiều preset Trung/JP để toàn bộ custom/JB block ở 100001; lấy [0] như
-  // trước sẽ khiến preset "đã nhập" nhưng gần như không có tác dụng.
+  // SillyTavern 的 character_id 100001 通常包含完整提示顺序，100000 常只有默认系统标记。不能只取第一项，否则可能遗漏中日文预设的大部分自定义区块。
   return groups.find((g) => Number(g.character_id) === 100001)
     ?? groups.find((g) => Number(g.character_id) === 100000)
     ?? groups.reduce((best, group) => ((group.order?.length ?? 0) > (best.order?.length ?? 0) ? group : best), groups[0])
@@ -50,9 +30,7 @@ function normalizeOrder(data) {
         name: block.name || identifier,
         marker: Boolean(block.marker),
         content: block.content || '',
-        // IMPORTANT: prompt_order là nguồn bật/tắt thật sự của SillyTavern.
-        // prompts[].enabled thường false cho custom entries ngay cả khi chúng
-        // đang bật trong Prompt Manager, nên không được AND hai giá trị này.
+        // 开关以 prompt_order 为准。自定义区块即使已启用，prompts[].enabled 仍可能为 false，因此不能将二者相与。
         enabled: enabled !== false,
         role,
         injectionPosition: Number.isFinite(Number(block.injection_position)) ? Number(block.injection_position) : null,
@@ -63,15 +41,13 @@ function normalizeOrder(data) {
     .filter(Boolean)
 }
 
-// Chuyển 1 chuỗi regex literal kiểu JS ("/pattern/flags") thành RegExp thật.
-// Trả về null nếu không parse được (regex lỗi, tránh crash cả app).
+// 将 JS 正则字面量字符串 /pattern/flags 解析为 RegExp，失败时返回 null，避免应用崩溃。
 export function parseRegexLiteral(str) {
   if (typeof str !== 'string' || !str.trim()) return null
   const source = str.trim()
   let pattern = source
   let flags = 'g'
-  // SillyTavern chấp nhận cả literal `/.../gi` lẫn chuỗi regex trần.
-  // Nhiều preset Trung/Việt dùng dạng trần, trước đây app âm thầm bỏ qua.
+  // 兼容 /.../gi 和直接书写的正则字符串。许多中文和越南语预设使用后一种格式。
   if (source.startsWith('/')) {
     const lastSlash = source.lastIndexOf('/')
     if (lastSlash <= 0) return null
@@ -86,10 +62,7 @@ export function parseRegexLiteral(str) {
   }
 }
 
-// Preset có thể nhúng 1 bộ regex xử lý output riêng (không phải "prompts" viết
-// cho AI, mà là find/replace áp lên CHÍNH output của AI) — dưới dạng 1 prompt
-// đặc biệt identifier "SPresetSettings" chứa JSON con `RegexBinding.regexes`.
-// Đọc ra để người dùng tự bật/tắt từng script trong trang Cài đặt.
+// 预设可在 SPresetSettings 的 JSON 中嵌入 RegexBinding.regexes，直接对模型输出进行查找替换。读取后可在设置中逐个切换脚本。
 function extractRegexScripts(data) {
   const candidates = []
   if (Array.isArray(data.extensions?.regex_scripts)) candidates.push(...data.extensions.regex_scripts)
@@ -99,7 +72,7 @@ function extractRegexScripts(data) {
       const inner = JSON.parse(settingsBlock.content)
       if (Array.isArray(inner?.RegexBinding?.regexes)) candidates.push(...inner.RegexBinding.regexes)
     } catch {
-      // Preset vẫn dùng được dù block thiết lập phụ bị hỏng JSON.
+      // 附加设置的 JSON 损坏时，预设的其他部分仍可用。
     }
   }
   const seen = new Set()
@@ -111,15 +84,11 @@ function extractRegexScripts(data) {
       if (seen.has(dedupeKey)) return null
       seen.add(dedupeKey)
       const replaceString = r.replaceString ?? ''
-      // Script "làm đẹp" thường chèn HTML/CSS dài (<style>, <div>...) — app
-      // này hiện chỉ render text thuần (.story-text), chưa render HTML, nên
-      // mặc định TẮT các script dạng này dù preset gốc có bật hay không, để
-      // tránh in nguyên khối HTML/CSS thô vào giữa truyện. Vẫn hiện trong danh
-      // sách để bạn tự bật lại nếu muốn (VD sau này app hỗ trợ render HTML).
+      // 美化脚本常插入大量 HTML 和 CSS。当前正文区域不直接渲染这些内容，因此默认关闭，保留在列表中供用户手动启用。
       const isDecorative = /<style|<div|<button|class="/i.test(replaceString)
       return {
         id: r.id || r.scriptName || `regex-${seen.size}`,
-        scriptName: r.scriptName || r.id || `Regex ${seen.size}`,
+        scriptName: r.scriptName || r.id || `正则表达式 ${seen.size}`,
         findRegexRaw: r.findRegex,
         replaceString,
         placement: Array.isArray(r.placement) ? r.placement.map(Number).filter(Number.isFinite) : [2],
@@ -140,7 +109,7 @@ function isInDepth(script, depth) {
   return true
 }
 
-/** Áp regex đúng phạm vi SillyTavern: placement 1=user, 2=assistant. */
+/** 按 SillyTavern 范围应用正则。placement 1 表示用户，2 表示助手。 */
 export function applyPresetRegex(text, scripts, { phase = 'display', role = 'assistant', depth = 0 } = {}) {
   let out = String(text ?? '')
   const placement = role === 'user' ? 1 : 2
@@ -148,38 +117,40 @@ export function applyPresetRegex(text, scripts, { phase = 'display', role = 'ass
     if (!script?.enabled || !isInDepth(script, depth)) continue
     const legacyScript = script.promptOnly === undefined && script.markdownOnly === undefined
       && script.placement === undefined && script.minDepth === undefined && script.maxDepth === undefined
-    // Save từ bản cũ chỉ lưu regex output, không lưu scope. Không được tự
-    // đem chúng sang sửa prompt vì có thể xoá input. Nạp lại preset sẽ có đủ
-    // metadata mới và chạy đúng cả hai pha.
+    // 旧存档只保留输出正则，缺少生效范围。不可将这些正则用于提示词，以免删除输入。重新加载预设后可按完整元数据运行两个阶段。
     if (phase === 'prompt' && legacyScript) continue
     if (script.placement?.length && !script.placement.includes(placement)) continue
-    // promptOnly: chỉ sửa bản gửi model; markdownOnly: chỉ sửa bản hiển thị.
-    // Cả hai false nghĩa là dùng được ở cả hai pha như SillyTavern.
+    // promptOnly 只改发给模型的副本，markdownOnly 只改屏幕显示的副本。两者都为 false 时可用于两个阶段。
     if (phase === 'display' && script.promptOnly && !script.markdownOnly) continue
     if (phase === 'prompt' && script.markdownOnly && !script.promptOnly) continue
     const regex = parseRegexLiteral(script.findRegexRaw)
     if (!regex) continue
-    try { out = out.replace(regex, script.replaceString ?? '') } catch { /* bỏ regex preset lỗi */ }
+    try { out = out.replace(regex, script.replaceString ?? '') } catch { /** 跳过无效的预设正则 */ }
   }
   return out
 }
 
-/** Chạy regex lịch sử mà không cho preset xoá mất input mới nhất của người chơi. */
+// 新指令和旧存档中的系统消息都不应套用玩家输入正则。
+export function isSystemDirective(content) {
+  const text = String(content ?? '')
+  return text.startsWith('[系统') || text.startsWith('[Hệ thống')
+}
+
+/** 对历史消息应用正则，确保玩家最新输入不会丢失。 */
 export function applyPresetRegexToMessages(messages, scripts) {
   const eligible = messages
     .map((message, index) => ({ message, index }))
     .filter(({ message }) =>
       (message?.role === 'user' || message?.role === 'assistant')
-      && !String(message.content ?? '').startsWith('[Hệ thống'),
+      && !isSystemDirective(message.content),
     )
   const depthByIndex = new Map(eligible.slice().reverse().map(({ index }, depth) => [index, depth]))
   return messages.map((message, index) => {
-    if (!depthByIndex.has(index) || String(message.content ?? '').startsWith('[Hệ thống')) return message
+    if (!depthByIndex.has(index) || isSystemDirective(message.content)) return message
     const depth = depthByIndex.get(index)
     const original = String(message.content ?? '')
     let content = applyPresetRegex(original, scripts, { phase: 'prompt', role: message.role, depth })
-    // Lịch sử cũ được phép bị preset rút gọn; riêng user input mới nhất là dữ
-    // liệu bất khả mất. Nếu regex dọn lịch sử nuốt nó, bọc lại theo giao thức chung.
+    // 预设可缩短早期历史，但最新玩家输入必须保留。若清理正则把它删空，则按通用协议重新包裹。
     if (message.role === 'user' && depth === 0 && !content.trim() && original.trim()) {
       content = `<user_input>\n${original}\n</user_input>`
     }
@@ -193,10 +164,10 @@ export async function importMainPreset(file) {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('File JSON không hợp lệ (parse thất bại).')
+    throw new Error('JSON 文件无效，解析失败。')
   }
   if (!Array.isArray(data.prompts)) {
-    throw new Error('File này không có mảng "prompts" — không đúng định dạng Chat Completion Preset.')
+    throw new Error('文件缺少 prompts 数组，不符合聊天补全预设格式。')
   }
 
   const blocks = normalizeOrder(data)
@@ -217,22 +188,13 @@ export async function importMainPreset(file) {
   return { fileName: file.name, blocks, meta, regexScripts }
 }
 
-// --- Engine xử lý macro {{setvar::name::value}} / {{getvar::name}} / {{trim}} ---
-//
-// Nhiều preset (như của bạn) dùng {{setvar}} ở 1 block để "khai báo biến",
-// rồi {{getvar}} ở block khác để lấy lại giá trị đó — đúng kiểu STscript của
-// SillyTavern. Bản dưới đây hỗ trợ 2 lệnh phổ biến nhất: setvar/setglobalvar
-// (gán) và getvar (lấy). CHƯA hỗ trợ các lệnh STscript khác (if, random,
-// pick, add...) — nếu preset dùng thêm các lệnh đó, phần nội dung liên quan
-// sẽ giữ nguyên dạng {{...}} thô thay vì được xử lý.
+// 预设宏处理。支持 {{setvar::name::value}}、setglobalvar、{{getvar::name}} 和 {{trim}}，允许跨区块读写变量。暂不支持的 if、random、pick、add 等 STscript 命令保留原始双花括号形式。
 export function resolveSetvarMacros(text) {
   const vars = {}
-  // SillyTavern cho phép tên biến Unicode. Preset Trung thường dùng tên như
-  // {{setvar::防额外环境环境描写::...}}; regex ASCII cũ làm các biến này rơi rụng.
+  // SillyTavern 支持 Unicode 变量名，中文预设中的汉字变量不能用只匹配 ASCII 的正则读取。
   const setterRegex = /\{\{(?:setvar|setglobalvar)::([^:{}\r\n]+?)::([\s\S]*?)\}\}/gu
 
-  // Comment macro của ST chỉ là ghi chú cho người viết preset, không phải
-  // prompt gửi model.
+  // ST 注释宏只供预设作者阅读，无需发送给模型。
   let withoutSetters = String(text ?? '').replace(/\{\{\/\/[\s\S]*?\}\}/gu, '')
   withoutSetters = withoutSetters.replace(setterRegex, (_match, name, value) => {
     vars[String(name).trim()] = value
@@ -241,7 +203,7 @@ export function resolveSetvarMacros(text) {
 
   const getterRegex = /\{\{getvar::([^{}\r\n:]+?)\}\}/gu
   let resolved = withoutSetters
-  // Lặp vài vòng để xử lý trường hợp 1 biến chứa {{getvar}} tới biến khác.
+  // 迭代几次，处理变量值通过 {{getvar}} 引用其他变量的情况。
   for (let i = 0; i < 8; i++) {
     const next = resolved.replace(getterRegex, (_match, name) => vars[String(name).trim()] ?? '')
     if (next === resolved) break
@@ -253,7 +215,7 @@ export function resolveSetvarMacros(text) {
   return resolved
 }
 
-/** Render các block preset thành Chat Completion messages và giữ role gốc. */
+/** 将预设区块转为聊天补全消息，并保留原始角色。 */
 function replaceCommonMacros(text, dynamic) {
   return String(text ?? '')
     .replace(/\{\{lastUserMessage\}\}/gi, dynamic.lastUserMessage ?? '')
@@ -265,11 +227,7 @@ function replaceCommonMacros(text, dynamic) {
 const BLOCK_SENTINEL_PREFIX = '\u0000__PRESET_BLOCK_'
 const BLOCK_SENTINEL_SUFFIX = '__\u0000'
 
-/**
- * Render preset theo đúng prompt_order nhưng GIỮ role từng block. Đây là điểm
- * khác quan trọng so với engine cũ: custom user/assistant prompt của ST không
- * còn bị ép hết thành system message.
- */
+/** 按照 prompt_order 渲染预设，保留每块的角色，避免把用户和助手自定义提示都强制当作系统消息。 */
 export function buildPresetMessages(blocks, dynamic) {
   const markerMap = {
     worldInfoBefore: dynamic.worldInfoBefore ?? '',
@@ -289,8 +247,7 @@ export function buildPresetMessages(blocks, dynamic) {
     return `${BLOCK_SENTINEL_PREFIX}${index}${BLOCK_SENTINEL_SUFFIX}\n${replaceCommonMacros(rawContent, dynamic)}`
   })
 
-  // Resolve setvar/getvar trên TOÀN bộ preset một lần để biến khai báo ở block
-  // trước vẫn dùng được ở block sau, giống cách preset phức tạp của ST hoạt động.
+  // 在整个预设范围内统一处理 setvar 和 getvar，允许后续区块引用前面声明的变量。
   const resolvedAll = resolveSetvarMacros(parts.join('\n'))
   const contentByIndex = new Map()
   const boundary = /\u0000__PRESET_BLOCK_(\d+)__\u0000/g
@@ -323,7 +280,7 @@ export function buildPresetMessages(blocks, dynamic) {
   return { beforeHistoryMessages, afterHistoryMessages }
 }
 
-/** Legacy string API kept for old callers/tests. */
+/** 为旧调用方与测试保留返回字符串的接口。 */
 export function buildPresetPrompt(blocks, dynamic) {
   const { beforeHistoryMessages, afterHistoryMessages } = buildPresetMessages(blocks, dynamic)
   return {

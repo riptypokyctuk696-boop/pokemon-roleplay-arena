@@ -1,8 +1,6 @@
-// ============ SEMANTIC STATE ENGINE (đợt 106) ============
-// Đường cập nhật state chính không còn phụ thuộc cú pháp [[TAG]]. Model phụ
-// đọc DUY NHẤT chính văn đã hiển thị và trả danh sách SỰ KIỆN có nghĩa.
-// App chuyển event -> directive nội bộ, rồi commit từng directive độc lập.
-// Tag cũ vẫn được giữ ở parser legacy để tương thích save/preset cũ.
+// 语义状态引擎（第 106 版起）
+// 主流程让辅助模型只依据最终显示的正文提取事件，逐项转换为内部指令并独立提交。
+// 保留 [[TAG]] 旧解析器以便读取历史存档和预设。下方多语正则和动态状态键用于兼容旧数据。
 
 import { chatCompletion } from './aiClient.js'
 import { normalizePokemonGender } from '../data/pokemonGender.js'
@@ -47,63 +45,63 @@ const KIND_ALIASES = {
   custom: 'custom_state', custom_state: 'custom_state', world_state: 'custom_state', dynamic_state: 'custom_state', state_change: 'custom_state',
 }
 
-const SEMANTIC_SYSTEM = `Bạn là CANON STATE INTERPRETER của game nhập vai Pokémon.
+const SEMANTIC_SYSTEM = `你是宝可梦角色扮演游戏的剧情事实解释器（CANON STATE INTERPRETER）。
 
-MỤC TIÊU DUY NHẤT: biến CHÍNH VĂN CUỐI CÙNG người chơi thực sự nhìn thấy thành các SỰ KIỆN TRẠNG THÁI đã xảy ra. Bạn không kiểm luật game, không kiểm database, không viết tag, không đòi đúng từ khóa. Nếu chính văn đã canon hóa một việc thì state phải phản chiếu việc đó.
+唯一目标是把玩家最终看到的正文转化为实际发生的状态事件。正文确认的变化都应反映到状态中。无需检查游戏规则或数据库，不输出标签指令，不要求关键词完全匹配。
 
-ĐA NGÔN NGỮ (BẮT BUỘC): chính văn có thể là Tiếng Việt, English hoặc 简体中文, thậm chí trộn cả ba. Phải hiểu trực tiếp cả ba ngôn ngữ với độ ưu tiên như nhau; KHÔNG được bỏ event chỉ vì câu không phải tiếng Việt. Giữ nguyên tên riêng/item/Pokémon như canon khi cần, nhưng KIND/field JSON vẫn dùng schema tiếng Anh bên dưới. evidence có thể paraphrase bằng ngôn ngữ của chính văn.
+必须同等理解简体中文、英文、越南文以及混合文本。不得因语言不同漏掉事件。必要时按原文保留专名、道具名和宝可梦名称。kind 和字段名遵循下列英文结构。evidence 可用正文语言简述依据，其他说明默认用简体中文。
 
-NGUYÊN TẮC CỐT LÕI:
-1. CHÍNH VĂN là nguồn sự thật. INPUT chỉ để hiểu chủ thể/ý định, không tự tạo state.
-2. Đọc theo NGỮ NGHĨA: đại từ, biệt danh, lược chủ ngữ, câu dài, nhiều đoạn, diễn đạt gián tiếp, danh sách, hóa đơn, chuyển khoản, đồ/NPC/quyền/năng lực tự sáng tạo đều hợp lệ.
-3. KHÔNG BAO GIỜ bác một sự kiện chỉ vì "không có trong Pokédex/danh mục/database". Pokédex cũng có thể là TÊN MỘT VẬT PHẨM trong truyện. Database là việc của app sau này.
-4. Nếu chính văn nói người chơi đã nhận/sở hữu một vật, Pokémon, quyền, danh hiệu, giấy tờ, thiết bị... thì xuất event tương ứng. Không cần câu phải chứa đúng "nhận được". Đặc biệt với VẬT PHẨM TỰ SÁNG TẠO: nếu STATE snapshot chưa có item nhưng chính văn cho thấy người chơi đang rút nó từ balo, đang cầm/sở hữu/mang theo hoặc dùng nó như tài sản sẵn có, hãy reconciliation bằng item_change quantity=+1/operation=possess (trừ khi cuối lượt nó đã bị tiêu hao/mất). Không được bác chỉ vì không có acquisition verb trong chính lượt.
-5. Nếu chính văn nói Pokémon đã thuộc về NGƯỜI CHƠI/đội của người chơi, đó là pokemon_acquired. Nếu một cá thể của người chơi đã được thả, trao đi hoặc trade khỏi quyền sở hữu thì pokemon_removed. Nếu Pokémon chỉ xuất hiện, được nhìn thấy, hoặc thuộc NPC thì KHÔNG phải pokemon_acquired.
-6. Nếu một Pokémon đã có trong PARTY/PC, các thay đổi của nó phải nhắm vào đúng cá thể hiện có (ưu tiên uid nếu snapshot có), không tạo bản sao.
-7. Event nào đã xảy ra thì status=completed. Việc đang cân nhắc/dự định/giá niêm yết/khả năng tương lai thì bỏ.
-8. Không giới hạn số event. Mỗi event độc lập; một event mơ hồ không được làm mất các event rõ khác.
-9. Vật phẩm: xuất từng thay đổi ĐỘC LẬP khi nhận và dùng trong cùng một lượt, KHÔNG gộp thành số NET khiến mất bằng chứng tiêu hao. Ví dụ nhận 3 rồi dùng 1 => xuất một event +3 và một event -1 với chứng cứ riêng. Vật phẩm lạ vẫn giữ nguyên tên.
-9.1. KHÔNG ĐƯỢC LÀM RƠI VẬT PHẨM CHỈ VÌ MƠ HỒ. Với 中文 cũng như Việt/Anh:
-- Tên rõ + số lượng rõ: target=tên thật, quantity=số thật.
-- Tên rõ + số lượng không rõ (一些树果 / vài quả berry / some berries): vẫn xuất item_change; nếu không suy ra được con số an toàn thì quantity=1 theo nghĩa MỘT LÔ/BUNDLE và details.quantityUncertain=true, details.quantityText=<cụm định lượng gốc>. KHÔNG bịa số.
-- Tên không rõ nhưng vật thể/tài sản rõ (几样杂物 / một ít đồ linh tinh / some miscellaneous things): target dùng nhãn mô tả cùng ngôn ngữ như 未确认杂物 / Vật phẩm chưa xác định / Unidentified item bundle, quantity=1 cho một bundle, details.identityUncertain=true và giữ rawLabel/rawDescription trong details.
-- Tên lẫn số lượng đều không rõ nhưng canon xác nhận người chơi đã có/mất/tiêu hao một nhóm đồ: vẫn phải tạo item_change cho bundle mơ hồ; đừng bỏ event.
-- Nếu về sau bundle được xác định thành vật phẩm cụ thể, dùng item_patch hoặc item_change để reconciliation thay vì tạo ký ức rời rạc.
-9.2. Các thay đổi linh tinh không phải inventory (quyền, mật mã, thiết bị đang bật/tắt, cánh cửa mở, lời nguyền, trạng thái máy, luật tự tạo...) nếu không khớp schema chuẩn thì PHẢI dùng custom_state, không được bỏ qua.
-9a. TRANG SỨC/PHỤ KIỆN POKÉMON là entity RIÊNG với held item chiến đấu. Nếu người chơi dùng Leaf Stone/Fire Stone/vật liệu canon để CHẾ thành bông tai, vòng cổ, mặt dây, vòng tay, nơ... thì THÀNH PHẨM phải có TÊN RIÊNG khác nguyên liệu (VD Leaf Stone -> Bông Tai Lá Xanh / Vòng Cổ Lá Xanh / Phụ Kiện Lá Xanh), category=accessory, wearable=true, pokemonAccessory=true, holdable=false, sourceMaterial=<tên nguyên liệu>. TUYỆT ĐỐI không biến chính Leaf Stone thành đồ đeo.
-9b. Khi chính văn nói Pokémon đeo/tháo phụ kiện, dùng kind=equip/unequip với details.slot="accessory" và item=<tên thành phẩm>. Held item battle vẫn dùng details.slot="held" hoặc bỏ slot.
-10. MONEY: chỉ tiền thật sự vào/ra. Giá niêm yết không phải giao dịch. Nếu có số dư trước→sau, dùng chênh lệch. Nếu đã thanh toán hóa đơn, dùng tổng đã trả. operation=spend/payment phải có amount âm; income/reward/refund phải dương.
-11. Quan hệ/thân mật/danh tiếng là thang điểm chủ quan: khi cảm xúc thay đổi rõ nhưng văn không cho số, tự chọn delta nhỏ-vừa hợp lý thay vì bỏ event.
-12. Anime/Sandbox: những thứ tự sáng tạo đã được chính văn xác lập là hợp lệ. Realistic cũng vậy ở bước này: app đã dùng luật để định hướng câu chuyện trước đó; SAU KHI CHÍNH VĂN ĐÃ HIỂN THỊ thì interpreter chỉ có nhiệm vụ đồng bộ canon, không được phủ quyết.
-13. confidence đo độ chắc rằng SỰ KIỆN ĐÃ XẢY RA trong canon. Đừng hạ confidence chỉ vì entity lạ hoặc phi canon. Với sự kiện đã được câu chữ xác lập rõ, ưu tiên >=0.8 dù đó là đồ/Pokémon fan-made.
-14. evidence là một mô tả ngắn/paraphrase của căn cứ. KHÔNG cần copy nguyên văn.
-15. owner: với item_change/pokemon_acquired, chỉ xuất nếu thay đổi tài sản của NGƯỜI CHƠI. Có thể ghi owner="player".
+判定原则
+1. 正文是事实依据。玩家输入只帮助辨认行动主体和意图，不能独立产生状态。
+2. 按语义理解代词、昵称、省略的主语、长句、跨段叙述、间接表达、清单、账单与转账。自创物品、NPC、权限和能力同样有效。
+3. 禁止仅凭图鉴、目录或数据库中没有记录而拒绝事件。Pokédex 本身也可能是剧情中的物品名称。数据库匹配由应用后续处理。
+4. 正文确认玩家取得或拥有物品、宝可梦、权限、头衔、证件、设备等，就应输出相应事件，无需出现“获得”二字。尤其是自创物品，若状态快照中缺失，但正文表明玩家从背包中取出、手持、拥有、随身携带或作为原有财物使用，需补记 item_change，quantity=+1，operation=possess。若回合结束时该物品已耗尽或丢失则例外。不得仅因本回合没有取得动作而拒绝补记。
+5. 宝可梦正式归玩家或玩家队伍所有时输出 pokemon_acquired。玩家原有个体被放生、送出或交换出去导致所有权转移时输出 pokemon_removed。只出现、被看见或属于 NPC 的宝可梦不能算作玩家取得。
+6. 队伍（PARTY）或 PC 已有的个体发生变化时，指向对应个体，优先使用快照中的 uid，不创建副本。
+7. 已发生的事件标记 status=completed。忽略考虑、计划、假设、未实现的可能性和标价。
+8. 不限制事件数量。逐个独立判断，单个事件含糊不能影响其他明确事件。
+9. 同回合获得和使用同一种物品时，必须分别输出，禁止合并成净变化。比如“乔伊小姐递给我三瓶伤药。我把其中一瓶用在皮卡丘身上。”应分别记录 +3 和 -1，各有依据。“我考虑买一颗进化石，但最终没有购买。”不产生交易。陌生物品保留原名。
+9.1. 中文、越南文、英文均要保留指代含糊但确实发生的物品事件。
+- 名称、数量都明确时，target 用实际名称，quantity 用实际数量。
+- 名称明确、数量模糊（如“一些树果”或同义的外语表达）仍输出 item_change。无法可靠推断数量时用 quantity=1 表示一批，设置 details.quantityUncertain=true，并在 details.quantityText 中保留原始数量短语。不得编造数量。
+- 名称不明但实体或财物明确（如“几样杂物”）时，target 用与正文语言相符的描述，如“未确认杂物”。quantity=1 表示一批，details.identityUncertain=true，并在 details 中保留 rawLabel 和 rawDescription。
+- 名称与数量都不明确时，若正文确认玩家获得、失去或消耗了一批物品，也要为这批物品生成 item_change。
+- 后续明确了具体物品时，通过 item_patch 或 item_change 对应到原记录，避免形成互不相干的记忆。
+9.2. 权限、密码、设备开关、开门、诅咒、机器状态、自创规则等非背包变化若无对应的标准类型，必须使用 custom_state，不可遗漏。
+9a. 宝可梦饰品与对战携带物是独立实体。若将 Leaf Stone、Fire Stone 等原材料制成耳环、项链、吊坠、手镯或蝴蝶结，成品须另取名称。如用 Leaf Stone 制成绿叶耳环、绿叶项链或绿叶饰品。设置 category=accessory、wearable=true、pokemonAccessory=true、holdable=false、sourceMaterial=<原料名>。绝不能把进化石本身改成可佩戴物。
+9b. 正文确认宝可梦戴上或取下饰品时，使用 kind=equip 或 unequip，details.slot="accessory"，item=<成品名>。对战携带物使用 details.slot="held" 或省略 slot。
+10. 只记录实际收支，标价不产生交易。有前后余额时取差额，已支付账单取实付总额。operation 为 spend/payment 时 amount 必须为负，income/reward/refund 时必须为正。
+11. 关系、亲密度、声望属于主观评分。若感情明显变化但没有数值，选用合理的小幅或中等幅度 delta，保留事件。
+12. 动画、沙盒模式中，正文确立的原创设定有效。写实模式在这一步也适用。应用在生成剧情前已经按规则引导，正文显示后只负责同步事实，不得否决。
+13. confidence 衡量事件确实发生的把握。不得因实体陌生或非官方而降低分数。明确成立的事件优先使用 >=0.8，包括自创物品和宝可梦。
+14. evidence 简述依据，允许转述，无需逐字引用。
+15. item_change 和 pokemon_acquired 仅针对玩家财产的变化，可写 owner="player"。
 
-KIND chuẩn:
+标准 kind
 money_change, item_change, item_patch, pokemon_acquired, pokemon_removed, pokemon_level, pokemon_evolve, pokemon_friendship, pokemon_patch, relationship_change, body_change, hunger_change, move, time_advance, time_of_day, training, npc_upsert, fact_upsert, badge_gain, quest_update, reputation_change, wanted_change, legendary_access, ribbon_gain, mark_gain, shop_enter, pokecenter_enter, equip, unequip, custom_state.
 
-Định dạng ưu tiên JSONL — MỖI EVENT MỘT OBJECT RIÊNG:
+优先使用 JSONL，每个事件单独一行、一个对象。
 <STATE_EVENTS>
-{"kind":"item_change","target":"Pokédex","quantity":1,"operation":"receive","owner":"player","status":"completed","confidence":0.96,"evidence":"giáo sư trao Pokédex cho người chơi","details":{"description":"Thiết bị tra cứu Pokémon","category":"key"}}
-{"kind":"pokemon_acquired","target":"Ditto","owner":"player","level":12,"status":"completed","confidence":0.94,"evidence":"Ditto chính thức gia nhập đội"}
-{"kind":"money_change","amount":-5000,"operation":"payment","status":"completed","confidence":0.98,"evidence":"người chơi đã thanh toán 5.000"}
+{"kind":"item_change","target":"Pokédex","quantity":1,"operation":"receive","owner":"player","status":"completed","confidence":0.96,"evidence":"博士将图鉴交给了玩家","details":{"description":"查询宝可梦资料的设备","category":"key"}}
+{"kind":"pokemon_acquired","target":"Ditto","owner":"player","level":12,"status":"completed","confidence":0.94,"evidence":"百变怪正式加入了队伍"}
+{"kind":"money_change","amount":-5000,"operation":"payment","status":"completed","confidence":0.98,"evidence":"玩家已支付 5,000"}
 </STATE_EVENTS>
 
-Field tùy kind: id, target, uid, owner, source, amount, quantity, level, mode(delta|absolute), from, to, gender, status, confidence, evidence, note, place, x, y, days, dayPart, intensity, fields, details.
-- pokemon_patch.details: gender, shiny, nature, ability, teraType, nickname, form, friendship, heldItem, accessories, ivs, evs, status, customAttributes và mọi thuộc tính fan-made khác.
-- ABILITY KHÔNG phải quyền chỉnh tự do trong gameplay. Chỉ xuất pokemon_patch thay ability nếu STATE.player.abilityRewriteAllowed=true VÀ chính văn xác nhận người chơi đã dùng thiên phú đó để thay/chọn/xóa Ability. Nếu cờ false, không tự đổi Ability chỉ vì người chơi mong muốn. Nếu thiên phú xóa một Ability mà không thay bằng Ability khác, ghi ability="None" để state battle không còn nhận Ability cũ. Ability của Pokémon mới nhận hoặc thay đổi do tiến hóa/form chính thức đi theo event tương ứng.
-- SHINY là một cờ boolean ĐỘC LẬP với màu lửa/aura/hiệu ứng tự sáng tạo. Nếu chính văn nói 'Charmander Shiny với lửa tím', BẮT BUỘC shiny=true; 'lửa tím' phải nằm trong customAttributes.appearanceNote/visualTraits, KHÔNG được biến thành form riêng và KHÔNG được dùng thay cho shiny. Sprite/model đặc biệt ngoài Shiny chuẩn là việc của UI; interpreter chỉ lưu mô tả canon.
-- pokemon_acquired.details có thể thêm types, baseStats, moves, ability, description nếu là Pokémon/form fan-made.
-- Với chính văn tiếng Trung: nếu nhận diện chắc một loài Pokémon chuẩn, species/target nên dùng tên canonical database/Showdown (thường là English) để app resolve đúng dữ liệu; đồng thời details.storyName PHẢI giữ đúng tên/cụm tên xuất hiện trong chính văn (VD target="Pikachu", details.storyName="皮卡丘"). Nếu không chắc mapping thì giữ nguyên tên trong chính văn, không đoán bừa.
-- item_change.details: category, holdable, wearable, pokemonAccessory, accessorySlot, sourceMaterial, infinite, keyItem, effect/effects, charges, durability, rarity, usage, customAttributes, quantityUncertain, quantityText, identityUncertain, rawLabel/rawDescription và mọi thuộc tính fan-made đã được canon xác lập. description KHÔNG bắt buộc; nếu chính văn không nói rõ thì bỏ trống. Mô tả item động sẽ do Item Description Protocol riêng tạo từ canon, không tự mượn mô tả vật phẩm khác.
-- item_patch: dùng khi VẬT PHẨM ĐÃ CÓ trong túi được chính văn bổ sung/thay đổi thuộc tính mà số lượng KHÔNG đổi (công dụng mới, trạng thái, số lần dùng, độ bền, quyền truy cập, ngoại hình, liên kết chủ sở hữu, hiệu ứng fan-made...). target là đúng tên/id vật phẩm; details/fields chứa các thuộc tính mới. KHÔNG dùng item_change quantity=0 cho việc này.
-- quest_update.details: id,status,title,giver,objective,reward,region.
-- custom_state dùng cho mọi state mới không khớp loại chuẩn: target là khóa; namespace; operation=set|merge|delta|append|remove; value/details là dữ liệu. Luôn dùng CÙNG một khóa ổn định cho cùng thực thể và cùng thuộc tính; không ghép namespace lặp thành story:story:..., không tạo key mới mỗi lần trạng thái của một thực thể thay đổi.
-- Nếu một lượt VỪA NHẬN VỪA TIÊU THỤ cùng một vật phẩm, tạo HAI item_change riêng (+số lượng nhận và -số lượng dùng), mỗi event có evidence độc lập, kể cả số lượng cuối cùng bằng 0. Không diễn giải một món vừa dùng là vẫn còn trong túi.
-- move/place: chỉ trả địa điểm thực tế nhân vật đã tới. Pokémon xuất hiện, được nhận hoặc đang chiến đấu KHÔNG phải một địa điểm; tuyệt đối không gửi place: Pikachu, 皮卡丘 hoặc tên loài đơn lẻ.
-- Unknown kind cũng được app giữ như dynamic state, nhưng hãy ưu tiên kind chuẩn khi có thể.
-Nếu thật sự không có thay đổi state nào, trả <STATE_EVENTS>{"events":[]}</STATE_EVENTS>.
-Không markdown, không giải thích ngoài khối STATE_EVENTS.`
+按 kind 选用字段 id, target, uid, owner, source, amount, quantity, level, mode(delta|absolute), from, to, gender, status, confidence, evidence, note, place, x, y, days, dayPart, intensity, fields, details。
+- pokemon_patch.details 可含 gender, shiny, nature, ability, teraType, nickname, form, friendship, heldItem, accessories, ivs, evs, status, customAttributes 和其他自创属性。
+- 游戏中不能任意改写特性。仅当 STATE.player.abilityRewriteAllowed=true 且正文确认玩家已用该天赋替换、选择或清除特性，才用 pokemon_patch 更改 ability。标志为 false 时不得因玩家意愿修改。清除且没有替代特性时写 ability="None"，使战斗状态不再沿用旧特性。新获得宝可梦或正式进化、形态变化引起的特性变化随对应事件处理。
+- shiny 是独立布尔值，与火焰颜色、气场或原创特效分别记录。“闪光小火龙燃烧着紫色火焰”必须写 shiny=true，将“紫色火焰”记入 customAttributes.appearanceNote 或 visualTraits，不可改作独立形态或代替 shiny。标准闪光以外的特殊图像和模型由界面处理，解释器只记录正文描述。
+- 自创宝可梦或形态可以在 pokemon_acquired.details 中补充 types, baseStats, moves, ability, description。
+- 中文正文中，能确定标准物种时 species/target 优先用数据库或 Showdown 的规范名（通常为英文），以便应用解析。同时 details.storyName 必须保留正文原称，例如 target="Pikachu"、details.storyName="皮卡丘"。无法确定映射时照录原名，不猜测。
+- item_change.details 可含 category, holdable, wearable, pokemonAccessory, accessorySlot, sourceMaterial, infinite, keyItem, effect/effects, charges, durability, rarity, usage, customAttributes, quantityUncertain, quantityText, identityUncertain, rawLabel/rawDescription 和正文确认的其他自创属性。description 可选，正文未说明时留空。动态物品说明由独立的物品描述协议按正文生成，不得借用其他物品说明。
+- 背包里已有物品的属性被补充或改变，数量不变时使用 item_patch，例如新用途、状态、可用次数、耐久、权限、外观、所有者绑定、自创效果等。target 填准确名称或 id，新属性放入 details/fields。禁止用 quantity=0 的 item_change 代替。
+- quest_update.details 可含 id,status,title,giver,objective,reward,region。
+- custom_state 用于其他新状态。target 为键，namespace 为命名空间，operation=set|merge|delta|append|remove，value/details 为数据。同一实体的同一属性始终使用同一稳定键，禁止重复拼接 story:story:...，不得每次变化都创建新键。
+- 同回合收到又消耗同一物品时，即使最终数量为零也必须输出两个独立 item_change（正的收到量、负的使用量），分别附上 evidence。不得把刚刚消耗的物品记成仍在背包中。
+- move/place 仅填写角色实际抵达的地点。出现、入队或正在对战的宝可梦不能作为地点，严禁在 place 中单独填写 Pikachu、皮卡丘等物种名。
+- 应用也会将未知 kind 保存为动态状态，能用标准类型时优先用标准类型。
+只有确实无变化时才返回 <STATE_EVENTS>{"events":[]}</STATE_EVENTS>。
+不使用 Markdown，禁止在 STATE_EVENTS 区块外解释。`
 
 function normalizeKind(value) {
   const key = String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')
@@ -114,8 +112,7 @@ function asNumber(value, fallback = 0) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : fallback
   let raw = String(value ?? '').trim()
   if (!raw) return fallback
-  // Chấp nhận 5.000₽ / 5,000 / 1.250,50 / 1,250.50 thay vì bắt model
-  // chuẩn hóa tuyệt đối trước khi app hiểu được một con số.
+  // 兼容 5.000₽、5,000、1.250,50、1,250.50 等数字写法，无需模型先统一格式。
   raw = raw.replace(/[^\d+\-.,]/g, '')
   if (!raw) return fallback
   const dots = (raw.match(/\./g) ?? []).length
@@ -152,12 +149,11 @@ function fallbackUnknownItemTarget(event) {
   const evidence = String(event?.evidence ?? event?.note ?? '').trim()
   const direction = String(event?.operation ?? event?.op ?? event?.action ?? event?.direction ?? '').trim()
   const uncertaintyDeclared = details.identityUncertain === true || details.rawLabel || details.rawItem || details.rawDescription
-  // Không cứu một object hỏng trống hoàn toàn. Fallback chỉ dành cho event
-  // semantic có căn cứ canon/operation nhưng tên vật phẩm thật sự mơ hồ.
+  // 仅在正文或操作有依据、物品名称模糊时回退。完全空白的损坏对象不可恢复。
   if (!evidence && !direction && !uncertaintyDeclared) return ''
   if (/\p{Script=Han}/u.test(evidence)) return '未确认杂物'
   if (/(?:the|a|an|some|bag|item|stuff|things)/i.test(evidence)) return 'Unidentified item bundle'
-  return 'Vật phẩm chưa xác định'
+  return '未确认杂物'
 }
 
 function evidenceSuggestsUnclearQuantity(event) {
@@ -440,8 +436,7 @@ export function semanticEventsToParsed(events, { minConfidence = 0.30 } = {}) {
           const d = { place, x: Number.isFinite(Number(event.x)) ? clamp(event.x, 0, 100) : null, y: Number.isFinite(Number(event.y)) ? clamp(event.y, 0, 100) : null, semantic: true, canon: true, semanticEventId: event.id, evidence: event.evidence }
           parsed.moveDirectives.push(d)
           parsed.moves.push(place)
-          // Bản đồ engine chỉ biết địa danh chuẩn. Mirror vị trí bằng state động
-          // để địa điểm fan-made vẫn được nhớ qua các lượt dù không có map pin.
+          // 地图只识别标准地点。同步到沿用旧键的动态状态，使没有图钉的自创地点也能跨回合保留。
           parsed.dynamicUpdates.push({
             kind: 'custom_state', target: 'Vị trí truyện', namespace: 'world',
             operation: 'set', value: { place, x: d.x, y: d.y },
@@ -482,7 +477,7 @@ export function semanticEventsToParsed(events, { minConfidence = 0.30 } = {}) {
       case 'ribbon_gain': if (target && (event.value ?? details.name)) parsed.collectionAwards.push({ kind: 'ribbon', target, name: String(event.value ?? details.name) }); else accepted = false; break
       case 'mark_gain': if (target && (event.value ?? details.name)) parsed.collectionAwards.push({ kind: 'mark', target, name: String(event.value ?? details.name) }); else accepted = false; break
       case 'shop_enter': if (target) parsed.shops.push({ name: target, type: details.type ?? '', size: details.size ?? '', semantic: true }); else accepted = false; break
-      case 'pokecenter_enter': parsed.pokecenter = { name: target || 'Trung tâm Pokémon' }; break
+      case 'pokecenter_enter': parsed.pokecenter = { name: target || '宝可梦中心' }; break
       case 'equip': {
         const item = event.item ?? event.value ?? details.item
         if (target && item) parsed.equipment.push({
@@ -521,9 +516,7 @@ export function semanticEventsToParsed(events, { minConfidence = 0.30 } = {}) {
         break
       }
       default: {
-        // Không vứt sự kiện lạ: persist như một dynamic state + FACT. Đây là
-        // điểm khiến hệ thống mở rộng được với biến người chơi tự nghĩ ra mà
-        // không phải chờ dev bổ sung một TAG mới.
+        // 未知事件同时存入动态状态和 FACT，使玩家自创变量无需等待新增标签。
         const update = {
           ...event,
           kind,
@@ -543,7 +536,7 @@ export function semanticEventsToParsed(events, { minConfidence = 0.30 } = {}) {
       }
     }
     if (accepted) acceptedEvents.push(event)
-    else rejectedEvents.push({ event, reason: 'thiếu field bắt buộc hoặc delta = 0' })
+    else rejectedEvents.push({ event, reason: '缺少必填字段或变化量为零' })
   }
   return { parsed, acceptedEvents, rejectedEvents }
 }
@@ -564,7 +557,7 @@ function splitNarrativeSentences(text) {
 function sentenceClaimsShiny(sentence) {
   const text = normalizeSearchText(sentence)
   if (!/(?:\bshiny\b|dị sắc|di sac)/i.test(text)) return false
-  // Chỉ phủ định khi cụm phủ định đứng rất gần từ shiny/dị sắc.
+  // 只有紧邻闪光描述的否定词才有效。
   if (/(?:không|khong|chẳng|chang|chưa|chua|not|isn['’]?t|is not)\s+(?:phải\s+|phai\s+)?(?:là\s+|la\s+)?(?:một\s+|mot\s+)?(?:con\s+)?(?:shiny|dị sắc|di sac)/i.test(text)) return false
   return true
 }
@@ -577,11 +570,7 @@ function appearanceNoteFromSentence(sentence) {
     : ''
 }
 
-/**
- * Chốt deterministic cho ca model hay bỏ sót: "Charmander shiny với lửa tím".
- * Shiny chuẩn luôn là boolean riêng; màu lửa/aura chỉ được lưu như mô tả canon
- * để prompt các lượt sau nhớ, tuyệt đối không ép UI tìm một sprite không tồn tại.
- */
+// 处理“带紫色火焰的闪光小火龙”等易漏情况。闪光单独存为布尔值，火焰和气场写进描述供后续回合使用，避免请求不存在的图像。
 export function enrichNarrativePokemonAppearance(events, storyText, stateSnapshot) {
   const rows = Array.isArray(events) ? events.map((event) => ({ ...event, details: { ...(event?.details ?? {}) } })) : []
   const sentences = splitNarrativeSentences(storyText)
@@ -604,11 +593,8 @@ export function enrichNarrativePokemonAppearance(events, storyText, stateSnapsho
     }
   }
 
-  // Đợt 108: model semantic đôi khi vừa thấy một Charmander đã có trong
-  // snapshot vừa trả pokemon_acquired chỉ vì câu mới mô tả "Charmander Shiny".
-  // Nếu canon KHÔNG hề có hành vi nhận/bắt/gia nhập mà cá thể cùng loài đã sở
-  // hữu, reinterpret event thành PATCH cho cá thể cũ. Trường hợp thật sự bắt
-  // thêm con thứ hai vẫn qua vì proseSupportsPokemonAcquisition() xác nhận.
+  // 第 108 版起，若正文只是描述已拥有的同种个体且无取得证据，将误报的取得事件转为属性补丁。
+  // 真实收服第二只时，proseSupportsPokemonAcquisition() 会保留新个体。
   for (const event of rows) {
     if (normalizeKind(event.kind ?? event.type) !== 'pokemon_acquired') continue
     const label = String(event.species ?? event.target ?? event.name ?? '').trim()
@@ -632,7 +618,7 @@ export function enrichNarrativePokemonAppearance(events, storyText, stateSnapsho
     event.uid = existing.uid ?? event.uid
     event.target = existing.uid ? undefined : (existing.nickname || existing.name || label)
     event.details = details
-    event.evidence = event.evidence || `Cập nhật thuộc tính cá thể ${label} đã sở hữu; canon không có hành vi nhận thêm Pokémon.`
+    event.evidence = event.evidence || `更新已拥有的个体 ${label} 的属性，正文中没有新增宝可梦的行为。`
   }
 
   for (const candidate of candidates.values()) {
@@ -656,8 +642,7 @@ export function enrichNarrativePokemonAppearance(events, storyText, stateSnapsho
       }
       matched = true
     }
-    // Nếu model hoàn toàn quên pokemon_patch nhưng cá thể đã tồn tại, tự thêm
-    // patch từ canon. Không tự tạo acquisition chỉ vì một Pokémon được nhắc.
+    // 模型遗漏属性修改时，依据正文为已有个体补齐。仅被提及不能产生新的收服事件。
     if (!matched && owned.some((mon) => [mon.uid, mon.pokemonId, mon.nickname, mon.name, mon.species]
       .filter(Boolean).some((label) => normalizeSearchText(label) === normalizeSearchText(candidate.label)))) {
       rows.push({
@@ -694,19 +679,15 @@ const CRAFT_ACCESSORY_MATERIALS = [
 ]
 
 function craftedAccessoryTypeFromSentence(sentence) {
-  if (/bông\s*tai|earrings?/i.test(sentence)) return 'bông tai'
-  if (/vòng\s*cổ|necklace|collar/i.test(sentence)) return 'vòng cổ'
-  if (/mặt\s*dây|pendant/i.test(sentence)) return 'mặt dây'
-  if (/vòng\s*tay|bracelet/i.test(sentence)) return 'vòng tay'
-  if (/\bnơ\b|\bbow\b|ribbon/i.test(sentence)) return 'nơ'
-  return 'phụ kiện'
+  if (/bông\s*tai|earrings?/i.test(sentence)) return 'earring'
+  if (/vòng\s*cổ|necklace|collar/i.test(sentence)) return 'necklace'
+  if (/mặt\s*dây|pendant/i.test(sentence)) return 'pendant'
+  if (/vòng\s*tay|bracelet/i.test(sentence)) return 'bracelet'
+  if (/\bnơ\b|\bbow\b|ribbon/i.test(sentence)) return 'ribbon'
+  return 'accessory'
 }
 
-/**
- * Chốt deterministic cho lỗi Leaf Stone bị đem đeo trực tiếp. Khi canon nói
- * rõ nguyên liệu canon đã được CHẾ thành trang sức/phụ kiện, state phải có một
- * thành phẩm tên riêng. Không sửa item nếu câu chỉ nói cầm/nhặt Leaf Stone.
- */
+// 正文明确将叶之石等材料制成饰品时，生成独立命名的成品。仅手持或拾取材料时保持原物品。
 export function enrichCraftedPokemonAccessories(events, storyText) {
   const rows = Array.isArray(events) ? events.map((event) => ({ ...event, details: { ...(event?.details ?? {}) } })) : []
   for (const sentence of splitNarrativeSentences(storyText)) {
@@ -717,8 +698,7 @@ export function enrichCraftedPokemonAccessories(events, storyText) {
     const material = resolveItemByName(materialRow[0]) ?? { id: materialRow[0], name: materialRow[0] }
     let productName = craftedPokemonAccessoryName(material, craftedAccessoryTypeFromSentence(sentence))
     const materialKey = String(material?.id ?? materialRow[0]).toLowerCase()
-    // Nếu model/chính văn đã cho thành phẩm một tên RIÊNG thì giữ tên đó;
-    // chỉ dùng tên suy dẫn khi model vẫn gọi nhầm thành phẩm bằng tên nguyên liệu.
+    // 优先保留正文或模型给出的独立成品名。只有仍被误写成材料时才推断名称。
     const explicitProduct = rows.find((event) => {
       if (normalizeKind(event.kind ?? event.type) !== 'item_change') return false
       if (Number(event.quantity ?? event.amount ?? 0) <= 0) return false
@@ -776,8 +756,7 @@ export function enrichCraftedPokemonAccessories(events, storyText) {
         details: { category: 'accessory', wearable: true, pokemonAccessory: true, holdable: false, sourceMaterial: material.name },
       })
     }
-    // equipTargetsProduct chỉ đánh dấu việc model đã nhận diện đeo; không tự
-    // đoán Pokémon đích nếu văn không cho event target đủ rõ.
+    // equipTargetsProduct 只记录模型识别到的佩戴动作。目标不明确时不推测佩戴者。
     void equipTargetsProduct
   }
   return rows
@@ -861,18 +840,18 @@ async function extractOnce(config, {
   focus = null,
   signal = undefined,
 } = {}) {
-  if (!config?.baseUrl || !config?.model) throw new Error('Semantic State Engine chưa có API/model.')
+  if (!config?.baseUrl || !config?.model) throw new Error('尚未配置语义状态引擎的 API 或模型。')
   const kinds = focusKinds(focus)
-  const focusNote = kinds ? `\nPASS CHUYÊN MÔN: chỉ tìm ${kinds.join(', ')}. Không trả loại ngoài nhóm.` : ''
+  const focusNote = kinds ? `\n专项审核仅检查 ${kinds.join(', ')}，不得返回其他类别。` : ''
   const auditNote = scanMode === 'auditor'
-    ? '\nĐây là AUDITOR pass: state đã áp là ledger. Chỉ bổ sung sự kiện còn thiếu; rà kỹ các chi tiết diễn đạt gián tiếp.'
-    : '\nĐây là EXTRACTOR pass: ưu tiên bao phủ đầy đủ mọi thay đổi đã hoàn tất.'
+    ? '\n审核阶段（AUDITOR）。账本列出了本回合已生效的变化。仔细核对间接叙述，仅补充遗漏事件，不重复提交。'
+    : '\n提取阶段（EXTRACTOR）。优先完整提取所有已经发生的变化。'
   const messages = [
     { role: 'system', content: `${SEMANTIC_SYSTEM}${auditNote}${focusNote}` },
-    { role: 'user', content: `CHẾ ĐỘ GAME: ${mode}\n\nSTATE HIỆN TẠI:\n${JSON.stringify(stateSnapshot ?? {})}\n\nLEDGER ĐÃ ÁP TRONG LƯỢT:\n${JSON.stringify(semanticLedger(appliedState, focus))}\n\nINPUT NGƯỜI CHƠI (chỉ để phân biệt ý định, KHÔNG dùng làm canon):\n${userText}\n\nCHÍNH VĂN CANON CẦN ĐỌC:\n${storyText}` },
+    { role: 'user', content: `游戏模式：${mode}\n\n当前状态：\n${JSON.stringify(stateSnapshot ?? {})}\n\n本回合已生效的账本（LEDGER）：\n${JSON.stringify(semanticLedger(appliedState, focus))}\n\n玩家输入（仅供辨认意图，不作为事实依据）：\n${userText}\n\n请读取以下最终正文：\n${storyText}` },
   ]
   if (attempt > 1) {
-    messages[0].content += '\nRETRY: Extract state from the original story only. Return ONLY <STATE_EVENTS>{"events":[...]}</STATE_EVENTS>. No prose or repetition. 无变化时返回空数组，禁止续写或复述正文。'
+    messages[0].content += '\n重试（RETRY）。仅从原始正文提取状态，只返回 <STATE_EVENTS>{"events":[...]}</STATE_EVENTS>。无变化时返回空数组，禁止续写或复述正文。'
   }
   let parsedResponse
   const raw = await chatCompletion(config, messages, {

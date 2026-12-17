@@ -1,11 +1,8 @@
 import { startLlmDebugRecord, finishLlmDebugRecord, failLlmDebugRecord } from './llmDebug.js'
 import { buildSameLanguageInstruction, storyLanguageInfo } from '../i18n/storyLanguage.js'
-// Client gọi bất kỳ API nào tương thích chuẩn OpenAI /chat/completions
-// (OpenAI, OpenRouter, Groq, local server như LM Studio / text-generation-webui,
-// hoặc các proxy Gemini/Claude giả lập format OpenAI như trong ảnh bạn gửi).
+// 兼容 OpenAI /chat/completions 格式的接口，包括 OpenAI、OpenRouter、Groq、本地 LM Studio、text-generation-webui 以及兼容该格式的 Gemini 或 Claude 代理。
 //
-// Lưu ý CORS: OpenAI và OpenRouter cho phép gọi thẳng từ trình duyệt.
-// Nếu bạn dùng server local hoặc proxy riêng, có thể cần bật CORS phía server đó.
+// 浏览器直连需服务端允许跨域。自建服务器或代理可能需要显式启用 CORS。
 
 /**
  * @param {{baseUrl: string, apiKey: string, model: string, temperature?: number, maxTokens?: number}} config
@@ -13,22 +10,9 @@ import { buildSameLanguageInstruction, storyLanguageInfo } from '../i18n/storyLa
  * @param {{temperature?: number, maxTokens?: number, signal?: AbortSignal, assistantPrefill?: string}} options
  */
 
-// ============ GIẢI QUYẾT ENDPOINT (đợt 53) ============
-// Thực chiến beta: người chơi dán Base URL thiếu "/v1" (VD
-// https://gcli.ggchan.dev/) → app gọi /chat/completions → route không tồn
-// tại → server trả 404 KHÔNG kèm header CORS → trình duyệt báo "CORS
-// policy / Failed to fetch", rất dễ hiểu nhầm là bị chặn.
-// Cách xử lý: thử lần lượt các biến thể đường dẫn, CHỈ thử tiếp khi lỗi
-// thuộc loại không tốn token (lỗi mạng/CORS hoặc 404), rồi NHỚ biến thể
-// chạy được cho các lần sau.
+// 端点选择（第 53 版）。接口地址漏填 /v1 时，无跨域响应头的 404 也可能显示为网络错误。只在网络错误、跨域失败或 404 时尝试候选路径，并记住成功的地址。
 
-// ============ CẦU NỐI CORS PHÍA MÁY CHỦ (đợt 56) ============
-// Khi proxy AI không gửi header CORS, trình duyệt chặn thẳng — client không
-// làm gì được. Bản deploy trên Netlify có sẵn Edge Function /api-bridge
-// chuyển tiếp request phía máy chủ (không dính CORS).
-// Chiến lược: gọi TRỰC TIẾP trước (nhanh nhất, không qua trung gian); chỉ khi
-// dính lỗi mạng/CORS mới tự chuyển sang cầu nối, rồi GHI NHỚ để các lượt sau
-// đi thẳng đường đã chạy được.
+// 服务器转发（第 56 版）。默认先直接访问。代理未提供跨域响应头或网络失败时，再经部署的 /api-bridge 转发，记住成功路径。
 const BRIDGE_PATH = '/api-bridge'
 
 function isLocalOrPrivateHttpHost(hostname) {
@@ -61,10 +45,7 @@ function isLocalOrPrivateEndpoint(targetUrl) {
   }
 }
 
-// Đợt 139: bridge nằm trên server nên TUYỆT ĐỐI không dùng cho localhost/LAN.
-// Dot138 từng có một nhánh fallback ghi nhầm endpoint local vào bridge memo:
-// browser nào dính memo đó sẽ bị 400 vĩnh viễn, trong khi browser mới vẫn gọi
-// trực tiếp được. Khi load, tự dọn các entry local/private cũ để chữa cache.
+// 加载时清理旧版误缓存的本机和私网转发记录，避免刷新后一直请求错误的转发地址。
 const BRIDGE_MEMO_KEY = 'trainer-arena:bridge-needed'
 function persistBridgeMemo(set) {
   try { localStorage.setItem(BRIDGE_MEMO_KEY, JSON.stringify([...set])) } catch { /* ignore */ }
@@ -79,13 +60,13 @@ function loadBridgeMemo() {
     return new Set(cleaned)
   } catch { return new Set() }
 }
-const bridgeNeeded = loadBridgeMemo() // chỉ chứa endpoint public có thể bridge
+const bridgeNeeded = loadBridgeMemo() // 只含可以转发的公网端点。
 function forgetBridgeNeeded(baseUrl) {
   if (!bridgeNeeded.delete(baseUrl)) return
   persistBridgeMemo(bridgeNeeded)
 }
 function rememberBridgeNeeded(baseUrl) {
-  // Server bridge không thể nhìn thấy 127.0.0.1/LAN của thiết bị người chơi.
+  // 远程服务器无法访问玩家设备的回环地址或局域网。
   if (isLocalOrPrivateEndpoint(baseUrl)) {
     forgetBridgeNeeded(baseUrl)
     return
@@ -94,19 +75,15 @@ function rememberBridgeNeeded(baseUrl) {
   persistBridgeMemo(bridgeNeeded)
 }
 
-// null = chưa biết; false = host chưa deploy cầu nối (thiếu file cấu hình).
+// null 表示未知，false 表示当前站点未部署转发服务。
 let bridgeDeployed = null
 
 function bridgeAvailable() {
-  // Chỉ có trên bản deploy (localhost `npm run dev` không chạy edge function).
+  // 本地 npm run dev 不运行边缘函数，仅部署后可用。
   return typeof window !== 'undefined' && /^https?:/.test(window.location.origin)
 }
 
-// Trang production chạy HTTPS. Browser sẽ chặn fetch trực tiếp tới HTTP công
-// khai dưới dạng mixed content trước cả CORS. Với endpoint HTTP public, bỏ qua
-// lần gọi trực tiếp vô ích và đi thẳng qua /api-bridge (server → provider).
-// Localhost/LAN không được đưa qua bridge vì bridge nằm trên server, không thể
-// nhìn thấy mạng nội bộ của người chơi và cũng không được phép SSRF vào đó.
+// HTTPS 页面直连公网 HTTP 会在跨域校验前触发混合内容拦截，直接使用服务器转发。本机和私网地址禁止转发，避免越权访问。
 function shouldForceServerBridge(targetUrl) {
   if (typeof window === 'undefined' || window.location?.protocol !== 'https:') return false
   try {
@@ -128,12 +105,12 @@ const endpointMemo = new Map()
 function endpointCandidates(baseUrl, path) {
   const base = baseUrl.replace(/\/+$/, '')
   const list = [`${base}/${path}`]
-  // Chưa có /v1 (hoặc /v1beta...) trong base → thử thêm bản có /v1.
+  // 未包含 /v1 或 /v1beta 等版本号时，尝试附加 /v1。
   if (!/\/v\d[\w.]*$/i.test(base)) list.push(`${base}/v1/${path}`)
   return list
 }
 
-/** fetch qua các ứng viên endpoint; trả { res, url }. */
+/** 依次请求候选地址并返回 { res, url }。 */
 async function fetchWithEndpointFallback(baseUrl, path, init) {
   const memoKey = `${baseUrl}|${path}`
   const memo = endpointMemo.get(memoKey)
@@ -143,76 +120,66 @@ async function fetchWithEndpointFallback(baseUrl, path, init) {
     const url = candidates[i]
     const isLast = i === candidates.length - 1
     try {
-      // baseUrl đã biết bị CORS chặn HOẶC endpoint là HTTP public trên
-      // trang HTTPS → đi thẳng cầu nối. Trường hợp thứ hai tránh mixed-content
-      // block của browser, vốn xảy ra trước khi request chạm provider.
+      // 已知受 CORS 限制的地址及 HTTPS 页面上的公网 HTTP 接口直接转发，避免混合内容拦截。
       const localOrPrivate = isLocalOrPrivateEndpoint(url)
       if (localOrPrivate) forgetBridgeNeeded(baseUrl)
       const forceBridge = shouldForceServerBridge(url)
       const useBridge = !localOrPrivate && (bridgeNeeded.has(baseUrl) || forceBridge) && bridgeAvailable()
       const res = useBridge ? await fetchViaBridge(url, init) : await fetch(url, init)
       if (useBridge && res.ok) rememberBridgeNeeded(baseUrl)
-      // 404 = sai route → thử biến thể kế tiếp (không tốn token).
+      // 路由不存在时尝试其他路径，不产生推理费用。
       if (res.status === 404 && !isLast) continue
       endpointMemo.set(memoKey, url)
       return { res, url }
     } catch (netErr) {
-      // Lỗi mạng/CORS ở lần gọi TRỰC TIẾP → thử lại qua cầu nối máy chủ.
-      // HTTP public trên trang HTTPS đã đi bridge ngay ở nhánh trên nên không
-      // cần ném một request mixed-content vô ích trước.
+      // 直连遇到网络或 CORS 错误时再试服务器转发。公网 HTTP 已在前面处理。
       const localOrPrivate = isLocalOrPrivateEndpoint(url)
       if (localOrPrivate) forgetBridgeNeeded(baseUrl)
       if (!localOrPrivate && bridgeAvailable() && !bridgeNeeded.has(baseUrl) && !shouldForceServerBridge(url)) {
         try {
           const res = await fetchViaBridge(url, init)
-          // Cầu nối CHƯA ĐƯỢC DEPLOY: host trả về trang 404/HTML của SPA chứ
-          // không phải JSON → nhận ra để báo đúng bệnh thay vì "lỗi API 404".
+          // 若收到单页应用的 HTML 或非 JSON 的 404，提示转发服务尚未部署。
           const ctype = res.headers?.get?.('content-type') ?? ''
           const bridgeMissing = res.status === 404 && !ctype.includes('application/json')
           if (bridgeMissing) {
             bridgeDeployed = false
           } else if (res.status !== 404 || isLast) {
-            // Cầu nối chạy được → nhớ lại, mọi lượt sau đi luôn đường này.
+            // 缓存可用的转发路径，后续请求直接复用。
             rememberBridgeNeeded(baseUrl)
             endpointMemo.set(memoKey, url)
             return { res, url }
           }
-        } catch { /* cầu nối cũng hỏng → rơi xuống xử lý lỗi bên dưới */ }
+        } catch { /** 转发也失败时进入后面的错误处理。 */ }
       }
-      // Lỗi mạng/CORS: có thể do route sai → thử tiếp; hết ứng viên thì ném.
+      // 网络错误可能源于路径错误。候选地址全部失败后抛出异常。
       lastErr = netErr
       if (!isLast) continue
-      const origin = typeof window !== 'undefined' ? window.location.origin : 'trang web này'
+      const origin = typeof window !== 'undefined' ? window.location.origin : '当前网站'
       if (localOrPrivate) {
         throw new Error(
-          `Không gọi được API local/LAN trực tiếp: ${netErr.message}. ` +
-          `Endpoint ${url} chỉ tồn tại trên thiết bị/mạng của bạn nên Trainer Arena không đưa nó qua server bridge. ` +
-          `Hãy bảo đảm proxy local đang chạy trên đúng thiết bị, cho phép CORS từ ${origin}, và trình duyệt được phép truy cập mạng cục bộ. ` +
-          `Nếu một trình duyệt khác dùng được cùng URL thì hãy tải lại trang sau Dot139; cache bridge sai của Dot138 sẽ được tự dọn.`
+          `无法直连本机或局域网 API，原因是 ${netErr.message}. ` +
+          `Endpoint ${url} 仅在你的设备或局域网中可用，Trainer Arena 不会通过服务器转发此地址。 ` +
+          `请确认代理在正确的设备上运行，允许以下来源跨域访问（CORS）： ${origin}，并已在浏览器中允许访问本地网络。 ` +
+          `如果其他浏览器能访问同一地址，请刷新页面。第 139 版起会自动清理第 138 版留下的错误转发缓存。`
         )
       }
       throw new Error(
-        `Không gọi được tới API (lỗi mạng/CORS): ${netErr.message}. ` +
-        `Kiểm tra: (1) Base URL có đúng dạng http(s)://.../v1 không; ` +
-        `(2) proxy có cho phép gọi từ trình duyệt (CORS) tại ${origin} không — ` +
-        `nhiều proxy chạy được trong SillyTavern vì ST gọi từ máy chủ, còn web thì bị trình duyệt chặn nếu proxy thiếu header Access-Control-Allow-Origin. ` +
+        `无法访问 API（网络或跨域错误）： ${netErr.message}. ` +
+        `请检查接口地址是否符合 http(s)://…/v1 格式， ` +
+        `并确认代理允许浏览器从以下来源跨域调用： ${origin} 。 ` +
+        `部分代理在 SillyTavern 中由服务器访问，可以正常使用。缺少 Access-Control-Allow-Origin 响应头时，浏览器会拦截网页直连请求。 ` +
         (bridgeDeployed === false
-          ? `LƯU Ý CHO CHỦ TRANG: cầu nối chuyển tiếp (/api-bridge) chưa được deploy — hãy upload thư mục "functions" (Cloudflare Pages) hoặc "netlify" + netlify.toml (Netlify) rồi deploy lại.`
-          : `(Trang đã tự thử chuyển tiếp qua máy chủ nhưng vẫn không được — hãy kiểm tra lại Base URL/API key, hoặc dùng proxy khác.)`),
+          ? `站点管理员请注意，转发服务 /api-bridge 尚未部署。请上传 functions 目录（Cloudflare Pages）或 netlify 目录及 netlify.toml（Netlify）后重新部署。`
+          : `（服务器转发也未成功。请核对接口地址和 API 密钥，或更换代理。）`),
       )
     }
   }
-  throw lastErr ?? new Error('Không gọi được tới API.')
+  throw lastErr ?? new Error('无法访问 API。')
 }
 
-// Số token thử lại khi model đốt hết hạn mức vào phần "suy nghĩ" (đợt 55).
+// 模型推理耗尽输出额度时使用的重试上限（第 55 版）。
 
-// ============ ĐỌC STREAM SSE (đợt 58) ============
-// Khi đi qua cầu nối, phải bật stream: nếu chờ model sinh xong mới trả về,
-// Netlify Edge Function cắt kết nối ở giây thứ 40 ("Response header timeout:
-// 40s" theo tài liệu Netlify) — đúng lỗi tester gặp. Với stream, header về
-// NGAY từ chunk đầu nên không bao giờ chạm giới hạn đó, và tổng thời gian
-// sinh dài bao lâu cũng được.
+// SSE 读取（第 58 版）。边缘函数等待首个响应头的时间有限。经转发时启用流式传输，以便首个数据块到达后即可返回响应头。
 async function readSseText(res) {
   const reader = res.body?.getReader?.()
   if (!reader) return null
@@ -225,7 +192,7 @@ async function readSseText(res) {
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
-    buffer = lines.pop() ?? '' // dòng cuối có thể chưa trọn vẹn
+    buffer = lines.pop() ?? '' // 保留可能未收齐的末行。
     for (const raw of lines) {
       const line = raw.trim()
       if (!line.startsWith('data:')) continue
@@ -238,7 +205,7 @@ async function readSseText(res) {
         let piece = d?.content ?? j?.choices?.[0]?.message?.content ?? ''
         if (Array.isArray(piece)) piece = piece.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('')
         if (typeof piece === 'string') out += piece
-      } catch { /* chunk lỗi định dạng — bỏ qua, không làm hỏng cả lượt */ }
+      } catch { /** 忽略格式损坏的数据块，继续处理其他块。 */ }
     }
   }
   return sawData ? out : null
@@ -249,33 +216,19 @@ const RETRY_MIN_TOKENS = 16384
 async function chatCompletionCore(config, messages, options = {}) {
   const { baseUrl, apiKey, model } = config
   if (!baseUrl || !model) {
-    throw new Error('Thiếu Base URL hoặc Model. Hãy vào mục Cài đặt API trước.')
+    throw new Error('缺少接口地址或模型。请先打开 API 设置完成配置。')
   }
 
-  // URL thật do fetchWithEndpointFallback quyết định (tự thử thêm /v1).
+  // 实际地址由 fetchWithEndpointFallback 选择，包含补齐 /v1 的尝试。
   const temperature = options.temperature ?? config.temperature ?? 0.9
-  // max_tokens mặc định nâng lên 1024: một số proxy (VD Gemini chạy qua lớp
-  // tương thích OpenAI) tính cả phần "suy nghĩ" (reasoning/thinking tokens)
-  // vào max_tokens — để quá thấp (như 400) dễ khiến phần nội dung hiển thị
-  // bị rỗng dù request vẫn "thành công".
-  // Mặc định 8192 (đợt 55, trước là 1024): các model "thinking" hiện nay
-  // (Gemini 2.5/3.x Pro, o-series, Claude thinking...) tính CẢ token suy nghĩ
-  // nội bộ vào max_tokens — 1024 bị đốt sạch cho phần suy nghĩ, trả về rỗng
-  // kèm finish_reason "length". Đây đúng là lỗi người chơi beta gặp.
+  // 第 55 版把默认上限从 1024 提高到 8192。部分推理模型将内部推理计入 max_tokens，额度耗尽时会返回空正文及 length 结束原因。
   const maxTokens = options.maxTokens ?? config.maxTokens ?? 8192
 
-  // Assistant prefill: mồi trước 1 đoạn text coi như AI đã bắt đầu trả lời,
-  // model chỉ cần viết TIẾP thay vì tự quyết định có mở đầu thế nào/có nên
-  // trả lời hay không. Cách làm: thêm 1 message role "assistant" vào CUỐI
-  // mảng messages. Lưu ý: đây không phải chuẩn chính thức của OpenAI chat
-  // completions (OpenAI sẽ bỏ qua hoặc báo lỗi nếu bắt buộc kết thúc bằng
-  // user) — nhưng nhiều proxy Gemini/Claude-compatible (kể cả API Anthropic
-  // thật) hỗ trợ tốt kỹ thuật này. Tuỳ provider mà có hiệu quả hay không.
+  // 预填内容作为末尾的 assistant 消息，模型可从此继续。部分 Gemini、Claude 兼容服务支持，要求最后一条为 user 的服务可能忽略或拒绝。
   const prefill = options.assistantPrefill?.trim()
   const finalMessages = prefill ? [...messages, { role: 'assistant', content: prefill }] : messages
 
-  // Chỉ bật stream khi ĐI QUA CẦU NỐI (nơi có giới hạn 40s). Gọi trực tiếp
-  // giữ nguyên cách cũ để không đụng vào những proxy không hỗ trợ stream.
+  // 仅转发时启用流式传输，保留不支持流式响应的直连代理兼容性。
   const firstCandidate = endpointCandidates(baseUrl, 'chat/completions')[0]
   const willUseBridge = (bridgeNeeded.has(baseUrl) || shouldForceServerBridge(firstCandidate)) && bridgeAvailable()
   const { res, url } = await fetchWithEndpointFallback(baseUrl, 'chat/completions', {
@@ -301,14 +254,13 @@ async function chatCompletionCore(config, messages, options = {}) {
   }
 
   if (!res.ok) {
-    // Đợt 68: 524 là Cloudflare cắt kết nối vì chờ quá 100 giây — không phải
-    // lỗi key hay endpoint. Giải thích rõ để người chơi không đi sửa nhầm chỗ.
+    // 504 和 524 表示上游超时，应与密钥或路径错误分开提示。
     if (res.status === 524 || res.status === 504) {
       throw new Error(
-        `Máy chủ AI phản hồi quá chậm nên kết nối bị cắt (lỗi ${res.status}). ` +
-        `Model đang nghĩ lâu hơn giới hạn cho phép. Cách xử lý: giảm "Max tokens" trong Cài đặt API ` +
-        `(VD 8000-16000), đổi sang model nhanh hơn (bản flash/mini), hoặc bấm "Thử lại lượt này" — ` +
-        `lượt sau thường nhanh hơn vì đã bật chế độ truyền dữ liệu dần.`,
+        `AI 服务器响应超时，连接已中断 (错误 ${res.status}). ` +
+        `模型所需时间可能超过网关限制。可在 API 设置中降低最大输出 token 数 ` +
+        `（如 8000 至 16000），改用响应更快的 flash 或 mini 模型， ` +
+        `或重试本回合。流式响应有助于缩短等待首批数据的时间。`,
       )
     }
     let detail = ''
@@ -320,10 +272,10 @@ async function chatCompletionCore(config, messages, options = {}) {
       detail = await res.text()
       if (options._debugCapture) options._debugCapture.rawResponse = detail
     }
-    throw new Error(`Lỗi API (${res.status}): ${detail || res.statusText}`)
+    throw new Error(`API 错误 (${res.status}): ${detail || res.statusText}`)
   }
 
-  // Phản hồi dạng stream (SSE) → gom các chunk lại thành chính văn.
+  // 将 SSE 数据块拼接成正文。
   const respType = res.headers?.get?.('content-type') ?? ''
   if (respType.includes('text/event-stream')) {
     const streamed = await readSseText(res)
@@ -333,7 +285,7 @@ async function chatCompletionCore(config, messages, options = {}) {
       if (prefill && t.startsWith(prefill)) return `${prefill}${t.slice(prefill.length)}`
       return prefill ? `${prefill}${t}` : t
     }
-    // Stream rỗng: rơi về nhánh xử lý rỗng bên dưới (có cơ chế thử lại).
+    // 流结束后仍无文本时给出空响应提示。
     if (options.inspectSemantic) return ''
     if (!options._retried) {
       return chatCompletionCore(config, messages, {
@@ -342,7 +294,7 @@ async function chatCompletionCore(config, messages, options = {}) {
         _retried: true,
       })
     }
-    throw new Error('API trả về stream rỗng. Hãy tăng "Max tokens" trong Cài đặt API hoặc đổi model.')
+    throw new Error('接口返回了空的流式响应。请在 API 设置中提高最大输出 token 数，或更换模型。')
   }
 
   const data = await res.json()
@@ -353,9 +305,7 @@ async function chatCompletionCore(config, messages, options = {}) {
   }
   const choice = data?.choices?.[0]
 
-  // Chuẩn hoá nội dung trả về: đa số API trả string ở message.content, nhưng
-  // vài proxy trả mảng "parts" (kiểu Gemini) hoặc dùng field "text" (completion
-  // API cũ). Thử lần lượt các dạng phổ biến trước khi báo lỗi.
+  // 兼容 message.content 字符串、分段数组及早期接口的 text 字段。
   let text = choice?.message?.content
   if (Array.isArray(text)) {
     text = text.map((p) => (typeof p === 'string' ? p : p?.text || '')).join('')
@@ -363,18 +313,13 @@ async function chatCompletionCore(config, messages, options = {}) {
   if (!text && typeof choice?.text === 'string') {
     text = choice.text
   }
-  // Một số proxy tách phần suy nghĩ ra reasoning_content và để content rỗng.
-  // KHÔNG dùng reasoning_content làm chính văn (đó là CoT), nhưng ghi nhận
-  // để biết model có chạy hay không — việc thử lại bên dưới sẽ xử lý.
+  // reasoning_content 仅用于判断模型是否运行，严禁将推理内容当作正文。
   const hadReasoningOnly = !text && Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning)
 
   if (!text || !text.trim()) {
     if (options.inspectSemantic) return ''
     const finish = choice?.finish_reason
-    // TỰ THỬ LẠI 1 LẦN (đợt 55): rỗng + finish_reason "length" = model đã
-    // tiêu hết hạn mức cho phần suy nghĩ nội bộ, chưa kịp viết chữ nào ra.
-    // Lượt hỏng này không sinh nội dung nên thử lại với hạn mức cao hơn là
-    // đáng; chỉ thử MỘT lần để không đốt token vô hạn.
+    // 若推理占满额度导致空正文且原因是 length，允许提高上限再试一次，防止无限重试。
     const canRetry = !options._retried && (finish === 'length' || finish === 'MAX_TOKENS' || hadReasoningOnly)
     if (canRetry) {
       const bumped = Math.max(RETRY_MIN_TOKENS, maxTokens * 4)
@@ -382,18 +327,16 @@ async function chatCompletionCore(config, messages, options = {}) {
     }
     const reason = finish ? ` (finish_reason: ${finish})` : ''
     const modelHint = /search/i.test(model)
-      ? ' Lưu ý: bản model có đuôi "-search" thường trả về kết quả tìm kiếm kèm metadata thay vì văn bản thuần — hãy thử bản KHÔNG có "-search".'
+      ? '提示：名称以 -search 结尾的模型常返回带元数据的搜索结果。需要纯文本时请尝试不带该后缀的版本。'
       : ''
     throw new Error(
-      `API trả về phản hồi rỗng${reason}. Model này nhiều khả năng là loại "thinking" (tính cả token suy nghĩ ` +
-        `vào giới hạn) — hãy vào Cài đặt API → Nâng cao và đặt "Max tokens" khoảng 30000-60000, ` +
-        `hoặc đổi sang model khác.${modelHint}`,
+      `API 返回空响应${reason}。该模型可能把推理消耗的 token ` +
+        `计入输出上限。请前往 API 设置 → 高级，将最大输出 token 数调整到 30000 至 60000， ` +
+        `或改用其他模型。${modelHint}`,
     )
   }
 
-  // Khi có prefill, nhiều provider trả về CHỈ phần tiếp nối (không lặp lại
-  // đoạn mồi) — nhưng 1 số proxy lại trả về gồm cả đoạn mồi. Nếu output bắt
-  // đầu đúng bằng đoạn mồi, cắt bớt để không bị lặp khi hiển thị.
+  // 部分服务返回的续文包含预填内容，仅当开头完全匹配才去除重复前缀。
   let finalText = text.trim()
   if (prefill && finalText.startsWith(prefill)) {
     finalText = finalText.slice(prefill.length)
@@ -427,7 +370,7 @@ export async function chatCompletion(config, messages, options = {}) {
     if (semantic) {
       debugCapture.semantic = semantic
       if (['malformed', 'noncompliant'].includes(semantic.semanticStatus)) {
-        throw new Error('Expected a complete state event list')
+        throw new Error('需要完整的状态事件列表')
       }
     }
     finishLlmDebugRecord(debugId, {
@@ -473,57 +416,41 @@ export async function chatCompletion(config, messages, options = {}) {
   }
 }
 
-/**
- * Kiểm tra kết nối nhanh bằng cách gọi endpoint /models (GET).
- * Không phải mọi provider hỗ trợ endpoint này, nên lỗi ở đây không
- * chắc chắn nghĩa là key sai — chỉ mang tính tham khảo nhanh.
- */
+/** 连接测试使用与剧情相同的端点，获取模型列表则单独调用 /models。 */
 export async function testConnection(config) {
-  // Đợt 53: test ĐÚNG ĐƯỜNG THẬT mà truyện dùng (POST chat/completions),
-  // thay vì GET /models như trước. Lý do: /models có thể chạy ngon trong khi
-  // POST bị CORS/404 → nút báo "Kết nối thành công" nhưng vào chơi là lỗi
-  // (đúng ca người chơi beta báo). Gửi 1 request cực nhỏ để không tốn token.
+  // 第 53 版改用极短的 POST chat/completions 测试请求，避免 GET /models 正常而实际对话被跨域限制或路由错误拦截。
   if (!config?.model) {
-    throw new Error('Chưa chọn Model — hãy điền/chọn model rồi thử lại.')
+    throw new Error('请先填写或选择模型，再重试。')
   }
   await chatCompletion(config, [{ role: 'user', content: 'ping' }], { maxTokens: 1, temperature: 0 })
   return true
 }
 
-/**
- * Lấy danh sách model khả dụng từ endpoint GET /models (chuẩn OpenAI-compatible).
- * Trả về mảng string id model, đã sắp xếp. Ném lỗi nếu provider không hỗ trợ
- * endpoint này hoặc trả sai định dạng.
- */
+/** GET /models 获取并排序模型 ID。端点不可用或响应格式有误时抛错。 */
 export async function listModels(config) {
   const { baseUrl, apiKey } = config
   const { res } = await fetchWithEndpointFallback(baseUrl, 'models', {
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
   })
   if (!res.ok) {
-    throw new Error(`Không tải được danh sách model (${res.status} ${res.statusText})`)
+    throw new Error(`无法获取模型列表 (${res.status} ${res.statusText})`)
   }
   const data = await res.json()
   const list = data?.data ?? data?.models ?? data
   if (!Array.isArray(list)) {
-    throw new Error('Provider này không trả danh sách model đúng định dạng OpenAI-compatible.')
+    throw new Error('服务商返回的模型列表不符合 OpenAI 兼容格式。')
   }
   const ids = list.map((m) => m.id || m.name || m).filter(Boolean)
   return [...new Set(ids)].sort()
 }
 
-/**
- * Gọi endpoint /embeddings (chuẩn OpenAI-compatible) — đợt 29, phục vụ trí
- * nhớ dài hạn. Trả về mảng vector (mỗi vector = mảng số) theo đúng thứ tự
- * texts truyền vào. Hoạt động với OpenAI, các proxy tương thích, vLLM,
- * LM Studio, Ollama (/v1), Infinity, TEI (chế độ openai)...
+/** 长期记忆调用 OpenAI 兼容的 /embeddings，返回顺序与输入对应。支持兼容代理、vLLM、LM Studio、Ollama /v1、Infinity 及 TEI 等。
  * @param {{baseUrl: string, apiKey?: string, model: string}} config
  * @param {string[]} texts
- * @returns {Promise<number[][]>}
- */
+ * @returns {Promise<number[][]>} */
 export async function embedTexts(config, texts) {
   const { baseUrl, apiKey, model } = config ?? {}
-  if (!baseUrl || !model) throw new Error('Thiếu Base URL hoặc Model của API embedding.')
+  if (!baseUrl || !model) throw new Error('向量嵌入 API 缺少接口地址或模型。')
   if (!texts?.length) return []
   let res
   try {
@@ -536,17 +463,16 @@ export async function embedTexts(config, texts) {
       body: JSON.stringify({ model, input: texts }),
     }))
   } catch (networkErr) {
-    throw new Error(`Không gọi được API embedding (lỗi mạng/CORS): ${networkErr.message}`)
+    throw new Error(`无法调用向量嵌入 API（网络或跨域错误）： ${networkErr.message}`)
   }
   if (!res.ok) {
-    // Đợt 68: 524 là Cloudflare cắt kết nối vì chờ quá 100 giây — không phải
-    // lỗi key hay endpoint. Giải thích rõ để người chơi không đi sửa nhầm chỗ.
+    // 上游网关超时单独提示。
     if (res.status === 524 || res.status === 504) {
       throw new Error(
-        `Máy chủ AI phản hồi quá chậm nên kết nối bị cắt (lỗi ${res.status}). ` +
-        `Model đang nghĩ lâu hơn giới hạn cho phép. Cách xử lý: giảm "Max tokens" trong Cài đặt API ` +
-        `(VD 8000-16000), đổi sang model nhanh hơn (bản flash/mini), hoặc bấm "Thử lại lượt này" — ` +
-        `lượt sau thường nhanh hơn vì đã bật chế độ truyền dữ liệu dần.`,
+        `AI 服务器响应超时，连接已中断 (错误 ${res.status}). ` +
+        `模型所需时间可能超过网关限制。可在 API 设置中降低最大输出 token 数 ` +
+        `（如 8000 至 16000），改用响应更快的 flash 或 mini 模型， ` +
+        `或重试本回合。流式响应有助于缩短等待首批数据的时间。`,
       )
     }
     let detail = ''
@@ -556,35 +482,29 @@ export async function embedTexts(config, texts) {
     } catch {
       detail = await res.text()
     }
-    throw new Error(`Lỗi API embedding (${res.status}): ${detail || res.statusText}`)
+    throw new Error(`向量嵌入 API 错误 (${res.status}): ${detail || res.statusText}`)
   }
   const data = await res.json()
   const rows = data?.data
-  if (!Array.isArray(rows)) throw new Error('API embedding trả về sai định dạng (thiếu mảng "data").')
-  // Chuẩn OpenAI có field "index" — sắp lại cho chắc thứ tự khớp input.
+  if (!Array.isArray(rows)) throw new Error('向量嵌入接口返回格式错误，缺少 data 数组。')
+  // 按 OpenAI 的 index 字段恢复输入顺序。
   const sorted = [...rows].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
   const vectors = sorted.map((r) => r.embedding)
   if (vectors.some((v) => !Array.isArray(v) || !v.length)) {
-    throw new Error('API embedding trả về vector rỗng/sai định dạng.')
+    throw new Error('接口返回的向量为空或格式错误。')
   }
   return vectors
 }
 
-/**
- * Gọi endpoint /rerank — đợt 29. KHÔNG có chuẩn OpenAI chính thức cho rerank,
- * nhưng Jina / Cohere / vLLM / Infinity / TEI đều dùng chung một format rất
- * giống nhau: POST {model, query, documents: string[], top_n} → 
- * {results: [{index, relevance_score}]}. Hàm này chuẩn hoá các biến thể
- * thường gặp (results/data, relevance_score/score).
+/** 重排接口兼容 Jina、Cohere、vLLM、Infinity 和 TEI，统一 results/data 与 relevance_score/score 两组响应字段，并按得分降序返回。
  * @param {{baseUrl: string, apiKey?: string, model: string}} config
  * @param {string} query
  * @param {string[]} documents
  * @param {number} topN
- * @returns {Promise<Array<{index: number, score: number}>>} sắp giảm dần theo score
- */
+ * @returns {Promise<Array<{index: number, score: number}>>} 按分数降序 */
 export async function rerankDocs(config, query, documents, topN) {
   const { baseUrl, apiKey, model } = config ?? {}
-  if (!baseUrl || !model) throw new Error('Thiếu Base URL hoặc Model của API rerank.')
+  if (!baseUrl || !model) throw new Error('重排 API 缺少接口地址或模型。')
   if (!documents?.length) return []
   let res
   try {
@@ -602,17 +522,16 @@ export async function rerankDocs(config, query, documents, topN) {
       }),
     }))
   } catch (networkErr) {
-    throw new Error(`Không gọi được API rerank (lỗi mạng/CORS): ${networkErr.message}`)
+    throw new Error(`无法调用重排 API（网络或跨域错误）： ${networkErr.message}`)
   }
   if (!res.ok) {
-    // Đợt 68: 524 là Cloudflare cắt kết nối vì chờ quá 100 giây — không phải
-    // lỗi key hay endpoint. Giải thích rõ để người chơi không đi sửa nhầm chỗ.
+    // 上游网关超时单独提示。
     if (res.status === 524 || res.status === 504) {
       throw new Error(
-        `Máy chủ AI phản hồi quá chậm nên kết nối bị cắt (lỗi ${res.status}). ` +
-        `Model đang nghĩ lâu hơn giới hạn cho phép. Cách xử lý: giảm "Max tokens" trong Cài đặt API ` +
-        `(VD 8000-16000), đổi sang model nhanh hơn (bản flash/mini), hoặc bấm "Thử lại lượt này" — ` +
-        `lượt sau thường nhanh hơn vì đã bật chế độ truyền dữ liệu dần.`,
+        `AI 服务器响应超时，连接已中断 (错误 ${res.status}). ` +
+        `模型所需时间可能超过网关限制。可在 API 设置中降低最大输出 token 数 ` +
+        `（如 8000 至 16000），改用响应更快的 flash 或 mini 模型， ` +
+        `或重试本回合。流式响应有助于缩短等待首批数据的时间。`,
       )
     }
     let detail = ''
@@ -623,14 +542,14 @@ export async function rerankDocs(config, query, documents, topN) {
       detail = await res.text()
     }
     throw new Error(
-      `Lỗi API rerank (${res.status}): ${detail || res.statusText}. ` +
-        `Lưu ý: endpoint phải là dạng {baseUrl}/rerank kiểu Jina/Cohere/vLLM.`,
+      `重排 API 错误 (${res.status}): ${detail || res.statusText}. ` +
+        `请使用 Jina、Cohere 或 vLLM 风格的 {baseUrl}/rerank 端点。`,
     )
   }
   const data = await res.json()
   const rows = data?.results ?? data?.data
   if (!Array.isArray(rows)) {
-    throw new Error('API rerank trả về sai định dạng (thiếu mảng "results").')
+    throw new Error('重排接口返回格式错误，缺少 results 数组。')
   }
   return rows
     .map((r) => ({
@@ -641,30 +560,26 @@ export async function rerankDocs(config, query, documents, topN) {
 }
 
 
-// ============ CHAU CHUỐT VĂN PHONG (đợt 50) ============
-// API phụ (tái sử dụng slot "Combat Anime" cũ — tính năng anime chưa mở cho
-// beta nên slot này đổi vai): sau khi có chính văn sạch, model phụ ĐÁNH BÓNG
-// câu chữ theo tông truyện — KHÔNG được đổi nội dung/sự kiện/thoại/thứ tự.
-// Lỗi bất kỳ → trả nguyên văn cũ, truyện không bao giờ bị chặn.
-export async function polishProse(cfg, text, toneNote, pokemonBehaviorNote = '', language = 'vi') {
+// 第 50 版引入辅助润色，复用原流派战斗模型槽位。保持事实、顺序和对白不变，异常时直接采用原文，避免阻塞剧情。
+export async function polishProse(cfg, text, toneNote, pokemonBehaviorNote = '', language = 'zh') {
   if (!cfg?.baseUrl || !cfg?.model || !text?.trim()) return text
   const reply = await chatCompletion(cfg, [
     {
       role: 'system',
       content: [
-        `Bạn là biên tập viên văn xuôi cho một game nhập vai Pokémon. Nhiệm vụ DUY NHẤT: chau chuốt câu chữ của đoạn chính văn được đưa — mượt hơn, tự nhiên hơn, đúng tông truyện — rồi trả về TOÀN BỘ đoạn văn đã sửa. Ngôn ngữ dự phòng: ${storyLanguageInfo(language).label}.`,
+        `你是宝可梦角色扮演游戏的文字编辑。唯一任务是润色给定正文，使其流畅、自然，符合故事基调。返回润色后的全文。语言不明时使用 ${storyLanguageInfo(language).label}.`,
         buildSameLanguageInstruction(language),
-        'LUẬT SẮT: (1) KHÔNG thay đổi nội dung, sự kiện, thông tin, tên riêng, con số; (2) KHÔNG thêm/bớt tình tiết hay lời thoại (chỉ được sửa cách diễn đạt của thoại, giữ nguyên ý); (3) giữ nguyên bố cục đoạn; (4) chỉ sửa cách diễn đạt cho tự nhiên trong CHÍNH NGÔN NGỮ GỐC của đoạn văn; TUYỆT ĐỐI KHÔNG dịch sang ngôn ngữ khác; (5) trả về CHỈ đoạn văn, không lời dẫn, không markdown rào.',
-        toneNote ? `TÔNG TRUYỆN cần bám: ${toneNote}` : '',
+        '必须遵守以下规则。①保留全部内容、事件、信息、专名和数字。②不增删情节与对白，只能在原意不变的前提下调整措辞。③保留原有段落结构。④仅在原文语言内润色，禁止翻译成其他语言。⑤只返回正文，不写引言，不加 Markdown 代码围栏。',
+        toneNote ? `遵循以下故事基调： ${toneNote}` : '',
         pokemonBehaviorNote
-          ? `BẢO TOÀN NHẬP VAI POKÉMON: Khi chau chuốt, không được làm mất, đảo ngược hoặc trung hoà những hành vi thể hiện Nature/Friendship đã có trong đoạn. Hồ sơ tham chiếu:\n${pokemonBehaviorNote}`
+          ? `保留宝可梦的角色表现。不得删去、反转或淡化已有的性格与亲密度相关行为。参考资料如下。\n${pokemonBehaviorNote}`
           : '',
       ].filter(Boolean).join('\n'),
     },
     { role: 'user', content: text },
   ], { temperature: 0.4, maxTokens: 4000 })
   const out = (reply ?? '').trim()
-  // Sanity: kết quả rỗng hoặc ngắn bất thường (<50% gốc) → coi như hỏng, giữ bản gốc.
+  // 空回复或长度低于原文一半时保留原文。
   if (!out || out.length < text.length * 0.5) return text
   return out
 }
