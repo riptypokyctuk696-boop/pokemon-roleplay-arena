@@ -12,7 +12,7 @@ import { normalizeUiLanguage } from '../i18n/uiLanguage.js'
 /**
  * 为主 API 的单次调用构建 apiMessages 和 callOptions，供 RoleplayChat、IntroScreen 和 DevPage 共用。
  * 优先使用 mainPreset 的 JSON 预设，否则使用支持 stylePreset 的默认 buildSystemPrompt。使用预设时也必须插入 BATTLE_INSTRUCTION，避免丢失 [[BATTLE]] 规则。
- * 
+ *
  * @param {{character, playerName, stylePreset, mainPreset, history: Array<{role,content}>, scanText: string, identityContext?: string}} params
  * @returns {{apiMessages: Array, callOptions: object, regexScripts: (Array|undefined)}}
  */

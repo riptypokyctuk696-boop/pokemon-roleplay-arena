@@ -8,6 +8,7 @@ import { resolveItemByName, createCustomItemDescriptor } from '../src/data/shopI
 import { buildCustomSpeciesEntry } from '../src/data/customPokemon.js'
 import { buildMonSmart } from '../src/data/pokemonSpecies.js'
 import { applyDynamicStateUpdates } from '../src/data/dynamicState.js'
+import { filterMoneyEntriesAgainstCanon, inferMoneyTransactions } from '../src/utils/stateEvidence.js'
 import { applyStoryState, parseStoryStateTags } from '../src/utils/storyStateProtocol.js'
 import { createSemanticSession, parseSemanticStateResponse, semanticEventsToParsed } from '../src/services/semanticStateEngine.js'
 import { createGameplayReceipt, filterGameplayEchoes, gameplayManifestFromReceipt, needsNarrativeExtraction } from '../src/services/gameplayEngine.js'
@@ -159,4 +160,23 @@ test('旧账本恢复后拒绝重放同一操作，重扫不重复扣球、收�
   assert.deepEqual(result.items,[{name:'伤药',qty:2}])
   assert.deepEqual(result.pokemons,[])
   assert.deepEqual(result.levels,[])
+})
+
+test('玩家收取中文金额的奖励与同额余额说明只入账一次', () => {
+  for (const text of [
+    '你还收到了三百元奖金，余额变为5300元。',
+    '你收到了300元奖金。余额从5000元增加到5300元。',
+  ]) {
+    assert.deepEqual(inferMoneyTransactions(text).map(event => event.delta), [300])
+    assert.deepEqual(filterMoneyEntriesAgainstCanon([300, 5300, 300], text), { accepted: [300], rejected: [5300, 300] })
+    assert.deepEqual(filterMoneyEntriesAgainstCanon([300], text, { alreadyApplied: { moneyEntries: [300] } }).accepted, [])
+  }
+  for (const text of [
+    '乔伊小姐收到了三百元奖金。',
+    '你还没有收到三百元奖金。',
+    '如果你收到了三百元奖金，你会去买药。',
+    '你收到了三瓶伤药。',
+  ]) assert.deepEqual(inferMoneyTransactions(text), [], text)
+  const separate = '你收到了300元奖金。你又收到了300元奖金。'
+  assert.deepEqual(filterMoneyEntriesAgainstCanon([300, 300], separate).accepted, [300, 300])
 })

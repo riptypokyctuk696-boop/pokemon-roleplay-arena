@@ -10,6 +10,7 @@
 
 | 日期 | 本次更新 | 代码记录 |
 | --- | --- | --- |
+| 2026-12-17 | [全面简体中文化](#全面简体中文化) | [PR #4](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/4) |
 | 2026-12-15 | [事件账本与按需审核](#事件账本与按需审核) | [PR #3](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/3) · [`9b47697`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/9b47697ffd253272733052c15569d38c25e5fbf7) |
 | 2026-12-14 | [野生双打捕捉与逃跑](#野生双打捕捉与逃跑) | [PR #2](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/2) · [`617874a`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/617874ab3db4a975442191136cd09c356897631b) |
 | 2026-12-14 | [战斗开场与剧情同步](#战斗开场与剧情同步)、[状态提取与错误恢复](#状态提取与错误恢复) | [PR #1](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/1) · [`a9dc68a`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/a9dc68aea6f16f3112bd7385da6681f812807b37) |
@@ -17,6 +18,15 @@
 | 2026-12-13 | [对战转播界面](#对战转播界面) | [`8e738b6`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/8e738b667735a97e2aa9bfad6dab2b93659f4585) |
 
 [查看从 Dot152 到事件账本版的全部代码变更](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/compare/304baaa218859c0c298cbd1bb6d93caec0b77b5a...9b47697ffd253272733052c15569d38c25e5fbf7)。PR #2 先合入 PR #1 的分支，两项更新随后一起进入 `main`。
+
+### 全面简体中文化
+
+**2026-12-17 · [PR #4](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/4)**
+
+- 界面、内置预设、错误提示和状态提取及专项审核指令使用简体中文。创建角色、战斗、商店、背包、PC 和接口设置可使用中文操作。
+- 历史存档、旧标签、事件账本、用户正文和自定义内容继续可读，保留必要的历史译名与多语输入匹配规则。
+- 中文奖励表达可按完成事件核验，奖励后紧接的同额余额说明无需重复入账。事件格式、收据及战斗结算沿用现有约定。
+- 自动化覆盖独立事件、取消的交易、自定义实体、跨回合状态和主提取与审核去重。兼容字符串、测试范围和环境限制见[简体中文化审计与回归记录](LOCALIZATION.zh-CN.md)。
 
 ### 事件账本与按需审核
 

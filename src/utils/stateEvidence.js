@@ -397,7 +397,8 @@ const TIME_TRANSITION = ['đã sang', 'chuyển sang', 'trời đã', 'khi trờ
 const TRAINING = ['luyện tập', 'huấn luyện', 'tập luyện', 'tập chiêu', 'đối luyện', 'chạy bền', 'khổ luyện', 'tập thể lực', '训练', '锻炼', '练习招式', '特训', '对练']
 const CENTER_INSIDE = ['bước vào trung tâm pokemon', 'đi vào trung tâm pokemon', 'bên trong trung tâm pokemon', 'đứng trước quầy y tá', 'y tá joy chào', '进入宝可梦中心', '走进宝可梦中心', '在宝可梦中心内', '站在护士柜台前', '乔伊小姐打招呼']
 const MONEY_CONTEXT = ['tiền', 'tiền mặt', 'poke dollar', 'pokedollar', 'pokecoin', 'đồng', 'giá', 'tổng', 'tổng cộng', 'tổng tiền', 'hóa đơn', 'hoá đơn', 'thành tiền', 'số tiền', 'số dư', 'thanh toán', 'trả tiền', 'chi tiền', 'tiền thưởng', 'phần thưởng', 'tài khoản', 'chuyển khoản', 'ngân hàng', 'khoản hỗ trợ', 'máy pos', 'pos', 'thẻ', 'ghi có', 'ghi nợ', '钱', '现金', '余额', '账户', '钱包', '价格', '总计', '合计', '总额', '账单', '应付', '支付', '付款', '消费', '奖金', '奖励', '转账', '银行', '刷卡', '入账', '扣款', '金额']
-const MONEY_GAIN = ['nhận tiền', 'nhận khoản', 'nhận được', 'được nhận', 'gửi khoản hỗ trợ', 'gửi tiền vào', 'gửi vào tài khoản', 'được thưởng', 'thưởng cho', 'trao thưởng', 'trao phần thưởng', 'trao cho', 'nhận thưởng', 'nhận phần thưởng', 'phần thưởng được trao', 'tiền thưởng được trao', 'được trao', 'đã trao', 'kiếm được', 'được trả công', 'hoàn tiền', 'nhặt được', 'bán được', 'thu về', 'chuyển vào', 'chuyển đến', 'tiền vào', 'chuyển tiền vào', 'chuyển khoản vào', 'gia tộc gửi', 'gia đình gửi', 'được gửi', 'ứng tiền', 'giải ngân cho', 'ghi có', 'cộng vào', 'số dư tăng', 'tài khoản tăng', '收到钱', '收到款项', '获得', '得到', '获得奖励', '领取奖励', '奖金到账', '转入', '转入账户', '入账', '退款', '赚到', '收入', '余额增加', '账户增加']
+const ZH_REWARD_RECEIPT = /^(?:你|我|玩家)\s*(?:还|又|已经|刚刚)?\s*收到(?:了)?\s*(?:\d[\d,.]*|[零〇一二两兩三四五六七八九十百千万萬亿億]+)\s*(?:元|联盟币|宝可(?:梦)?币|精灵币)\s*(?:的)?(?:奖金|报酬|奖励)(?=\s|$)/u
+const MONEY_GAIN = ['nhận tiền', 'nhận khoản', 'nhận được', 'được nhận', 'gửi khoản hỗ trợ', 'gửi tiền vào', 'gửi vào tài khoản', 'được thưởng', 'thưởng cho', 'trao thưởng', 'trao phần thưởng', 'trao cho', 'nhận thưởng', 'nhận phần thưởng', 'phần thưởng được trao', 'tiền thưởng được trao', 'được trao', 'đã trao', 'kiếm được', 'được trả công', 'hoàn tiền', 'nhặt được', 'bán được', 'thu về', 'chuyển vào', 'chuyển đến', 'tiền vào', 'chuyển tiền vào', 'chuyển khoản vào', 'gia tộc gửi', 'gia đình gửi', 'được gửi', 'ứng tiền', 'giải ngân cho', 'ghi có', 'cộng vào', 'số dư tăng', 'tài khoản tăng', '收到钱', '收到款项', '获得', '得到', '获得奖励', '领取奖励', '奖金到账', '转入', '转入账户', '入账', '退款', '赚到', '收入', '余额增加', '账户增加', ZH_REWARD_RECEIPT]
 const MONEY_LOSS = ['trả', 'đã trả', 'chuyển tiền cho', 'chuyển khoản đi', 'thanh toán', 'đã thanh toán', 'mua', 'chi', 'mất', 'bị cướp', 'nộp', 'đưa tiền', 'đưa cho', 'đặt tiền', 'đặt lên quầy', 'khấu trừ', 'bị trừ', 'trừ đi', 'trừ khỏi', 'quẹt thẻ', 'quẹt', 'thẻ bị trừ', 'ghi nợ', 'số dư giảm', 'tài khoản giảm', '支付', '已支付', '付款', '已付款', '购买', '买下', '花费', '消费', '扣除', '被扣除', '扣款', '刷卡', '转账给', '汇款给', '余额减少', '账户减少']
 const SHOP_SELECT_ITEM = ['mua', 'lấy', 'lấy cho tôi', 'thêm', 'nhặt', 'quăng thêm', 'chọn mua', 'đặt mua', 'đơn hàng', 'giỏ hàng', 'gom hàng', 'đóng gói', 'cho vào xe', 'bỏ vào xe', '购买', '买', '选择购买', '下单', '订单', '购物车', '打包', '加入购物车']
 const SHOP_PAYMENT_COMPLETE = ['đã thanh toán', 'thanh toán thành công', 'giao dịch thành công', 'giao dịch hoàn tất', 'quẹt thẻ', 'quẹt', 'bị trừ', 'trừ đi', 'trừ khỏi', 'thẻ bị trừ', 'máy pos xác nhận', 'máy pos báo', 'nhận hóa đơn', 'xuất hóa đơn', '支付成功', '付款成功', '交易成功', '交易完成', '已支付', '已付款', '刷卡成功', '已扣款', '扣款成功', '收到收据', '开具收据']
@@ -685,6 +686,11 @@ export function inferMoneyTransactions(text) {
     const local = lines.slice(i, localEnd + 1).join(' ')
 
     const balanceDelta = balanceDeltaFromWindow(local)
+    // 中文奖励句后紧接同额的余额说明时，两句描述的是同一笔入账。
+    const rewardBalanceEcho = i > 0 && /^(?:余额|账户余额|钱包余额)(?:从|由)/u.test(line)
+      && ZH_REWARD_RECEIPT.test(fold(lines[i - 1]))
+      && events.some((event) => event.kind === 'direct' && event.start === i - 1 && event.delta === balanceDelta)
+    if (rewardBalanceEcho) continue
     if (balanceDelta) push(balanceDelta, i, localEnd, 'balance')
 
     const amounts = extractMoneyNumbers(line)
