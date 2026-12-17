@@ -1,3 +1,5 @@
+import { moveChangeKey, patchMoveList, verifiedMoveEvidence } from '../utils/pokemonMoveChanges.js'
+import { previewFreePokemonEdit, applyFreePokemonEdit } from '../utils/pokemonFreeEdit.js'
 import { buildDoubleOpponent, isWildDouble } from '../data/battleCapture.js'
 import React, { useState, useRef, useEffect } from 'react'
 import { useGame } from '../context/GameContext.jsx'
@@ -562,6 +564,7 @@ function filterSupplementalDuplicates(extra, applied, { consumeExactMoney = fals
     wanted: (extra?.wanted ?? []).filter((entry) => !appliedWanted.has(JSON.stringify(entry))),
     legendaryAccess: (extra?.legendaryAccess ?? []).filter((entry) => !appliedLegendaryAccess.has(`${monKey(entry.species)}|${monKey(entry.reason)}`)),
     collectionAwards: (extra?.collectionAwards ?? []).filter((entry) => !appliedAwards.has(`${entry.kind}|${monKey(entry.target)}|${monKey(entry.name)}`)),
+    pokemonMoves: extra?.pokemonMoves ?? [],
     customEvents: extra?.customEvents ?? [],
     dynamicUpdates: (extra?.dynamicUpdates ?? []).filter((entry) => {
       const key = dynamicStateKey(entry)
@@ -577,7 +580,7 @@ function filterSupplementalDuplicates(extra, applied, { consumeExactMoney = fals
 // 商店界面已在 AI 叙述前记录交易。即使模型将总金额拆成多个标签，或将两件拆成两次一件，也要阻止该交易的所有同向变动。反向奖励或退款仍可应用。
 const STATE_ARRAY_FIELDS = [
   'gameplay', 'rel', 'body', 'shops', 'loots', 'npcs', 'facts', 'pokemons', 'pokemonRemovals', 'levels', 'evolutions',
-  'friendships', 'pokemonPatches', 'equipment', 'hunger', 'trainingEvents', 'moves', 'moveDirectives', 'items', 'itemPatches', 'badges',
+  'friendships', 'pokemonPatches', 'pokemonMoves', 'equipment', 'hunger', 'trainingEvents', 'moves', 'moveDirectives', 'items', 'itemPatches', 'badges',
   'quests', 'reputations', 'wanted', 'legendaryAccess', 'collectionAwards', 'customEvents', 'dynamicUpdates',
 ]
 
@@ -608,7 +611,7 @@ function mergeStateManifests(base, extra) {
 }
 
 // 通过证据校验的指令仍可能因目标不存在、缺少道具或未满足进化条件等原因无法提交。仅将已执行或已达目标状态的操作记入账本，否则审核器会误判为已更新并漏掉实际错误。
-const APPLY_GATED_FIELDS = ['levels', 'evolutions', 'friendships', 'pokemonPatches', 'pokemons', 'pokemonRemovals', 'items', 'itemPatches', 'loots', 'equipment', 'collectionAwards', 'dynamicUpdates', 'trainingEvents']
+const APPLY_GATED_FIELDS = ['levels', 'evolutions', 'friendships', 'pokemonPatches', 'pokemonMoves', 'pokemons', 'pokemonRemovals', 'items', 'itemPatches', 'loots', 'equipment', 'collectionAwards', 'dynamicUpdates', 'trainingEvents']
 function ledgerManifestFromApplyReport(parsed, report) {
   const manifest = compactStateManifest(parsed)
   for (const field of APPLY_GATED_FIELDS) {
@@ -737,7 +740,7 @@ export default function RoleplayChat() {
     enemyMon,
     setEnemyMon, resetBattle,
     pokedexSpecies,
-    movesDb,
+    movesDb, zhMoveNames, getMoveDisplayName,
     playerMon,
     setPlayerMon, // 第 36 版修复：[[POKEMON]] 标签曾因 setPlayerMon 未定义而崩溃。
     stylePreset,
@@ -1023,6 +1026,7 @@ export default function RoleplayChat() {
         species: mon.species, forme: mon.forme, level: mon.level, gender: mon.gender,
         shiny: Boolean(mon.shiny), nature: mon.nature, ability: mon.ability,
         teraType: mon.teraType, friendship: mon.friendship,
+        moves: (mon.moves ?? []).map(move => ({ id: move.id, name: move.name })),
         heldItem: mon.heldItem?.name ?? mon.heldItem ?? null,
         accessories: (mon.accessories ?? []).map((item) => ({ id: item.id, name: item.name, category: item.category })),
         status: mon.status ?? null,
@@ -1033,6 +1037,7 @@ export default function RoleplayChat() {
         species: mon.species, forme: mon.forme, level: mon.level, gender: mon.gender,
         shiny: Boolean(mon.shiny), nature: mon.nature, ability: mon.ability,
         teraType: mon.teraType, friendship: mon.friendship,
+        moves: (mon.moves ?? []).map(move => ({ id: move.id, name: move.name })),
         heldItem: mon.heldItem?.name ?? mon.heldItem ?? null,
         accessories: (mon.accessories ?? []).map((item) => ({ id: item.id, name: item.name, category: item.category })),
         status: mon.status ?? null,
@@ -2364,6 +2369,53 @@ export default function RoleplayChat() {
         latestPlayerMonRef.current = previewActive
       }
 
+      let movesChanged = false
+      const aliases = getBuiltInZhPokemonSpeciesNames().byCanonical
+      const moveOptions = { movesDb, zhNames: zhMoveNames }
+      for (const directive of parsed.pokemonMoves ?? []) {
+        const roster = [previewActive, ...previewParty, ...previewPc]
+          .filter((mon, index, all) => mon?.uid && all.findIndex(other => other?.uid === mon.uid) === index)
+        const names = mon => [mon.uid, mon.name, mon.nickname, mon.species,
+          aliases[normalizeLocalizedPokemonName(mon.species ?? mon.name)]].filter(Boolean)
+        const candidates = roster.filter(mon => names(mon).some(name => normalizeMonTarget(name) === normalizeMonTarget(directive.target)))
+        if (candidates.length !== 1) continue
+        const mon = candidates[0]
+        try {
+          const sharedSpecies = roster.some(other => other.uid !== mon.uid && other.species === mon.species)
+          const evidenceNames = sharedSpecies ? [mon.nickname].filter(Boolean) : names(mon).filter(name => name !== mon.uid)
+          if (!verifiedMoveEvidence(directive, storyText, evidenceNames,
+            { ...moveOptions, oldMoves: mon.moves })) continue
+          const next = patchMoveList(mon, directive, moveOptions)
+          if (!next) continue
+          const prior = new Set((mon.moves ?? []).map(moveChangeKey))
+          const upcoming = new Set(next.moves.map(moveChangeKey))
+          const gained = [...upcoming].find(id => !prior.has(id)) ?? ''
+          const lost = [...prior].find(id => !upcoming.has(id)) ?? ''
+          const key = JSON.stringify([sourceMessageId, directive.operation, gained, lost])
+          if ((mon.storyMoveEvents ?? []).includes(key)) continue
+          const history = [...(mon.storyMoveEvents ?? []), key].slice(-256)
+          replacePreviewMon(mon, current => ({ ...current, moves: next.moves,
+            declinedMoves: next.declinedMoves, pendingMoveLearns: next.pendingMoveLearns,
+            sandboxMoveSelection: true, storyMoveEvents: history }))
+          movesChanged = true
+          markLedger('pokemonMoves', { ...directive, target: mon.uid, gained, lost })
+          const gainedName = next.moves.find(move => moveChangeKey(move) === gained)
+          const lostName = mon.moves.find(move => moveChangeKey(move) === lost)
+          report.lines.push('✅ ' + (mon.nickname || mon.name) +
+            (gainedName ? '学会了' + getMoveDisplayName(gainedName) : '') + (lostName ? ' · 遗忘了' + getMoveDisplayName(lostName) : ''))
+        } catch (error) {
+          report.lines.push('⚠ 无法提交招式变化：' + error.message)
+        }
+      }
+      if (movesChanged) {
+        setPlayerMon(previewActive)
+        setParty(previewParty)
+        setPcBox(previewPc)
+        latestPlayerMonRef.current = previewActive
+        latestPartyRef.current = previewParty
+        latestPcBoxRef.current = previewPc
+      }
+
       const trainLv = parsed.training ?? 0
       const trainingEvents = parsed.trainingEvents ?? []
       const daysPassed = parsed.dateAdvance ?? 0
@@ -3416,6 +3468,9 @@ export default function RoleplayChat() {
       } else {
         nextManifest.items = [...(oldManifest.items ?? []), { name:patch.itemName, qty:patch.delta, manualRepairId:repairId }]
       }
+    } else if (patch.storyDirective) {
+      nextManifest.pokemonMoves = reverse ? (oldManifest.pokemonMoves ?? []).filter(item => item.manualRepairId !== repairId)
+        : [...(oldManifest.pokemonMoves ?? []), { ...patch.storyDirective, manualRepairId:repairId }]
     } else if (patch.kind === 'money_balance') {
       nextManifest.money = (Number(oldManifest.money) || 0) + signed * (patch.value - patch.before)
     }
@@ -3434,8 +3489,62 @@ export default function RoleplayChat() {
     catch (e) { console.warn('[state-correction] 保存修正记录失败：', e.message) }
     return next
   }
+  function reviewFreeEdit(request) {
+    const roster = correctionRoster
+    const current = [latestPlayerMonRef.current, ...latestPartyRef.current, ...latestPcBoxRef.current].find(mon => mon?.uid === request.targetUid)
+    const options = { movesDb, zhNames: zhMoveNames,
+      findSpecies: name => resolveSpeciesEntryFlexible(pokedexSpecies, name) ?? findEvolutionSpeciesEntry(pokedexSpecies, name) }
+    if (!request.sourceMessageId) {
+      if (request.evidenceQuote != null) throw new Error('请选择原剧情回合。')
+      return previewFreePokemonEdit(current, request, options)
+    }
+    const source = repairEvidenceMessages(latestMessagesRef.current ?? []).find(message => message.id === request.sourceMessageId)
+    const evidence = String(request.evidenceQuote ?? '').trim()
+    const alias = getBuiltInZhPokemonSpeciesNames().byCanonical[normalizeLocalizedPokemonName(current?.species ?? current?.name)]
+    const sameSpecies = roster.filter(mon => mon.species === current?.species)
+    const names = sameSpecies.length > 1 ? [current?.nickname].filter(Boolean) : [current?.name, current?.nickname, current?.species, alias].filter(Boolean)
+    const directive = { ...request.value, evidence }
+    if (request.field !== 'moves' || !current || !source || !verifiedMoveEvidence(directive,
+      source.meta?.evidenceText || source.content, names, { ...options, oldMoves: current.moves })) {
+      throw new Error('原文需明确写出这只宝可梦已完成的招式变化。若多只同种，请引用能区分个体的昵称。')
+    }
+    const patch = previewFreePokemonEdit(current, request, options)
+    const updated = patch.changes.find(change => change.key === 'moves')?.after ?? []
+    const prior = new Set((current.moves ?? []).map(moveChangeKey))
+    const upcoming = new Set(updated.map(moveChangeKey))
+    const gained = [...upcoming].find(id => !prior.has(id)) ?? ''
+    const lost = [...prior].find(id => !upcoming.has(id)) ?? ''
+    const key = JSON.stringify([source.id, directive.operation, gained, lost])
+    if ((current.storyMoveEvents ?? []).includes(key)) throw new Error('本回合已记录这项招式变化。')
+    patch.changes.push({ key:'storyMoveEvents', beforeExists:current.storyMoveEvents !== undefined, afterExists:true,
+      before:current.storyMoveEvents ?? null, after:[...(current.storyMoveEvents ?? []),key].slice(-256) })
+    return { ...patch, evidenceQuote:evidence, sourceMessageId:source.id,
+      storyDirective:{ ...directive, target:current.uid, gained, lost }, request }
+  }
+
+  function commitFreeEdit(patch, undo = false) {
+    const current = [latestPlayerMonRef.current, ...latestPartyRef.current, ...latestPcBoxRef.current].find(mon => mon?.uid === patch.targetUid)
+    if (!current) throw new Error('这只宝可梦已不在队伍或 PC 中。')
+    const change = mon => applyFreePokemonEdit(mon, patch, undo)
+    const active = change(latestPlayerMonRef.current)
+    const party = latestPartyRef.current.map(change)
+    const pc = latestPcBoxRef.current.map(change)
+    if (patch.storyDirective) commitManualRepairLedger(patch, undo)
+    setPlayerMon(active, { allowProgressReset: true })
+    setParty(party, { allowProgressReset: true })
+    setPcBox(pc)
+    latestPlayerMonRef.current = active
+    latestPartyRef.current = party
+    latestPcBoxRef.current = pc
+  }
+
   function applyStateCorrection(patch) {
     if (loading || stateSyncingRef.current || correctionBusyRef.current) throw new Error('请等待状态同步完成。')
+    if (patch.kind === 'free_pokemon_edit') {
+      if (patch.storyDirective && JSON.stringify(reviewFreeEdit(patch.request)) !== JSON.stringify(patch)) throw new Error('预览后状态已变更，请重新检查。')
+      commitFreeEdit(patch)
+      return persistCorrectionHistory([...correctionHistory, { ...patch, date: new Date().toISOString() }].slice(-1000))
+    }
     if (patch.kind === 'item_delta' || patch.kind === 'money_balance' || patch.kind === 'canon_fact') {
       // A second guard is mandatory: a player can leave the modal open while
       // a save changes in another UI. Never apply a stale preview.
@@ -3483,6 +3592,10 @@ export default function RoleplayChat() {
     if (loading || stateSyncingRef.current || correctionBusyRef.current) throw new Error('请等待状态同步完成。')
     const last = correctionHistory[correctionHistory.length - 1]
     if (!last) return correctionHistory
+    if (last.kind === 'free_pokemon_edit') {
+      commitFreeEdit(last, true)
+      return persistCorrectionHistory(correctionHistory.slice(0, -1))
+    }
     if (last.kind === 'canon_fact') {
       const key = dynamicStateKey({ namespace:'story', target:last.factKey })
       const current = latestDynamicStateRef.current?.values?.[key]?.value
@@ -4609,7 +4722,7 @@ ${m.content}`
       {correctionOpen && <StateCorrectionModal
         language={uiLanguage} roster={correctionRoster} busy={loading || stateSyncing}
         initialHistory={correctionHistory} onReview={reviewStateCorrection}
-        onReviewManual={reviewManualCorrection}
+        onReviewManual={reviewManualCorrection} onReviewFree={reviewFreeEdit}
         evidenceMessages={repairEvidenceMessages(latestMessagesRef.current ?? [])}
         money={Number(playerProfile?.money) || 0} inventory={inventory ?? []} facts={dynamicState?.values ?? {}}
         onApply={applyStateCorrection} onUndo={undoLastStateCorrection}

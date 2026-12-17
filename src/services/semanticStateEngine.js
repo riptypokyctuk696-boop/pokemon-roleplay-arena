@@ -22,6 +22,7 @@ const KIND_ALIASES = {
   pokemon_level: 'pokemon_level', level: 'pokemon_level', level_change: 'pokemon_level',
   pokemon_evolve: 'pokemon_evolve', evolve: 'pokemon_evolve', evolution: 'pokemon_evolve',
   pokemon_friendship: 'pokemon_friendship', friendship: 'pokemon_friendship', bond: 'pokemon_friendship',
+  pokemon_move_change: 'pokemon_move_change',
   pokemon_patch: 'pokemon_patch', pokemon_update: 'pokemon_patch', pokemon_attribute: 'pokemon_patch',
   relationship: 'relationship_change', relationship_change: 'relationship_change', affinity: 'relationship_change',
   body: 'body_change', body_change: 'body_change', injury: 'body_change', heal: 'body_change',
@@ -78,7 +79,7 @@ const SEMANTIC_SYSTEM = `你是宝可梦角色扮演游戏的剧情事实解释�
 15. item_change 和 pokemon_acquired 仅针对玩家财产的变化，可写 owner="player"。
 
 标准 kind
-money_change, item_change, item_patch, pokemon_acquired, pokemon_removed, pokemon_level, pokemon_evolve, pokemon_friendship, pokemon_patch, relationship_change, body_change, hunger_change, move, time_advance, time_of_day, training, npc_upsert, fact_upsert, badge_gain, quest_update, reputation_change, wanted_change, legendary_access, ribbon_gain, mark_gain, shop_enter, pokecenter_enter, equip, unequip, custom_state.
+money_change, item_change, item_patch, pokemon_acquired, pokemon_removed, pokemon_level, pokemon_evolve, pokemon_friendship, pokemon_patch, pokemon_move_change, relationship_change, body_change, hunger_change, move, time_advance, time_of_day, training, npc_upsert, fact_upsert, badge_gain, quest_update, reputation_change, wanted_change, legendary_access, ribbon_gain, mark_gain, shop_enter, pokecenter_enter, equip, unequip, custom_state.
 
 优先使用 JSONL，每个事件单独一行、一个对象。
 <STATE_EVENTS>
@@ -88,6 +89,7 @@ money_change, item_change, item_patch, pokemon_acquired, pokemon_removed, pokemo
 </STATE_EVENTS>
 
 按 kind 选用字段 id, target, uid, owner, source, amount, quantity, level, mode(delta|absolute), from, to, gender, status, confidence, evidence, note, place, x, y, days, dayPart, intensity, fields, details。
+- 已有宝可梦明确学会、遗忘或替换招式时生成独立 pokemon_move_change。operation 为 learn、forget 或 replace，target 优先使用 STATE 中的个体 UID。details.move 为招式中文名或标准 ID，details.forgetMove 为被忘掉的招式。明确完成的剧情学习允许超出物种或等级限制，仅使出招式不算学会。evidence 逐字引用含个体与招式变化的正文。自创招式用 details.move={custom:true,name,type,category,power,accuracy,pp,description,effect}。type 使用英文属性键，category 为 Physical、Special 或 Status。effect 可含异常状态 status、概率 chance、目标 target、能力变化 boosts 或回复比例 healPercent。不要把招式改动放入 custom_state，也不要重报权威结算或账本上的学习。
 - pokemon_patch.details 可含 gender, shiny, nature, ability, teraType, nickname, form, friendship, heldItem, accessories, ivs, evs, status, customAttributes 和其他自创属性。
 - 游戏中不能任意改写特性。仅当 STATE.player.abilityRewriteAllowed=true 且正文确认玩家已用该天赋替换、选择或清除特性，才用 pokemon_patch 更改 ability。标志为 false 时不得因玩家意愿修改。清除且没有替代特性时写 ability="None"，使战斗状态不再沿用旧特性。新获得宝可梦或正式进化、形态变化引起的特性变化随对应事件处理。
 - shiny 是独立布尔值，与火焰颜色、气场或原创特效分别记录。“闪光小火龙燃烧着紫色火焰”必须写 shiny=true，将“紫色火焰”记入 customAttributes.appearanceNote 或 visualTraits，不可改作独立形态或代替 shiny。标准闪光以外的特殊图像和模型由界面处理，解释器只记录正文描述。
@@ -203,7 +205,7 @@ function clamp(value, min, max) {
 function emptyParsed() {
   return {
     money: 0, moneyEntries: [], rel: [], body: [], shops: [], loots: [], npcs: [], facts: [],
-    pokemons: [], pokemonRemovals: [], levels: [], evolutions: [], friendships: [], pokemonPatches: [], equipment: [], hunger: [],
+    pokemons: [], pokemonRemovals: [], levels: [], evolutions: [], friendships: [], pokemonPatches: [], pokemonMoves: [], equipment: [], hunger: [],
     moves: [], moveDirectives: [], items: [], itemPatches: [], badges: [], quests: [], reputations: [], wanted: [],
     legendaryAccess: [], collectionAwards: [], dateAdvance: 0, training: 0, datePart: null,
     pokecenter: null, customEvents: [], dynamicUpdates: [],
@@ -401,6 +403,17 @@ export function semanticEventsToParsed(events, { minConfidence = 0.30 } = {}) {
         const pokemonTarget = String(event.uid ?? target).trim()
         const delta = asNumber(event.amount ?? event.delta ?? event.value, 0)
         if (pokemonTarget && delta) parsed.friendships.push({ target: pokemonTarget, delta, note: event.note ?? event.evidence ?? '', semantic: true, canon: true, semanticEventId: event.id }); else accepted = false
+        break
+      }
+      case 'pokemon_move_change': {
+        const operation = String(event.operation ?? '').toLowerCase()
+        const move = details.move
+        const forgetMove = typeof details.forgetMove === 'string' ? details.forgetMove.trim() : ''
+        if (!target || !['learn','forget','replace'].includes(operation)
+          || (operation !== 'forget' && !move) || (operation !== 'learn' && !forgetMove)
+          || (event.owner && !['player','self','party','pc'].includes(String(event.owner).toLowerCase()))) {
+          accepted = false
+        } else parsed.pokemonMoves.push({ target, operation, move, forgetMove, evidence: event.evidence, semanticEventId: event.id })
         break
       }
       case 'pokemon_patch': {
@@ -765,7 +778,7 @@ export function enrichCraftedPokemonAccessories(events, storyText) {
 function focusKinds(focus) {
   const map = {
     economy: ['money_change', 'item_change', 'item_patch', 'equip', 'unequip', 'shop_enter', 'pokecenter_enter'],
-    pokemon: ['pokemon_acquired', 'pokemon_removed', 'pokemon_level', 'pokemon_evolve', 'pokemon_friendship', 'pokemon_patch', 'hunger_change', 'ribbon_gain', 'mark_gain'],
+    pokemon: ['pokemon_acquired', 'pokemon_removed', 'pokemon_level', 'pokemon_evolve', 'pokemon_friendship', 'pokemon_patch', 'pokemon_move_change', 'hunger_change', 'ribbon_gain', 'mark_gain'],
     world: ['relationship_change', 'body_change', 'move', 'time_advance', 'time_of_day', 'training', 'npc_upsert', 'reputation_change', 'wanted_change'],
     progress: ['fact_upsert', 'badge_gain', 'quest_update', 'legendary_access', 'custom_state'],
   }
@@ -775,7 +788,7 @@ function focusKinds(focus) {
 export function semanticLedger(state, focus) {
   const domains = {
     economy: 'gameplay money moneyEntries shops loots equipment items itemPatches pokecenter',
-    pokemon: 'gameplay pokemons pokemonRemovals levels evolutions friendships pokemonPatches hunger collectionAwards equipment',
+    pokemon: 'gameplay pokemons pokemonRemovals levels evolutions friendships pokemonPatches pokemonMoves hunger collectionAwards equipment',
     world: 'rel body moves moveDirectives dateAdvance datePart training npcs reputations wanted',
     progress: 'facts badges quests legendaryAccess customEvents dynamicUpdates',
   }

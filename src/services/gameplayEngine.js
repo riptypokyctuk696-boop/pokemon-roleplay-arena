@@ -1,3 +1,4 @@
+import { MOVE_CHANGE_CUE } from '../utils/pokemonMoveChanges.js'
 import { ITEM_ALIASES, resolveItemByName } from '../data/shopItems.js'
 import { getBuiltInZhPokemonSpeciesNames, getCachedZhPokemonSpeciesNames, normalizeLocalizedPokemonName } from '../utils/pokemonNameTranslations.js'
 import { matchingStateFocusGroups, STATE_FOCUS_GROUPS } from '../utils/stateScanPlan.js'
@@ -140,6 +141,7 @@ const incidental = /如果|假如|要是|打算|准备|将(?:会)?(?:获得|收�
 
 export function narrativeDomains(text, receipt) {
   const domains = new Set()
+  if (MOVE_CHANGE_CUE.test(String(text ?? ''))) domains.add('pokemon')
   const events = Array.isArray(receipt?.committedEvents) ? receipt.committedEvents.filter(Boolean) : []
   const items = events.filter(e => e.type === 'item_delta' || e.type === 'item_used')
   for (let line of norm(text).split(/[。！？!?；;\n，]|(?<!\d)[.,]|[.,](?!\d)/u)) {
@@ -185,6 +187,7 @@ export function auditTargets({ storyText, receipt, result, covered, anomalies = 
   }
   const expected = narrativeDomains(storyText, receipt)
   const parsed = result?.parsed ?? {}
+  if (MOVE_CHANGE_CUE.test(String(storyText ?? '')) && !parsed.pokemonMoves?.length) ids.add('pokemon')
   for (const id of expected) {
     if (id === 'economy' && !parsed.items?.length && !parsed.money && !parsed.loots?.length && !parsed.equipment?.length) ids.add(id)
     if (id === 'progress' && !parsed.quests?.length && !parsed.badges?.length && !parsed.facts?.length && !parsed.reputations?.length) ids.add(id)

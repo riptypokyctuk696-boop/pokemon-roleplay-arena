@@ -1037,7 +1037,7 @@ export default function DoubleBattleModal({ onGameplay, isWild = false, initialE
                       <span>{move.starred ? '★ ' : ''}{getMoveDisplayName(move)} · PP {move.currentPp ?? move.pp ?? 35}/{move.pp ?? 35}</span><TypeBadge type={move.type} />
                     </button>
                   ))}
-                  {(selectedMon?.moves ?? []).length > 0 && (selectedMon.moves ?? []).every((move) => Number(move.currentPp ?? move.pp ?? 35) <= 0) && (
+                  {selectedMon && (selectedMon.moves ?? []).every((move) => Number(move.currentPp ?? move.pp ?? 35) <= 0) && (
                     <button className="btn" disabled={busy || selectedMon.hp <= 0} onClick={() => chooseMove(selectedSlot, { id: 'struggle', name: 'Struggle', type: 'normal', category: 'Physical', power: 50, recoil: [1, 4], target: 'normal', isStruggle: true })} style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                       <span>{getMoveDisplayName({ id: 'struggle', name: 'Struggle' })} · PP ∞</span><TypeBadge type="normal" />
                     </button>

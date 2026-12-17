@@ -318,11 +318,11 @@ export function GameProvider({ children }) {
     } catch { /* ignore */ }
     return ensurePokemonIdentity(SAMPLE_PLAYER_MON, trainerId)
   })
-  const setPlayerMon = useCallback((next) => {
+  const setPlayerMon = useCallback((next, { allowProgressReset = false } = {}) => {
     setPlayerMonState((cur) => {
       const raw = typeof next === 'function' ? next(cur) : next
       // 第 70 版：防止等级回退。参见 pokemonSpecies.js 的 guardMonRegression。后台辅助 API、旧闭包回调等流程以旧快照覆盖出战个体时，保留较高的等级与经验值，以免丢失玩家进度。
-      const guarded = guardMonRegression(cur, raw)
+      const guarded = allowProgressReset ? raw : guardMonRegression(cur, raw)
       const resolved = ensurePokemonIdentity(guarded, guarded?.currentTrainerId ?? trainerId)
       try { localStorage.setItem('trainer-arena:player-mon', JSON.stringify(resolved ?? null)) } catch { /* ignore */ }
       return resolved
@@ -611,11 +611,11 @@ export function GameProvider({ children }) {
     }
   })
   // 第 36 版：支持函数式更新。吸取 setPlayerMon 崩溃的教训，所有持久化设置函数都必须兼容直接传值和传入函数。
-  const setParty = useCallback((next) => {
+  const setParty = useCallback((next, { allowProgressReset = false } = {}) => {
     setPartyState((cur) => {
       const raw = dedupePokemonRecords(typeof next === 'function' ? next(cur) : next).slice(0, 6)
       // 第 70 版：玩家曾反馈状态栏等级退回 Lv.5，队伍也存在旧数据覆盖问题。按 uid 对每个队员应用与 setPlayerMon 相同的等级回退保护。
-      const resolved = guardPartyRegression(cur, raw).map((mon) => ensurePokemonIdentity(mon, mon?.currentTrainerId ?? trainerId))
+      const resolved = (allowProgressReset ? raw : guardPartyRegression(cur, raw)).map((mon) => ensurePokemonIdentity(mon, mon?.currentTrainerId ?? trainerId))
       try { localStorage.setItem('trainer-arena:party', JSON.stringify(resolved)) } catch { /* ignore */ }
       return resolved
     })
@@ -1141,7 +1141,7 @@ export function GameProvider({ children }) {
     setMoveNameMode,
     moveNameTranslationStatus,
     moveNameTranslationError,
-    getMoveDisplayName,
+    getMoveDisplayName, zhMoveNames,
     adminMode,
     unlockAdmin,
     lockAdmin,

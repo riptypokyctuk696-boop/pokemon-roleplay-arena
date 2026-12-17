@@ -446,7 +446,7 @@ export function repairOwnedMonMoves(mon, movesDb) {
     seen.add(id)
   }
 
-  if (!normalized.length) return mon
+  if (!normalized.length && !mon.sandboxMoveSelection) return mon
   const pending = (mon.pendingMoveLearns ?? [])
     .map((move) => {
       const id = moveId(move)
@@ -1175,7 +1175,7 @@ export const MAX_LEVEL = 100
 export const LEGENDARY_ABSOLUTE_MAX_LEVEL = 200
 export function maxLevelForPokemon(mon) {
   const name = typeof mon === 'string' ? mon : (mon?.name || mon?.species || mon?.baseSpeciesId)
-  return getBossTier(name)?.maxLevel ?? MAX_LEVEL
+  return Math.max(getBossTier(name)?.maxLevel ?? MAX_LEVEL, Number(mon?.freeEditLevelCap) || 0)
 }
 
 /** 达到指定等级所需的累计经验值 n³。 */
