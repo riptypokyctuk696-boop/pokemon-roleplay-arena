@@ -34,5 +34,5 @@ export function displayMoveName(move, uiLanguage, mode, zhNames = {}) {
   }
 
   const id = moveLookupId(typeof move === 'object' ? (move.id ?? move.baseMoveName ?? move.name) : move)
-  return zhNames?.[id] || canonical
+  return zhNames?.[id] || (id === 'flamethrower' ? '喷射火焰' : canonical)
 }

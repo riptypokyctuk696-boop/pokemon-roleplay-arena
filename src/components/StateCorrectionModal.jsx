@@ -1,15 +1,16 @@
+import PokemonFreeEditForm from './PokemonFreeEditForm.jsx'
 import React, { useEffect, useState } from 'react'
 import { genderSymbol } from '../data/pokemonGender.js'
 
 const labels = {
   zh: {
-    title: '状态纠错', manualNote: '只能根据已保存的正文修正变量，不能更改宝可梦种类、UID、等级或 IV/EV。先验证证据，再确认修改；可撤销最近一次。', gender: '性别', nickname: '昵称', current: '当前', manual: '依据正文手动修正', ai: 'AI 核对宝可梦', fact: '既有剧情事实', factKey: '事实名称', factValue: '原文中的事实值', source: '证据所在正文回合', quote: '精确复制正文引用', kind: '修正变量类型', pokemon: '宝可梦属性', item: '物品增减', money: '钱包余额', field: '属性', value: '正确数值', itemName: '正文中的物品名称', delta: '数量变化（+获得，−消耗）', check: '验证证据', choose: '选择宝可梦', question: '哪里有错误？', placeholder: '例如：剧情中皮卡丘明确是雄性，但队伍里显示雌性。',
+    title: '状态纠错', manualNote: '剧情纠错使用已保存的正文为证据。自由编辑直接修改所选个体，两种模式都可预览并撤销最近一次修改。', gender: '性别', nickname: '昵称', current: '当前', manual: '剧情纠错', ai: 'AI 核对宝可梦', fact: '既有剧情事实', factKey: '事实名称', factValue: '原文中的事实值', source: '证据所在正文回合', quote: '精确复制正文引用', kind: '修正变量类型', pokemon: '宝可梦属性', item: '物品增减', money: '钱包余额', field: '属性', value: '正确数值', itemName: '正文中的物品名称', delta: '数量变化（+获得，−消耗）', check: '验证证据', choose: '选择宝可梦', question: '哪里有错误？', placeholder: '例如：剧情中皮卡丘明确是雄性，但队伍里显示雌性。',
     examine: 'AI 核对正文', wait: '正在核对原文证据…', candidate: '建议修正', proof: '原文证据', approve: '确认修正',
     close: '关闭', undo: '撤销上次修正', none: '未找到足够可靠的原文证据，存档未修改。', history: '修正记录', note: '不会推进剧情。AI 必须引用真实原文，并经你确认。现支持性别、昵称和异色属性。',
   },
 }
 
-export default function StateCorrectionModal({ language = 'zh', roster = [], inventory = [], money = 0, facts = {}, evidenceMessages = [], busy = false, initialHistory = [], onReview, onReviewManual, onApply, onUndo, onClose }) {
+export default function StateCorrectionModal({ language = 'zh', roster = [], inventory = [], money = 0, facts = {}, evidenceMessages = [], busy = false, initialHistory = [], onReview, onReviewManual, onReviewFree, onApply, onUndo, onClose }) {
   const t = labels[language] ?? labels.zh
   const [tab, setTab] = useState('manual')
   const [manualKind, setManualKind] = useState('pokemon_attribute')
@@ -52,6 +53,12 @@ export default function StateCorrectionModal({ language = 'zh', roster = [], inv
     } catch (err) { setResult(err.message || String(err)) }
     finally { setChecking(false) }
   }
+  const reviewFree = request => {
+    if (busy || checking) return
+    setProposal(null); setResult('')
+    try { setProposal(onReviewFree(request)) }
+    catch (error) { setResult(error.message) }
+  }
   const apply = () => {
     if (!proposal || busy || checking) return
     try {
@@ -74,10 +81,16 @@ export default function StateCorrectionModal({ language = 'zh', roster = [], inv
       </div>
       <p style={{ color:'var(--text-mid)', fontSize:12, lineHeight:1.65 }}>{t.manualNote}</p>
       <div style={{display:'flex',gap:8,margin:'12px 0',flexWrap:'wrap'}}>
-        <button className={'btn'+(tab==='manual'?' btn--primary':'')} onClick={()=>{setTab('manual');setProposal(null);setResult('')}}>{t.manual}</button>
-        <button className={'btn'+(tab==='ai'?' btn--primary':'')} onClick={()=>{setTab('ai');setProposal(null);setResult('')}}>{t.ai}</button>
+        <button className={'btn'+(tab!=='free'?' btn--primary':'')} onClick={()=>{setTab('manual');setProposal(null);setResult('')}}>{t.manual}</button>
+        <button className={'btn'+(tab==='free'?' btn--primary':'')} onClick={()=>{setTab('free');setProposal(null);setResult('')}}>自由编辑</button>
       </div>
-      {tab === 'manual' ? <>
+      {tab !== 'free' && <div style={{display:'flex',gap:8,margin:'12px 0',flexWrap:'wrap'}}>
+        <button className={'btn'+(tab==='manual'?' btn--primary':'')} onClick={()=>{setTab('manual');setProposal(null);setResult('')}}>手动核对正文</button>
+        <button className={'btn'+(tab==='ai'?' btn--primary':'')} onClick={()=>{setTab('ai');setProposal(null);setResult('')}}>{t.ai}</button>
+        <button className={'btn'+(tab==='story_moves'?' btn--primary':'')} onClick={()=>{setTab('story_moves');setProposal(null);setResult('')}}>招式纠错</button>
+      </div>}
+      {['free','story_moves'].includes(tab) ? <PokemonFreeEditForm key={tab} roster={roster} busy={busy || checking} preview={reviewFree} evidenceMessages={tab === 'story_moves' ? evidenceMessages : undefined}
+        invalidate={()=>{setProposal(null);setResult('')}} /> : tab === 'manual' ? <>
         <label style={{display:'block',margin:'12px 0 6px'}}>{t.kind}</label>
         <select style={{width:'100%',padding:10,borderRadius:8,background:'var(--bg-deep)',color:'var(--text-hi)'}} value={manualKind} onChange={(e)=>{setManualKind(e.target.value);setProposal(null)}}>
           <option value="pokemon_attribute">{t.pokemon}</option>
@@ -138,7 +151,7 @@ export default function StateCorrectionModal({ language = 'zh', roster = [], inv
       {proposal && <div style={{border:'1px solid var(--line)',borderRadius:10,padding:12,marginTop:12}}>
         <strong>{t.candidate}</strong>
         <p>{proposal.kind === 'item_delta' ? proposal.itemName : proposal.kind === 'money_balance' ? t.money : proposal.kind === 'canon_fact' ? proposal.factKey : proposal.field}: {String(proposal.before ?? '—')} → <b>{String(proposal.value)}</b></p>
-        <div style={{fontSize:12,color:'var(--text-mid)'}}>{t.proof}</div><blockquote style={{margin:'6px 0',fontSize:13,whiteSpace:'pre-wrap'}}>{proposal.evidenceQuote}</blockquote>
+        {proposal.evidenceQuote && <><div style={{fontSize:12,color:'var(--text-mid)'}}>{t.proof}</div><blockquote style={{margin:'6px 0',fontSize:13,whiteSpace:'pre-wrap'}}>{proposal.evidenceQuote}</blockquote></>}
         <button className="btn btn--primary" disabled={busy || checking} onClick={apply}>{t.approve}</button>
       </div>}
       <div style={{marginTop:18,borderTop:'1px solid var(--line)',paddingTop:12}}>

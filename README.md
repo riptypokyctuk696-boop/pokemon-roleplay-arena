@@ -10,6 +10,7 @@
 
 | 日期 | 本次更新 | 代码记录 |
 | --- | --- | --- |
+| 2026-12-18 | [剧情招式与自由编辑](#剧情招式与自由编辑) | 独立功能分支 |
 | 2026-12-17 | [全面简体中文化](#全面简体中文化) | [PR #4](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/4) |
 | 2026-12-15 | [事件账本与按需审核](#事件账本与按需审核) | [PR #3](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/3) · [`9b47697`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/9b47697ffd253272733052c15569d38c25e5fbf7) |
 | 2026-12-14 | [野生双打捕捉与逃跑](#野生双打捕捉与逃跑) | [PR #2](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/pull/2) · [`617874a`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/617874ab3db4a975442191136cd09c356897631b) |
@@ -18,6 +19,12 @@
 | 2026-12-13 | [对战转播界面](#对战转播界面) | [`8e738b6`](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/commit/8e738b667735a97e2aa9bfad6dab2b93659f4585) |
 
 [查看从 Dot152 到事件账本版的全部代码变更](https://github.com/riptypokyctuk696-boop/pokemon-roleplay-arena/compare/304baaa218859c0c298cbd1bb6d93caec0b77b5a...9b47697ffd253272733052c15569d38c25e5fbf7)。PR #2 先合入 PR #1 的分支，两项更新随后一起进入 `main`。
+
+### 剧情招式与自由编辑
+
+- 正文明示宝可梦已学会、遗忘或替换招式时，语义引擎会将独立事件写入该个体的对战招式表。剧情习得允许跨等级和物种。重复扫描保留现有 PP，不重复加招式。
+- 自创招式可设置属性、分类、威力、命中、PP，并使用战斗引擎提供的异常状态、能力变化或 HP 回复。
+- 在「状态纠错」里可以凭原文补录招式变化，也可以切换到「自由编辑」，主动调整宝可梦的物种或形态、等级、特性、招式、能力相关数值。两种入口都提供预览、修改记录和撤销。
 
 ### 全面简体中文化
 
